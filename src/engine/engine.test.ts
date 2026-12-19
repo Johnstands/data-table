@@ -1,5 +1,6 @@
 import { constructTable, tableFeatures } from '@tanstack/table-core';
 import { storeReactivityBindings } from '@tanstack/table-core/store-reactivity-bindings';
+import type { ConditionOperator } from './filterState';
 import { describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@tanstack/react-table';
 import { dataTableFeatures } from './features';
@@ -207,6 +208,45 @@ describe('condition filters', () => {
     const t = grid(ages, [{ accessorKey: 'age' }]);
     t.setColumnFilters([{ id: 'age', value: cond('and', { op: 'between', value: 18, valueTo: 16 }) }]);
     expect(values(t, 'age')).toEqual([16, 17, 18]);
+  });
+
+  it('matches every text operator ignoring case, accents and surrounding spaces, and keeps blanks only for the negative ones', () => {
+    const data = rows([{ c: 'Grace Baptist' }, { c: '  Gráce  ' }, { c: 'Kaya Grace' }, { c: null }, { c: 'Kaya' }]);
+    const run = (op: ConditionOperator, value?: string) => {
+      const t = grid(data, [{ accessorKey: 'c' }]);
+      t.setColumnFilters([{ id: 'c', value: cond('and', { op, value }) }]);
+      return ids(t);
+    };
+    expect(run('contains', ' GRACE ')).toEqual(['0', '1', '2']);
+    expect(run('equals', 'grace')).toEqual(['1']);
+    expect(run('notEqual', 'grace')).toEqual(['0', '2', '3', '4']);
+    expect(run('startsWith', 'grace')).toEqual(['0', '1']);
+    expect(run('endsWith', 'grace')).toEqual(['1', '2']);
+    expect(run('notBlank')).toEqual(['0', '1', '2', '4']);
+  });
+
+  it('keeps blank cells for "not equal" on numbers and dates, and drops them for the range operators', () => {
+    const t = grid(rows([{ n: 5 }, { n: null }, { n: 7 }]), [{ accessorKey: 'n' }]);
+    t.setColumnFilters([{ id: 'n', value: cond('and', { op: 'notEqual', value: 5 }) }]);
+    expect(ids(t)).toEqual(['1', '2']);
+    t.setColumnFilters([{ id: 'n', value: cond('and', { op: 'atMost', value: 7 }) }]);
+    expect(ids(t)).toEqual(['0', '2']);
+  });
+
+  it('compares dates by local day for before, after, at most, at least, between and not equal', () => {
+    const day = (d: number, h = 12) => new Date(2026, 11, d, h).toISOString();
+    const data = rows([{ d: day(18) }, { d: day(19, 23) }, { d: day(20, 0) }, { d: null }]);
+    const run = (op: ConditionOperator, value: string, valueTo?: string) => {
+      const t = grid(data, [{ accessorKey: 'd', meta: { type: 'date' } }]);
+      t.setColumnFilters([{ id: 'd', value: cond('and', { op, value, valueTo }) }]);
+      return ids(t);
+    };
+    expect(run('before', '2026-12-19')).toEqual(['0']);
+    expect(run('after', '2026-12-19')).toEqual(['2']);
+    expect(run('atMost', '2026-12-19')).toEqual(['0', '1']);
+    expect(run('atLeast', '2026-12-19')).toEqual(['1', '2']);
+    expect(run('between', '2026-12-20', '2026-12-19')).toEqual(['1', '2']);
+    expect(run('notEqual', '2026-12-19')).toEqual(['0', '2', '3']);
   });
 });
 

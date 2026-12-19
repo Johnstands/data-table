@@ -323,14 +323,27 @@ export function DataTable<TData extends RowData>(
   useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared, columnVisibility]);
 
   // Columns in display order: start-pinned, then unpinned, then end-pinned.
-  const displayColumns = [
-    ...table.getPinnedVisibleLeafColumns('start'),
-    ...table.getPinnedVisibleLeafColumns('center'),
-    ...table.getPinnedVisibleLeafColumns('end'),
-  ] as unknown as AnyColumn[];
-  const displayKey = displayColumns.map((c) => `${c.id}:${c.getIsPinned() || ''}`).join('|');
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const colIds = useMemo(() => displayColumns.map((c) => c.id), [displayKey]);
+  // Rebuilt only when the columns or their layout state change, not on every
+  // scroll frame.
+  const displayColumns = useMemo(
+    () =>
+      [
+        ...table.getPinnedVisibleLeafColumns('start'),
+        ...table.getPinnedVisibleLeafColumns('center'),
+        ...table.getPinnedVisibleLeafColumns('end'),
+      ] as unknown as AnyColumn[],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [table, prepared, effectivePinning, columnOrder, columnVisibility],
+  );
+  const colIds = useMemo(() => displayColumns.map((c) => c.id), [displayColumns]);
+  // Where each displayed column's cell sits in row.getAllCells(), which
+  // follows the column definitions, so rows can be drawn without building a
+  // lookup object per row on every frame.
+  const cellIndexes = useMemo(() => {
+    const at = new Map(table.getAllLeafColumns().map((c, i) => [c.id, i]));
+    return colIds.map((id) => at.get(id) ?? -1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [table, prepared, colIds]);
 
   const headerGroups = table.getHeaderGroups();
   const depth = headerGroups.length;
@@ -340,7 +353,12 @@ export function DataTable<TData extends RowData>(
   const preRows = table.getPrePaginatedRowModel().rows;
   const rows = table.getRowModel().rows;
   const rowIds = useMemo(() => rows.map((r) => r.id), [rows]);
-  const filteredIds = useMemo(() => preRows.map((r) => r.id), [preRows]);
+  // Every filtered row, across pages. Without pages that is the same list, so
+  // it is not built twice: at 100,000 rows each list costs a sort's worth of time.
+  const filteredIds = useMemo(
+    () => (preRows === rows ? rowIds : preRows.map((r) => r.id)),
+    [preRows, rows, rowIds],
+  );
   const filteredIdsRef = useRef(filteredIds);
   filteredIdsRef.current = filteredIds;
   const totalRows = data.length;
@@ -364,8 +382,7 @@ export function DataTable<TData extends RowData>(
         columnSizing,
         containerWidth - 2,
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [displayKey, prepared, columnSizing, containerWidth],
+    [displayColumns, columnSizing, containerWidth],
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -413,7 +430,10 @@ export function DataTable<TData extends RowData>(
       return next;
     });
   }, [canSelect, setRowSelection]);
-  const allState = useMemo(() => allStateOf(rowSelection, filteredIds), [rowSelection, filteredIds]);
+  const allState = useMemo(
+    () => (selectionOn ? allStateOf(rowSelection, filteredIds) : 'none'),
+    [selectionOn, rowSelection, filteredIds],
+  );
   const selectionApi = useMemo<SelectionApi | null>(
     () => (selectionOn ? { mode: selectionMode!, selection: rowSelection, toggle: toggleRow, allState, toggleAll } : null),
     [selectionOn, selectionMode, rowSelection, toggleRow, allState, toggleAll],
@@ -771,13 +791,18 @@ export function DataTable<TData extends RowData>(
     if (!keepOpen) closeMenu(action !== 'hide');
   };
 
-  const chooserColumns = fullOrder()
-    .filter((id) => id !== SELECT_COLUMN_ID)
-    .map((id) => {
-      const column = table.getColumn(id)!;
-      return { id, label: nameOf(id), visible: column.getIsVisible(), canHide: column.getCanHide() };
-    });
-  const columnsButton = chooserColumns.some((c) => c.canHide);
+  // Built only while the Columns list is open, not on every scroll frame.
+  const chooserColumns =
+    menu?.kind === 'columns'
+      ? fullOrder()
+          .filter((id) => id !== SELECT_COLUMN_ID)
+          .map((id) => {
+            const column = table.getColumn(id)!;
+            return { id, label: nameOf(id), visible: column.getIsVisible(), canHide: column.getCanHide() };
+          })
+      : [];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const columnsButton = useMemo(() => table.getAllLeafColumns().some((c) => c.id !== SELECT_COLUMN_ID && c.getCanHide()), [table, prepared]);
 
   const getMenuAnchor = useCallback(() => {
     if (!menu) return null;
@@ -972,7 +997,7 @@ export function DataTable<TData extends RowData>(
               {virtualRows.map((vr) => {
                 const row = rows[vr.index];
                 if (!row) return null;
-                const cells = row.getAllCellsByColumnId() as Record<string, any>;
+                const cells = row.getAllCells() as any[];
                 const isActiveRow = activeRowId === row.id;
                 const selected = selectionOn ? !!rowSelection[row.id] : undefined;
                 return (
@@ -987,7 +1012,7 @@ export function DataTable<TData extends RowData>(
                   >
                     {virtualCols.map((vc) => {
                       const colId = colIds[vc.index];
-                      const cell = colId ? cells[colId] : undefined;
+                      const cell = cells[cellIndexes[vc.index]];
                       const placement = layout.placements[vc.index];
                       if (!cell || !placement) return null;
                       return (

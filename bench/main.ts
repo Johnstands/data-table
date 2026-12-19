@@ -1,10 +1,13 @@
-// ?scroll opens the scroll benchmark, ?grid the mounted-grid benchmark, and
-// anything else the engine benchmark. Each page exports start(): the package's
+// ?scroll opens the scroll benchmark, ?grid the mounted-grid benchmark,
+// ?columns the column-tools and selection benchmark, and anything else the
+// engine benchmark. Each page exports start(): the package's
 // "sideEffects" setting would let the bundler drop a page that only ran code
 // on import.
 const query = location.search;
 const page = query.includes('scroll')
   ? import('./scroll-page')
+  : query.includes('columns')
+    ? import('./columns-page')
   : query.includes('grid')
     ? import('./grid-page')
     : import('./engine-page');

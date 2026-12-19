@@ -63,20 +63,28 @@ export function useGridVirtualizers(o: Options) {
     rangeExtractor: columnExtractor,
   });
 
-  // Fixed sizes: when density or widths change, drop the cached sizes.
-  const sizeKey = `${o.rowHeight}|${widths.join(',')}`;
-  const lastSizeKey = useRef(sizeKey);
+  // Fixed sizes: drop each axis's cached sizes only when that axis changes.
+  // Re-measuring rows means rebuilding a position for every row, so a column
+  // resize, which changes widths on every pointer move, must not do it.
+  const lastRowHeight = useRef(o.rowHeight);
   useLayoutEffect(() => {
-    if (lastSizeKey.current === sizeKey) return;
+    const oldHeight = lastRowHeight.current;
+    if (oldHeight === o.rowHeight) return;
+    lastRowHeight.current = o.rowHeight;
     const scroller = o.scrollRef.current;
-    const [oldHeight] = lastSizeKey.current.split('|').map(Number);
-    lastSizeKey.current = sizeKey;
     // Keep the first visible row in place across a density change.
-    const firstRow = scroller && oldHeight ? Math.floor(scroller.scrollTop / oldHeight) : 0;
+    const firstRow = scroller ? Math.floor(scroller.scrollTop / oldHeight) : 0;
     rows.measure();
+    if (scroller) scroller.scrollTop = firstRow * o.rowHeight;
+  }, [rows, o.rowHeight, o.scrollRef]);
+
+  const widthsKey = widths.join(',');
+  const lastWidthsKey = useRef(widthsKey);
+  useLayoutEffect(() => {
+    if (lastWidthsKey.current === widthsKey) return;
+    lastWidthsKey.current = widthsKey;
     columns.measure();
-    if (scroller && oldHeight !== o.rowHeight) scroller.scrollTop = firstRow * o.rowHeight;
-  }, [sizeKey, rows, columns, o.rowHeight, o.scrollRef]);
+  }, [columns, widthsKey]);
 
   return { rows, columns };
 }

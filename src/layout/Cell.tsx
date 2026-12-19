@@ -16,6 +16,26 @@ interface CellProps {
   original: unknown;
 }
 
+/**
+ * Cells depend on a placement's pin side, offset and edge, not its width: the
+ * row's grid template sizes them. The layout builds new placement objects on
+ * every resize step, so comparing values keeps a column drag from re-rendering
+ * every visible cell.
+ */
+function sameCell(a: CellProps, b: CellProps): boolean {
+  return (
+    a.cell === b.cell &&
+    a.rowId === b.rowId &&
+    a.rowIndex === b.rowIndex &&
+    a.colIndex === b.colIndex &&
+    a.isActive === b.isActive &&
+    a.original === b.original &&
+    a.placement.pin === b.placement.pin &&
+    a.placement.offset === b.placement.offset &&
+    a.placement.edge === b.placement.edge
+  );
+}
+
 export function alignOf(meta: DataTableColumnMeta | undefined): 'start' | 'center' | 'end' {
   return meta?.align ?? (meta?.type === 'number' ? 'end' : 'start');
 }
@@ -48,4 +68,5 @@ export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placem
       )}
     </div>
   );
-});
+}, sameCell);
+

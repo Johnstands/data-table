@@ -77,6 +77,20 @@ describe('sorting', () => {
     expect(values(t, 'n').slice(2)).toEqual([undefined, undefined, undefined]);
   });
 
+  it("follows a column's own sortUndefined for blanks", () => {
+    const data = rows([{ n: 'b' }, { n: null }, { n: 'a' }]);
+    const first = grid(data, [{ accessorKey: 'n', sortUndefined: 'first' }]);
+    first.setSorting([{ id: 'n', desc: false }]);
+    expect(values(first, 'n')).toEqual([undefined, 'a', 'b']);
+    first.setSorting([{ id: 'n', desc: true }]);
+    expect(values(first, 'n')).toEqual([undefined, 'b', 'a']);
+    const lowest = grid(data, [{ accessorKey: 'n', sortUndefined: -1 }]);
+    lowest.setSorting([{ id: 'n', desc: false }]);
+    expect(values(lowest, 'n')).toEqual([undefined, 'a', 'b']);
+    lowest.setSorting([{ id: 'n', desc: true }]);
+    expect(values(lowest, 'n')).toEqual(['b', 'a', undefined]);
+  });
+
   it('sorts a number column ascending on its first sort', () => {
     const t = grid(rows([{ a: 3 }, { a: 1 }, { a: 2 }]), [{ accessorKey: 'a' }]);
     t.getColumn('a').toggleSorting();

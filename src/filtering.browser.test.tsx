@@ -113,6 +113,18 @@ describe('filtering', () => {
     expect(header('gender').querySelector('[data-filtered]')).toBeNull();
   });
 
+  it('keeps every checklist click made before the filter finishes applying', async () => {
+    await renderGrid({ data: ages });
+    await openMenu('gender');
+    const option = (text: string) =>
+      [...menu()!.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === text)!;
+    // Both clicks land in the same task, before the deferred filter update commits.
+    option('Female').click();
+    option('Male').click();
+    await settle();
+    expect(grid().getAttribute('aria-rowcount')).toBe('1');
+  });
+
   it('marks a filtered header and clears it', async () => {
     await renderGrid({ data: ages });
     await openMenu('gender');

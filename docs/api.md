@@ -212,7 +212,7 @@ const columns = [
 | `enableGlobalFilter: false` | Same as `meta.searchable: false`. |
 | `sortFn`, `filterFn` | Replace the grid's sort or filter for this column. A replaced `filterFn` receives the [filter state](#filter-state) value. |
 | `sortDescFirst: true` | The first click sorts descending. |
-| `sortUndefined` | Where blanks sort; the grid's default is `'last'`. |
+| `sortUndefined` | Where blanks sort: `'first'`, `'last'` (the grid's default), or `-1`/`1` to treat blanks as the lowest or highest value so they follow the sort direction. `false` behaves like `'last'`. |
 
 Display columns (`col.display`, with no accessor) can't be sorted, filtered or searched.
 

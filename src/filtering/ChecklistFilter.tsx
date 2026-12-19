@@ -16,8 +16,15 @@ interface Props {
   label: string;
   values: readonly ChecklistValue[];
   value: unknown;
-  onChange: (value: SetFilterValue | undefined) => void;
+  /** Takes a value, or an updater applied to the latest filter value. */
+  onChange: (value: SetFilterValue | undefined | ((previous: unknown) => SetFilterValue | undefined)) => void;
   menuId: string;
+}
+
+function filterOf(mode: 'include' | 'exclude', list: Iterable<ChecklistValue>): SetFilterValue | undefined {
+  const values = [...list];
+  if (mode === 'exclude' && values.length === 0) return undefined;
+  return { v: FILTER_STATE_VERSION, kind: 'set', mode, values };
 }
 
 function setOf(values: readonly ChecklistValue[]) {
@@ -47,19 +54,19 @@ export function ChecklistFilter({ label, values, value, onChange, menuId }: Prop
   const isChecked = (v: ChecklistValue) =>
     !current || !listed ? true : current.mode === 'include' ? listed.has(v) : !listed.has(v);
 
-  const emit = (mode: 'include' | 'exclude', list: Iterable<ChecklistValue>) => {
-    const arr = [...list];
-    if (mode === 'exclude' && arr.length === 0) onChange(undefined);
-    else onChange({ v: FILTER_STATE_VERSION, kind: 'set', mode, values: arr });
-  };
+  const emit = (mode: 'include' | 'exclude', list: Iterable<ChecklistValue>) => onChange(filterOf(mode, list));
 
-  const toggle = (v: ChecklistValue) => {
-    if (!current) return emit('exclude', [v]);
-    const next = setOf(current.values);
-    if (next.has(v)) next.delete(v);
-    else next.add(v);
-    emit(current.mode, next);
-  };
+  // Toggles build on the latest filter value rather than the rendered one, so
+  // clicks made while a slow filter is still applying are all kept.
+  const toggle = (v: ChecklistValue) =>
+    onChange((previous) => {
+      const latest = isSetFilterValue(previous) ? previous : undefined;
+      if (!latest) return filterOf('exclude', [v]);
+      const next = setOf(latest.values);
+      if (next.has(v)) next.delete(v);
+      else next.add(v);
+      return filterOf(latest.mode, next);
+    });
 
   const searching = query.trim() !== '';
   const onlyVisibleSelected = useMemo(

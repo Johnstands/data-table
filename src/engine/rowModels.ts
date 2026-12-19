@@ -30,7 +30,7 @@ export function createDataTableSortedRowModel() {
 }
 
 type SortKey =
-  | { kind: 'keys'; keys: Float64Array; dir: number }
+  | { kind: 'keys'; keys: Float64Array; dir: number; undef: unknown }
   | { kind: 'fn'; id: string; fn: (a: Row<any, any>, b: Row<any, any>, id: string) => number; dir: number; undef: unknown };
 
 function sortRowModel(table: AnyTable): RowModel<any, any> {
@@ -51,7 +51,7 @@ function sortRowModel(table: AnyTable): RowModel<any, any> {
       const all = sortKeys(coreRows, column, type);
       const keys = new Float64Array(n);
       for (let i = 0; i < n; i++) keys[i] = all[rows[i].index];
-      plan.push({ kind: 'keys', keys, dir });
+      plan.push({ kind: 'keys', keys, dir, undef: column.columnDef.sortUndefined });
     } else {
       plan.push({ kind: 'fn', id: column.id, fn, dir, undef: column.columnDef.sortUndefined });
     }
@@ -69,7 +69,9 @@ function sortRowModel(table: AnyTable): RowModel<any, any> {
         const bBlank = kb !== kb;
         if (aBlank || bBlank) {
           if (aBlank && bBlank) continue;
-          return aBlank ? 1 : -1; // blanks last, whatever the direction
+          if (typeof step.undef === 'number') return (aBlank ? step.undef : -step.undef) * step.dir;
+          if (step.undef === 'first') return aBlank ? -1 : 1;
+          return aBlank ? 1 : -1;
         }
         if (ka !== kb) return ka < kb ? -step.dir : step.dir;
         continue;

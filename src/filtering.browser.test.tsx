@@ -113,6 +113,20 @@ describe('filtering', () => {
     expect(header('gender').querySelector('[data-filtered]')).toBeNull();
   });
 
+  it('keeps the search cleared when Clear all is clicked before the typed search commits', async () => {
+    await renderGrid({
+      data: people(200),
+      initialColumnFilters: [{ id: 'gender', value: { v: 1, kind: 'set', mode: 'exclude', values: ['Male'] } }],
+    });
+    const search = document.querySelector<HTMLInputElement>('.jdt-search')!;
+    await userEvent.type(search, 'grace');
+    // Clicked within the search's commit delay, before "grace" is applied.
+    [...document.querySelectorAll('button')].find((b) => b.textContent === 'Clear all')!.click();
+    await settle(COMMIT * 2);
+    expect(search.value).toBe('');
+    expect(grid().getAttribute('aria-rowcount')).toBe('201');
+  });
+
   it('keeps every checklist click made before the filter finishes applying', async () => {
     await renderGrid({ data: ages });
     await openMenu('gender');

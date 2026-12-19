@@ -4,10 +4,12 @@ export const COMMIT_DELAY_MS = 150;
 
 /**
  * Local text that shows every keystroke at once and commits after a short
- * pause. When the committed value changes from elsewhere (Clear all,
- * the app setting it), the local text follows.
+ * pause. When the committed value changes from elsewhere (the app setting
+ * it), the local text follows. A change of `resetKey` (Clear all) drops any
+ * text still waiting to commit and empties the box, so the pending commit
+ * can't bring the search back.
  */
-export function useDebouncedCommit(committed: string, commit: (value: string) => void) {
+export function useDebouncedCommit(committed: string, commit: (value: string) => void, resetKey?: unknown) {
   const [text, setText] = useState(committed);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<string | null>(null);
@@ -17,6 +19,17 @@ export function useDebouncedCommit(committed: string, commit: (value: string) =>
   useEffect(() => {
     if (pending.current === null) setText(committed);
   }, [committed]);
+
+  const firstReset = useRef(true);
+  useEffect(() => {
+    if (firstReset.current) {
+      firstReset.current = false;
+      return;
+    }
+    clearTimeout(timer.current);
+    pending.current = null;
+    setText('');
+  }, [resetKey]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 

@@ -4,7 +4,7 @@ export const COMMIT_DELAY_MS = 150;
 
 /**
  * Local text that shows every keystroke at once and commits after a short
- * pause (KTD11). When the committed value changes from elsewhere (Clear all,
+ * pause. When the committed value changes from elsewhere (Clear all,
  * the app setting it), the local text follows.
  */
 export function useDebouncedCommit(committed: string, commit: (value: string) => void) {

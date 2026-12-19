@@ -20,6 +20,11 @@ export function fold(text: string): string {
 }
 
 /** A number from a number or numeric string; NaN when it is not one. */
+/** Whether a value means true: `true`, `'true'` or `1`. */
+export function toBoolean(value: unknown): boolean {
+  return value === true || value === 'true' || value === 1;
+}
+
 export function toNumber(value: unknown): number {
   if (typeof value === 'number') return value;
   if (typeof value === 'string') {

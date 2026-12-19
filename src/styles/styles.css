@@ -28,12 +28,10 @@
   --jdt-font-size: 14px;
   --jdt-header-font-size: 11px;
 
-  /* Density (normal by default) */
   --jdt-row-height: 40px;
   --jdt-header-height: 36px;
   --jdt-cell-px: 12px;
 
-  /* Roundness (md by default) */
   --jdt-radius: 10px;
   --jdt-radius-sm: 6px;
 
@@ -113,8 +111,6 @@
   --jdt-radius-sm: 999px;
 }
 
-/* Toolbar */
-
 .jdt-toolbar {
   box-sizing: border-box;
   display: flex;
@@ -193,8 +189,6 @@
 .jdt-button[data-variant='subtle']:hover {
   background: var(--jdt-hover);
 }
-
-/* Scroll area and grid */
 
 .jdt-scroll {
   box-sizing: border-box;
@@ -292,8 +286,6 @@
   text-overflow: ellipsis;
 }
 
-/* Header cells */
-
 .jdt-header-cell {
   gap: 4px;
   color: var(--jdt-header-fg);
@@ -357,7 +349,6 @@
   appearance: none;
   position: relative;
 }
-/* Hidden (taking no room) until needed, so narrow headers keep their label. */
 .jdt-header-cell .jdt-filter-button {
   display: none;
 }
@@ -390,8 +381,6 @@
   flex: none;
 }
 
-/* Empty and no-match states */
-
 .jdt-empty {
   box-sizing: border-box;
   position: sticky;
@@ -406,8 +395,6 @@
   color: var(--jdt-muted);
   text-align: center;
 }
-
-/* Menus, tooltip */
 
 .jdt-popover {
   box-sizing: border-box;

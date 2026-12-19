@@ -13,7 +13,7 @@ interface Props {
 }
 
 /**
- * The one filter menu host (KTD10): a native popover in the top layer, so the
+ * The one filter menu host: a native popover in the top layer, so the
  * scroll container never clips it, but still inside the grid root, so it keeps
  * the theme. It is a sibling of the grid, so keys typed here never reach the
  * grid's own key handling.

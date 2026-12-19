@@ -1,3 +1,4 @@
+import type { ConditionsFilterType } from '../engine/columnMeta';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FILTER_STATE_VERSION,
@@ -10,7 +11,7 @@ import {
 } from '../engine/filterState';
 import { COMMIT_DELAY_MS } from './useDebouncedCommit';
 
-type Kind = 'text' | 'number' | 'date';
+type Kind = ConditionsFilterType;
 
 const OPERATORS: Record<Kind, Array<[ConditionOperator, string]>> = {
   text: [
@@ -94,9 +95,9 @@ interface Props {
 }
 
 /**
- * Up to two conditions joined by AND or OR (R15, R16). The draft keeps
+ * Up to two conditions joined by AND or OR. The draft keeps
  * half-typed input; only complete conditions are committed, and they commit
- * live after a short pause (KTD5, KTD11).
+ * live after a short pause.
  */
 export function ConditionsFilter({ kind, label, value, onChange }: Props) {
   const [draft, setDraft] = useState<DraftState>(() => {

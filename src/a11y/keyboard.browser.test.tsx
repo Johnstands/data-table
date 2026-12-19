@@ -79,7 +79,6 @@ describe('keyboard navigation', () => {
     cell('p4', 'age')!.focus();
     await settle();
     const search = document.querySelector<HTMLInputElement>('.jdt-search')!;
-    // Filter out p4 but keep others: search for "Person" keeps all; use a filter that drops p4 only.
     await userEvent.type(search, 'Person 5');
     await settle(250);
     // p4 is gone; the active cell moved to the remaining row.

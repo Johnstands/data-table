@@ -22,7 +22,7 @@ function withPinned(pinned: readonly number[]) {
 }
 
 /**
- * Row and column virtualizers for the grid (KTD6, KTD7). Rows have a fixed
+ * Row and column virtualizers for the grid. Rows have a fixed
  * height per density, so nothing is measured. The focused row and column are
  * always part of the rendered range, so focus never drops to the page.
  */

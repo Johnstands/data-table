@@ -1,6 +1,8 @@
+import type { ConditionsFilterType } from './columnMeta';
 import type { FilterFn, Row } from '@tanstack/react-table';
 import type { ColumnType } from './columnMeta';
 import {
+  type ChecklistValue,
   type ConditionOperator,
   type FilterCondition,
   isConditionComplete,
@@ -91,7 +93,7 @@ function rangeTests(
   }
 }
 
-function makeConditionsFn(type: 'text' | 'number' | 'date'): FilterFn<any, any> {
+function makeConditionsFn(type: ConditionsFilterType): FilterFn<any, any> {
   const build = (c: FilterCondition): Test | undefined => {
     if (type === 'text') return textTest(c);
     if (type === 'number') return rangeTests(c, numberKey, toNumber);
@@ -126,7 +128,7 @@ function makeConditionsFn(type: 'text' | 'number' | 'date'): FilterFn<any, any> 
 
 interface ResolvedSet {
   include: boolean;
-  values: Set<string | number | boolean | null>;
+  values: Set<ChecklistValue>;
 }
 
 function makeSetFn(type: ColumnType): FilterFn<any, any> {

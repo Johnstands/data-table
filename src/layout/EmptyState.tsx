@@ -6,7 +6,7 @@ interface EmptyStateProps {
   onClear: () => void;
 }
 
-/** The message under the header when there are no rows to show (R19). */
+/** The message under the header when there are no rows to show. */
 export function EmptyState({ kind, custom, onClear }: EmptyStateProps) {
   if (custom === null) return null;
   return (

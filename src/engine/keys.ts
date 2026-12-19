@@ -1,6 +1,7 @@
 import type { Row } from '@tanstack/react-table';
-import type { ColumnType } from './columnMeta';
-import { dayNumberOf, dayStringOf, displayText, fold, toNumber, toTime } from './values';
+import type { ColumnType, DataTableColumnMeta } from './columnMeta';
+import type { ChecklistValue } from './filterState';
+import { dayNumberOf, dayStringOf, displayText, fold, toBoolean, toNumber, toTime } from './values';
 
 /**
  * Comparison keys are computed once per cell and kept on the row object, so a
@@ -47,16 +48,13 @@ export function dayKey(row: Row<any, any>, columnId: string): number {
 
 /** 1 for true, 0 for false. */
 export function booleanKey(row: Row<any, any>, columnId: string): number {
-  return cached(row, columnId, 'boolean', (v) => (v === true || v === 'true' || v === 1 ? 1 : 0));
+  return cached(row, columnId, 'boolean', (v) => (toBoolean(v) ? 1 : 0));
 }
 
 /** Folded display text matched by the quick search, formatted for the column's type. */
 export function searchKey(row: Row<any, any>, columnId: string): string {
   return cached(row, columnId, 'search', (v) => {
-    // Only read on a cache miss, so the column lookup stays out of the hot loop.
-    const meta = row.table.getColumn(columnId)?.columnDef.meta as
-      | { type?: ColumnType; format?: (value: unknown) => string }
-      | undefined;
+    const meta = row.table.getColumn(columnId)?.columnDef.meta as DataTableColumnMeta | undefined;
     return fold(displayText(v, meta?.type ?? 'text', meta?.format));
   });
 }
@@ -65,13 +63,13 @@ export function searchKey(row: Row<any, any>, columnId: string): string {
  * The value a checklist ticks: dates by local day, booleans as booleans,
  * numbers as numbers, text as the trimmed string. `null` stands for blanks.
  */
-export function setValueOf(value: unknown, type: ColumnType): string | number | boolean | null {
+export function setValueOf(value: unknown, type: ColumnType): ChecklistValue {
   if (value === undefined || value === null) return null;
   switch (type) {
     case 'date':
       return dayStringOf(value) ?? String(value);
     case 'boolean':
-      return value === true || value === 'true' || value === 1;
+      return toBoolean(value);
     case 'number': {
       const n = toNumber(value);
       return Number.isNaN(n) ? String(value) : n;
@@ -81,6 +79,6 @@ export function setValueOf(value: unknown, type: ColumnType): string | number | 
   }
 }
 
-export function setKey(row: Row<any, any>, columnId: string, type: ColumnType): string | number | boolean | null {
+export function setKey(row: Row<any, any>, columnId: string, type: ColumnType): ChecklistValue {
   return cached(row, columnId, `set:${type}`, (v) => setValueOf(v, type));
 }

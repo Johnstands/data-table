@@ -39,7 +39,7 @@ describe('filtering', () => {
     await userEvent.type(menu()!.querySelector('[aria-label="Condition 1 value"]')!, '18');
     await settle(COMMIT);
     expect(columnText('age')).toEqual(['18', '40']);
-    await userEvent.click(menu()!.querySelector('button[aria-pressed="false"]')!); // OR
+    await userEvent.click(menu()!.querySelector('button[aria-pressed="false"]')!);
     await userEvent.selectOptions(op2, 'equals');
     await userEvent.type(menu()!.querySelector('[aria-label="Condition 2 value"]')!, '15');
     await settle(COMMIT);

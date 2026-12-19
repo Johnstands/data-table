@@ -113,7 +113,6 @@ export function DataTable<TData extends RowData>(
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
-  // State: each slice is owned by the app when its prop is given (KTD11).
   const [sorting, setSorting] = useControllableState(
     props.sorting,
     props.initialSorting ?? EMPTY_SORTING,
@@ -132,8 +131,10 @@ export function DataTable<TData extends RowData>(
 
   // Columns: detect each column's type once per data set and attach the
   // grid's sort and filter functions.
-  const types = useMemo(() => detectColumnTypes(columns as any, data), [columns, data]);
-  const typesKey = JSON.stringify(types);
+  const [types, typesKey] = useMemo(() => {
+    const detected = detectColumnTypes(columns as any, data);
+    return [detected, JSON.stringify(detected)] as const;
+  }, [columns, data]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const prepared = useMemo(() => prepareColumns(columns as any, types), [columns, typesKey]);
 
@@ -169,7 +170,6 @@ export function DataTable<TData extends RowData>(
   const totalRows = data.length;
   const filtered = columnFilters.length > 0 || globalFilter.trim() !== '';
 
-  // Layout
   const sizes = DENSITY_SIZES[density];
   const containerWidth = useElementWidth(scrollRef);
   const baseWidths = useMemo(
@@ -193,11 +193,9 @@ export function DataTable<TData extends RowData>(
   const totalWidth = columnWidths.reduce((a, b) => a + b, 0);
   const template = columnWidths.map((w) => `${w}px`).join(' ');
 
-  // Filter menu
   const [menuColumn, setMenuColumn] = useState<string | null>(null);
   const menuColIndex = menuColumn ? colIds.indexOf(menuColumn) : -1;
 
-  // Live region
   const [announcement, setAnnouncement] = useState('');
   const nameOf = useCallback(
     (id: string) => {
@@ -207,7 +205,6 @@ export function DataTable<TData extends RowData>(
     [headers],
   );
 
-  // Focus
   const scrollHeight = typeof height === 'number' ? height : 480;
   const pageSize = Math.max(1, Math.floor((scrollHeight - sizes.header) / sizes.row) - 1);
   const virtualRef = useRef<ReturnType<typeof useGridVirtualizers> | null>(null);
@@ -241,7 +238,6 @@ export function DataTable<TData extends RowData>(
   });
   virtualRef.current = virtual;
 
-  // Announce sort changes.
   const firstSort = useRef(true);
   useEffect(() => {
     if (firstSort.current) {
@@ -251,7 +247,6 @@ export function DataTable<TData extends RowData>(
     setAnnouncement(describeSort(sorting, nameOf));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sorting]);
-  // Announce the row count after a filter or search change.
   const firstFilter = useRef(true);
   useEffect(() => {
     if (firstFilter.current) {
@@ -265,7 +260,7 @@ export function DataTable<TData extends RowData>(
   const clearAll = useCallback(() => {
     table.setColumnFilters([]);
     table.setGlobalFilter('');
-  }, [table, focus]);
+  }, [table]);
 
   const closeMenu = useCallback(
     (returnFocus: boolean) => {
@@ -285,7 +280,6 @@ export function DataTable<TData extends RowData>(
     [menuColumn],
   );
 
-  // Root styling
   const rootStyle = useMemo(() => {
     const style: Record<string, string | number> = {
       '--jdt-row-height': `${sizes.row}px`,

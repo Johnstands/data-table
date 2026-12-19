@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { createColumnHelper, DataTable } from '.';
-import { columnText, grid, header, nextFrame, people, personColumns, renderGrid, scroller, wait, type Person } from '../test/helpers';
+import { grid, header, nextFrame, people, personColumns, renderGrid, scroller, type Person } from '../test/helpers';
 
 async function settle() {
   await nextFrame();
@@ -78,13 +78,11 @@ describe('grid shell', () => {
     await settle();
     scroller().scrollTop = 100 * 40;
     await settle();
-    const firstBefore = columnText('name').find((_, i, all) => all.length > 0);
     const rowsBefore = [...document.querySelectorAll<HTMLElement>('.jdt-row')];
     const topRow = rowsBefore
       .map((r) => ({ r, top: r.getBoundingClientRect().top }))
       .filter((x) => x.top >= scroller().getBoundingClientRect().top + 36 - 1)
       .sort((a, b) => a.top - b.top)[0].r.querySelector('[data-col-id="name"]')!.textContent;
-    expect(firstBefore).toBeDefined();
     await screen.rerender(
       <div style={{ width: 900 }}>
         <DataTable<Person> columns={personColumns} data={people(1000)} getRowId={(r) => r.id} height={400} density="compact" />
@@ -189,6 +187,5 @@ describe('grid shell', () => {
     await settle();
     // Person 1, 10–19 → 11 rows.
     expect(grid().getAttribute('aria-rowcount')).toBe('12');
-    await wait(0);
   });
 });

@@ -55,8 +55,11 @@ export interface SetFilterValue {
   v: typeof FILTER_STATE_VERSION;
   kind: 'set';
   mode: 'include' | 'exclude';
-  values: Array<string | number | boolean | null>;
+  values: ChecklistValue[];
 }
+
+/** One checklist entry; `null` stands for blanks. */
+export type ChecklistValue = string | number | boolean | null;
 
 export type DataTableFilterValue = ConditionsFilterValue | SetFilterValue;
 

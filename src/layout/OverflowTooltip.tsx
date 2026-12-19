@@ -15,7 +15,7 @@ function cutOffText(target: EventTarget | null): Shown | null {
 
 /**
  * Shows the full value of a cut-off default cell on hover and on keyboard
- * focus (R25). It keeps its own state, so showing it never re-renders the grid.
+ * focus. It keeps its own state, so showing it never re-renders the grid.
  */
 export function OverflowTooltip({ gridRef, scrollRef }: {
   gridRef: RefObject<HTMLElement | null>;

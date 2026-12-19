@@ -4,6 +4,9 @@ export type ColumnType = 'text' | 'number' | 'date' | 'boolean';
 /** The four filter menus a column can use. */
 export type FilterType = 'text' | 'number' | 'date' | 'checklist';
 
+/** The filter menus that take typed conditions. */
+export type ConditionsFilterType = Exclude<FilterType, 'checklist'>;
+
 /** Grid settings an app puts on a TanStack column definition's `meta`. */
 export interface DataTableColumnMeta {
   /**

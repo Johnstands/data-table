@@ -1,6 +1,6 @@
 import type { Column, Row } from '@tanstack/react-table';
 import type { ColumnType, DataTableColumnMeta } from './columnMeta';
-import { displayText, fold, naturalCompare, toNumber, toTime } from './values';
+import { displayText, fold, naturalCompare, toBoolean, toNumber, toTime } from './values';
 
 /**
  * Whole-column key arrays, indexed by `row.index`, built once per column per
@@ -65,7 +65,7 @@ export function sortKeys(coreRows: readonly Row<any, any>[], column: Column<any,
       if (value === undefined) continue;
       if (type === 'number') keys[row.index] = toNumber(value);
       else if (type === 'date') keys[row.index] = toTime(value);
-      else keys[row.index] = value === true || value === 'true' || value === 1 ? 1 : 0;
+      else keys[row.index] = toBoolean(value) ? 1 : 0;
     }
   }
   store.set(cacheKey, keys);

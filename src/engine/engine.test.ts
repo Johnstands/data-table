@@ -2,7 +2,7 @@ import { constructTable, tableFeatures } from '@tanstack/table-core';
 import { storeReactivityBindings } from '@tanstack/table-core/store-reactivity-bindings';
 import { describe, expect, it } from 'vitest';
 import type { ColumnDef } from '@tanstack/react-table';
-import { createColumnHelper, dataTableFeatures, type DataTableFeatures } from './features';
+import { dataTableFeatures } from './features';
 import { detectColumnTypes, defaultFilterType, prepareColumns } from './columns';
 import { GRID_TABLE_OPTIONS } from './tableOptions';
 import { buildSearchStringsStep, searchableColumns } from './columnKeys';
@@ -237,17 +237,6 @@ describe('column types and filter state', () => {
     expect(restored).toEqual(value);
     expect(isDataTableFilterValue(restored)).toBe(true);
     expect(isDataTableFilterValue({ ...restored, v: 2 })).toBe(false);
-  });
-
-  it('accepts columns built with the exported column helper', () => {
-    type Person = { id: string; name: string; age: number };
-    const helper = createColumnHelper<Person>();
-    const columns: ColumnDef<DataTableFeatures, Person, any>[] = helper.columns([
-      helper.accessor('name', { header: 'Name' }),
-      helper.accessor('age', { header: 'Age', meta: { type: 'number' } }),
-    ]);
-    const t = grid([{ id: '1', name: 'Ada', age: 36 }] as any, columns as any);
-    expect(values(t, 'age')).toEqual([36]);
   });
 });
 

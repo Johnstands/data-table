@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { focusablesIn, focusOutside } from './tabbables';
 
@@ -35,7 +35,7 @@ function cellSelector(cell: ActiveCell): string {
  * Home/End and Page keys move it. Focus follows the record (row id), so it
  * survives scrolling, sorting, filtering and data reloads. Enter or F2 moves
  * into a cell's own controls and Escape comes back out; Tab always leaves the
- * grid (see KTD8 in the plan).
+ * grid.
  */
 export function useFocusController(o: Options) {
   const { gridRef, rowIds, colIds } = o;
@@ -51,7 +51,8 @@ export function useFocusController(o: Options) {
   // The cell that holds the Tab stop, even before the user has focused anything.
   const current: ActiveCell | null =
     active ?? (colIds.length ? { rowId: rowIds.length ? rowIds[0] : null, colId: colIds[0] } : null);
-  const rowIndex = current?.rowId == null ? -1 : rowIds.indexOf(current.rowId);
+  const activeRowId = current?.rowId;
+  const rowIndex = useMemo(() => (activeRowId == null ? -1 : rowIds.indexOf(activeRowId)), [rowIds, activeRowId]);
   const colIndex = current ? colIds.indexOf(current.colId) : -1;
   if (rowIndex >= 0) lastRowIndex.current = rowIndex;
 

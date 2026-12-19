@@ -1,7 +1,6 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useMemo, useRef, useState } from 'react';
-import type { ChecklistValue } from '../engine/distinct';
-import { FILTER_STATE_VERSION, isSetFilterValue, type SetFilterValue } from '../engine/filterState';
+import { FILTER_STATE_VERSION, isSetFilterValue, type ChecklistValue, type SetFilterValue } from '../engine/filterState';
 import { fold } from '../engine/values';
 import { CheckIcon } from '../layout/icons';
 
@@ -26,9 +25,9 @@ function setOf(values: readonly ChecklistValue[]) {
 }
 
 /**
- * Excel-style value checklist (R17). The list is virtualized, so a column
+ * Excel-style value checklist. The list is virtualized, so a column
  * with thousands of distinct values stays responsive. Its stored mode follows
- * what the user did (KTD5): unticking from all-selected stores exclude mode,
+ * what the user did: unticking from all-selected stores exclude mode,
  * ticking from none-selected or select all over a search stores include mode.
  */
 export function ChecklistFilter({ label, values, value, onChange, menuId }: Props) {
@@ -37,11 +36,12 @@ export function ChecklistFilter({ label, values, value, onChange, menuId }: Prop
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const foldedLabels = useMemo(() => values.map((v) => fold(checklistLabel(v))), [values]);
   const visible = useMemo(() => {
     const q = fold(query.trim());
     if (!q) return values;
-    return values.filter((v) => fold(checklistLabel(v)).includes(q));
-  }, [values, query]);
+    return values.filter((_, i) => foldedLabels[i].includes(q));
+  }, [values, foldedLabels, query]);
 
   const listed = useMemo(() => (current ? setOf(current.values) : undefined), [current]);
   const isChecked = (v: ChecklistValue) =>
@@ -62,14 +62,20 @@ export function ChecklistFilter({ label, values, value, onChange, menuId }: Prop
   };
 
   const searching = query.trim() !== '';
-  // While searching, "Select all shown" means "show only these values":
-  // it is ticked when the filter is exactly the shown values.
-  const onlyVisibleSelected =
-    searching &&
-    current?.mode === 'include' &&
-    current.values.length === visible.length &&
-    visible.every((v) => listed!.has(v));
-  const allChecked = searching ? onlyVisibleSelected : visible.length > 0 && visible.every(isChecked);
+  const onlyVisibleSelected = useMemo(
+    () =>
+      searching &&
+      current?.mode === 'include' &&
+      current.values.length === visible.length &&
+      visible.every((v) => listed!.has(v)),
+    [searching, current, visible, listed],
+  );
+  const allChecked = useMemo(
+    () => (searching ? onlyVisibleSelected : visible.length > 0 && visible.every(isChecked)),
+    // isChecked only reads current and listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [searching, onlyVisibleSelected, visible, current, listed],
+  );
   const toggleAll = () => {
     if (searching) return onlyVisibleSelected ? emit('include', []) : emit('include', visible);
     return allChecked ? emit('include', []) : onChange(undefined);

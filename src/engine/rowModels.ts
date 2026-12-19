@@ -1,5 +1,5 @@
 import { makeObjectMap, tableMemo, type Row, type RowModel } from '@tanstack/react-table';
-import type { ColumnType, DataTableColumnMeta } from './columnMeta';
+import type { ColumnType } from './columnMeta';
 import { searchableColumns, searchStrings, sortKeys } from './columnKeys';
 import { globalSearch } from './filterFns';
 import { dataTableSortFns } from './sortFns';

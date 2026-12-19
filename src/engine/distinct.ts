@@ -1,9 +1,9 @@
 import type { Row } from '@tanstack/react-table';
 import type { ColumnType } from './columnMeta';
+import type { ChecklistValue } from './filterState';
 import { setKey } from './keys';
 import { fold, naturalCompare } from './values';
 
-export type ChecklistValue = string | number | boolean | null;
 
 /**
  * The distinct checklist values of a column across the given rows, in natural

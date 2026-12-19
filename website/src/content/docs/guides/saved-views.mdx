@@ -1,0 +1,40 @@
+---
+title: Saved views
+description: Control sorting, filters and search from your own state, and save them.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import SavedView from '../../../examples/SavedView.tsx';
+import source from '../../../examples/SavedView.tsx?raw';
+
+Sorting, filters and the quick search can each be controlled: pass the value and its `on…Change`, and the grid reports changes instead of keeping them itself. Your value always wins.
+
+This grid saves its view in `localStorage`. Sort, filter or search, then reload the page: the view comes back. The state is shown below the grid.
+
+<Demo height={600}>
+  <SavedView client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="SavedView.tsx" />
+
+## The props
+
+| Value | Change callback | Uncontrolled start |
+|---|---|---|
+| `sorting` | `onSortingChange` | `initialSorting` |
+| `columnFilters` | `onColumnFiltersChange` | `initialColumnFilters` |
+| `globalFilter` | `onGlobalFilterChange` | `initialGlobalFilter` |
+
+Each pair is independent, so you can control filters and leave sorting to the grid. The `on…Change` callbacks also fire when uncontrolled, if you only want to watch.
+
+The search box shows every keystroke at once, but `onGlobalFilterChange` fires about 150 ms after typing stops, not on every key.
+
+## Restoring safely
+
+Filter values are plain JSON with a version number. Check each saved filter with `isDataTableFilterValue` before restoring it, as `load()` does above. A filter a later version of the grid can't read is then dropped instead of showing as "filtered" with no effect. The shapes are in [Filter state](../../reference/filter-state/).
+
+## Reaching the TanStack table
+
+For anything the props don't cover, a `ref` gives you the TanStack table the grid runs on. See [Ref: DataTableHandle](../../reference/datatable/#ref-datatablehandle).

@@ -1,0 +1,34 @@
+---
+title: Quick search
+description: Search across every column at once.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Search from '../../../examples/Search.tsx';
+import source from '../../../examples/Search.tsx?raw';
+
+The box above the grid searches every searchable column at once, ignoring case and accents. It combines with column filters: a row has to match both.
+
+This grid starts with "hope" in the search box. Try searching for a fee like `1,200`: search matches each cell's formatted text. Emails aren't searched.
+
+<Demo>
+  <Search client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Search.tsx" />
+
+## Options used here
+
+| Option | Where | Effect |
+|---|---|---|
+| `meta.format` | column | The text shown in the cell and matched by search. Sorting and filtering still use the raw value. |
+| `meta.searchable: false` | column | Leaves the column out of the search. |
+| `searchPlaceholder` | `<DataTable>` | The search box's placeholder. |
+| `initialGlobalFilter` | `<DataTable>` | Text in the search box at the start. |
+| `toolbar={false}` | `<DataTable>` | Hides the search box and the row count. Column filters still work. |
+
+## Speed
+
+At 100,000 rows the grid prepares each row's search text in the background right after the data loads, so the first search is as fast as the rest. A search typed before that finishes still returns the right rows, just a little slower.

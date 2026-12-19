@@ -1,0 +1,29 @@
+---
+title: Custom cells
+description: Render badges, links and buttons in cells.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import CustomCells from '../../../examples/CustomCells.tsx';
+import source from '../../../examples/CustomCells.tsx?raw';
+
+A column's `cell` function returns any React you like. The grid's styles don't reach into custom cells, so a Tailwind class or a Mantine component in a cell keeps its own look.
+
+Click **Remove** to take a delegate out of the list. Payment is a badge, but it still sorts and filters on the raw `true`/`false` value.
+
+<Demo>
+  <CustomCells client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="CustomCells.tsx" />
+
+## What to know
+
+- **Sorting, filters and search use the raw value**, not what the cell renders. Set `meta.format` so search and the checklist show the same words as the cell, like "Paid" here.
+- **Display columns** (`col.display`) have no value, so they can't be sorted, filtered or searched. Use them for buttons.
+- **Pass callbacks through `tableOptions.meta`**, and read them in a cell from `table.options.meta`. That keeps `columns` at module level, so it never changes between renders.
+- **Keyboard users reach cell controls** by pressing Enter or F2 on the cell. Tab cycles through its buttons and links, and Escape returns to the grid. See [Keyboard](../keyboard/).
+- **Rows have a fixed height** for each density, so keep custom cells to one line.
+- **Dropdowns that render outside the cell**, such as a menu that portals to `document.body`, don't work with the grid's keyboard handling yet.

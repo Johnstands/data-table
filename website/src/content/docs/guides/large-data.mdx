@@ -1,0 +1,40 @@
+---
+title: Large data
+description: Scroll, sort and filter 100,000 rows.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import LargeData from '../../../examples/LargeData.tsx';
+import source from '../../../examples/LargeData.tsx?raw';
+
+This grid holds 100,000 rows, generated in your browser. Scroll fast, sort a column, or search: it stays responsive because it only renders the rows and columns on screen.
+
+<Demo height={480}>
+  <LargeData client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="LargeData.tsx" />
+
+## Keeping it fast
+
+- **Keep `data` and `columns` stable.** Build them once, with `useMemo` or at module level. A new `data` array rebuilds every row and its sort and search keys.
+- **Declare `meta.type`** for dates and numbers that arrive as strings, so they sort and filter as dates and numbers instead of text.
+- **Pass `getRowId`**, so focus stays on the right record when the data is replaced.
+- **Give the grid a fixed `height`.** It scrolls inside that height.
+
+## Measured speed
+
+Measured in Chromium on a laptop CPU (Intel i5-10310U) slowed down four times as a stand-in for a slow machine, with 100,000 rows of 20 columns, from the action to the result on screen:
+
+| Action | Time |
+|---|---:|
+| First text sort | 0.65 s |
+| Sort by two columns | 0.70 s |
+| Text filter | 0.35 s |
+| Open a checklist of 2,000 values | 0.55 s |
+| Quick search | 0.16 s |
+| Replace all the data while sorted | 0.95 s |
+
+Fast scrolling paints no blank rows. Replacing all the data while sorted is the slowest action and can pass one second when the browser collects garbage. The full benchmarks are in the repository's [`bench/README.md`](https://github.com/Johnstands/data-table/blob/main/bench/README.md).

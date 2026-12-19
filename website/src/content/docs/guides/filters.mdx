@@ -1,0 +1,43 @@
+---
+title: Filters
+description: Text, number, date and checklist filters on each column.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Filters from '../../../examples/Filters.tsx';
+import source from '../../../examples/Filters.tsx?raw';
+
+Each column gets a filter menu from the icon in its header. The icon shows on hover, or press Alt+Down (Option+Down on macOS) on a focused header. Filters apply as you type or tick; there's no Apply button.
+
+This grid starts filtered to delegates aged 18 and over. The Age header shows a dot because it's filtered.
+
+<Demo>
+  <Filters client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Filters.tsx" />
+
+## The four filters
+
+| Filter | Used for | Conditions |
+|---|---|---|
+| Text | text columns | contains, does not contain, equals, does not equal, starts with, ends with, blank, not blank |
+| Number | number columns | equals, does not equal, less than, at most, greater than, at least, between, blank, not blank |
+| Date | date columns | equals, before, after, between, blank, not blank |
+| Checklist | boolean columns, or any column with `filter: 'checklist'` | tick values from the column's distinct values, with a search box, select all and "(Blanks)" |
+
+Text, number and date filters take up to two conditions, joined by AND or OR. Dates compare by calendar day in the user's time zone. Text matching ignores case and accents.
+
+The filter comes from the column's type. Override it with `meta.filter`, or turn it off with `filter: false`.
+
+## Clearing
+
+- **Clear** inside a menu removes that column's filter.
+- **Clear all** in the toolbar removes every filter and the quick search, and leaves sorting alone.
+- When filters leave no rows, the grid says so and offers **Clear filters**. Change that message with `noMatchState`, or the empty-data message with `emptyState`.
+
+## Starting filtered
+
+`initialColumnFilters` takes TanStack's filter list, where each `value` is plain JSON. The shapes and every operator are listed in [Filter state](../../reference/filter-state/). Because they're plain JSON, filters are easy to save and restore; see [Saved views](../saved-views/).

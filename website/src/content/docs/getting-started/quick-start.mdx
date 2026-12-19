@@ -1,0 +1,43 @@
+---
+title: Quick start
+description: Build a sortable, filterable table of 1,000 rows.
+# No "On this page" column, so the example grid gets the full width.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import QuickStart from '../../../examples/QuickStart.tsx';
+import source from '../../../examples/QuickStart.tsx?raw';
+
+This table lists 1,000 delegates. Try it:
+
+- Click a header to sort. Shift-click a second header to sort by both.
+- Open the **Church** filter menu to tick churches from a checklist.
+- Type in the search box to search every column.
+- Click a cell, then move around with the arrow keys.
+
+<Demo>
+  <QuickStart client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="QuickStart.tsx" />
+
+## What's going on
+
+**Columns are TanStack column definitions.** Build them with the `createColumnHelper` from this package, not TanStack's, so the grid's `meta` options are typed. In `meta`:
+
+- `width` sets the column's width in pixels. Columns widen to fill the grid when there's room.
+- `filter: 'checklist'` gives the Church column a checklist instead of a text filter.
+- `type: 'date'` tells the grid that `registeredAt`'s strings are dates, so they sort and filter as dates.
+- `format` sets the text shown in the cell and matched by search.
+
+Numbers like `age` are detected on their own.
+
+**Keep `columns` and `data` stable.** Define columns at module level, as here, or with `useMemo`. A new `data` array on every render makes the grid rebuild every row.
+
+**Pass `getRowId`.** Keyboard focus follows a record, not a row position. With `getRowId`, focus stays on the same person when the list is sorted, filtered or reloaded.
+
+**Give the grid a height.** It scrolls inside that height, rendering only the rows on screen. That's what keeps 100,000 rows fast.
+
+**Custom cells** are ordinary React. The **Open** button is a `display` column with a `cell` function. Buttons, links and inputs in cells keep working with the keyboard: press Enter on the cell to reach them, and Escape to return to the grid.

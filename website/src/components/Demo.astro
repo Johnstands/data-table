@@ -1,0 +1,31 @@
+---
+// Frames a live example and keeps the grid's light or dark theme in step
+// with the docs' theme switcher. Examples render in the browser only
+// (client:only), so `height` reserves their space while they load.
+interface Props {
+  height?: number;
+}
+const { height = 420 } = Astro.props;
+---
+
+<div class="not-content demo" data-demo style={`min-height: ${height}px`}><slot /></div>
+
+<script>
+  const sync = () => {
+    const dark = document.documentElement.dataset.theme === 'dark';
+    for (const grid of document.querySelectorAll<HTMLElement>('[data-demo] .jdt-root')) {
+      grid.dataset.colorScheme = dark ? 'dark' : 'light';
+    }
+  };
+  new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  for (const demo of document.querySelectorAll('[data-demo]')) {
+    new MutationObserver(sync).observe(demo, { childList: true, subtree: true });
+  }
+  sync();
+</script>
+
+<style>
+  .demo {
+    margin-block: 1.5rem;
+  }
+</style>

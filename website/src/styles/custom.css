@@ -1,0 +1,4 @@
+/* Wider content column, so example grids fit without scrolling sideways. */
+:root {
+  --sl-content-width: 52rem;
+}

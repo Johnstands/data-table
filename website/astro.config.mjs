@@ -1,0 +1,52 @@
+// @ts-check
+import { fileURLToPath } from 'node:url';
+import react from '@astrojs/react';
+import starlight from '@astrojs/starlight';
+import { defineConfig } from 'astro/config';
+
+/** @param {string} path */
+const pkg = (path) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+
+export default defineConfig({
+  site: 'https://johnstands.github.io',
+  base: '/data-table',
+  integrations: [
+    starlight({
+      title: 'Data Table',
+      description: 'A fast, good-looking React data grid on TanStack Table.',
+      social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/Johnstands/data-table' }],
+      customCss: ['./src/styles/custom.css'],
+      editLink: { baseUrl: 'https://github.com/Johnstands/data-table/edit/main/website/' },
+      sidebar: [
+        {
+          label: 'Getting started',
+          items: [
+            { label: 'Installation', slug: 'getting-started/installation' },
+            { label: 'Quick start', slug: 'getting-started/quick-start' },
+            { label: 'Next.js, Tailwind and Mantine', slug: 'getting-started/frameworks' },
+          ],
+        },
+        {
+          label: 'Reference',
+          items: [
+            { label: 'API reference', link: 'https://github.com/Johnstands/data-table/blob/main/docs/api.md', attrs: { target: '_blank' } },
+            { label: 'Changelog and releases', link: 'https://github.com/Johnstands/data-table/releases', attrs: { target: '_blank' } },
+          ],
+        },
+      ],
+    }),
+    react(),
+  ],
+  vite: {
+    resolve: {
+      // The docs run the grid from this repo's source, so they always show the
+      // code on main. Examples import it by its published name, as an app would.
+      alias: [
+        { find: '@jxyeverfight/data-table/styles.css', replacement: pkg('src/styles/styles.css') },
+        { find: /^@jxyeverfight\/data-table$/, replacement: pkg('src/index.ts') },
+      ],
+      // One copy of React, from the website, for both the docs and the grid source.
+      dedupe: ['react', 'react-dom', '@tanstack/react-table'],
+    },
+  },
+});

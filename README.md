@@ -9,7 +9,7 @@ A fast, good-looking React data grid built on [TanStack Table](https://tanstack.
 
 It ships its own stylesheet, so it looks the same in a Mantine app, a Tailwind app or a plain React app, and needs no UI library.
 
-Every prop, option, type and export is listed in the [API reference](docs/api.md).
+Guides and live examples are on the [documentation site](https://johnstands.github.io/data-table/). Every prop, option, type and export is listed in the [API reference](docs/api.md).
 
 ## Install
 
@@ -245,6 +245,17 @@ npm test               # engine unit tests and type tests
 npm run test:browser   # builds, then runs the rendering tests in Chromium
 npm run bench          # 100,000-row benchmarks at 4× CPU slowdown
 npm run build
+```
+
+The documentation site lives in `website/` (Astro Starlight). It runs the grid
+from `src/`, so it always shows the code on `main`, and every merge to `main`
+publishes it to GitHub Pages. Each live example is one file in
+`website/src/examples/`, shown both running and as source.
+
+```bash
+cd website && npm install
+npm run dev     # http://localhost:4321/data-table/
+npm run check   # type-checks the pages and examples, as CI does
 ```
 
 ## Publishing

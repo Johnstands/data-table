@@ -1,7 +1,7 @@
 {
   "name": "@jxyeverfight/data-table",
   "version": "0.1.0",
-  "description": "A Mantine data table built on TanStack Table.",
+  "description": "A fast, elegant React data grid on TanStack Table: virtual scrolling, multi-sort, column filters and quick search, with its own themeable styles.",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.cjs",
@@ -9,21 +9,62 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
-    }
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./styles.css": "./dist/styles.css"
   },
-  "files": ["dist", "README.md"],
-  "sideEffects": false,
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run --project unit",
+    "test:browser": "npm run build && vitest run --project browser",
+    "test:fixtures": "node fixtures/run.mjs",
+    "bench": "npm run build && playwright test --config bench/playwright.config.ts",
+    "playground": "vite --config playground/vite.config.ts",
     "prepublishOnly": "npm run typecheck && npm run build"
   },
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "@tanstack/react-table": "^9.3.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@floating-ui/dom": "^1.8.1",
+    "@tanstack/react-virtual": "^3.15.4"
+  },
   "devDependencies": {
-    "tsup": "^8.3.0",
-    "typescript": "^5.7.0"
+    "@playwright/test": "^1.66.1",
+    "@tanstack/react-table": "^9.3.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/browser-playwright": "^5.1.2",
+    "axe-core": "^4.14.1",
+    "playwright": "^1.66.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsup": "^9.0.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "vitest-browser-react": "^2.3.0"
   }
 }

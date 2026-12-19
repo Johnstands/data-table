@@ -1,3 +1,4 @@
+import { copyFileSync, mkdirSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 
 export default defineConfig({
@@ -6,6 +7,11 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  // Next.js App Router: components with hooks must be client components.
+  external: ['react', 'react-dom', '@tanstack/react-table'],
+  // Next.js App Router: the grid uses hooks, so it is a client component.
   banner: { js: '"use client";' },
+  async onSuccess() {
+    mkdirSync('dist', { recursive: true });
+    copyFileSync('src/styles/styles.css', 'dist/styles.css');
+  },
 });

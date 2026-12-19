@@ -6,7 +6,6 @@ export default defineConfig({
   dts: true,
   clean: true,
   sourcemap: true,
-  external: ['react', 'react-dom', '@mantine/core'],
-  // Next.js App Router: the table uses hooks, so it must be a client component.
+  // Next.js App Router: components with hooks must be client components.
   banner: { js: '"use client";' },
 });

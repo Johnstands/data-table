@@ -9,6 +9,8 @@ A fast, good-looking React data grid built on [TanStack Table](https://tanstack.
 
 It ships its own stylesheet, so it looks the same in a Mantine app, a Tailwind app or a plain React app, and needs no UI library.
 
+Every prop, option, type and export is listed in the [API reference](docs/api.md).
+
 ## Install
 
 ```bash
@@ -184,7 +186,7 @@ With no data, the grid shows "No data to show". When filters leave no rows, it s
 
 ## Controlling state
 
-Sorting, column filters and the quick search can each be uncontrolled (start from `initial…`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server.
+Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server.
 
 ```tsx
 const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);

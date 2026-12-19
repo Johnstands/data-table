@@ -234,6 +234,10 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 - **Column groups** (nested headers) render only their leaf columns.
 - **100,000 rows** is the tested target. Every measured action finishes in under a second on a slow laptop, but replacing all the data while sorted is close to that limit (about 0.9 s) and can run longer when the browser collects garbage; see `bench/README.md` for all measured times.
 
+## Credits
+
+Built on [TanStack Table](https://tanstack.com/table) and [TanStack Virtual](https://tanstack.com/virtual).
+
 ## Developing
 
 How the code is organised, and what to check when you change each part, is in [`docs/architecture.md`](docs/architecture.md).

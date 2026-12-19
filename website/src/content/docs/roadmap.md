@@ -3,7 +3,7 @@ title: Roadmap
 description: What the grid does now, what's planned next, and what it won't do.
 ---
 
-The goal is a full-featured data grid, including row details, that installs into any React 19 app. Releases come in stages, and each one keeps the API of the last: new features are new props and column options, not changes to existing ones.
+The aim is a grid with everything a serious data grid needs: sorting, filtering, column tools, editing, export and row details, in a package that installs into any React 19 app. Releases come in stages, and each one keeps the API of the last: new features are new props and column options, not changes to existing ones.
 
 This is the current plan, not a promise of dates or of order.
 
@@ -33,7 +33,7 @@ Also planned, not yet assigned to a release:
 
 ## Not planned
 
-- Heavy spreadsheet-style features: pivot tables, row grouping with aggregation, built-in charts, Excel export, spreadsheet-style range selection and clipboard
+- Heavy spreadsheet-style features: pivot tables, row grouping with aggregation, built-in charts, Excel export, range selection and clipboard
 - Versions for Vue, Angular or plain JavaScript
 - Mobile-specific layouts, such as turning rows into cards on narrow screens
 

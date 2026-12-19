@@ -27,9 +27,15 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Reference',
+          label: 'API reference',
           items: [
-            { label: 'API reference', link: 'https://github.com/Johnstands/data-table/blob/main/docs/api.md', attrs: { target: '_blank' } },
+            { label: 'Overview', slug: 'reference/overview' },
+            { label: 'DataTable props', slug: 'reference/datatable' },
+            { label: 'Column meta', slug: 'reference/column-meta' },
+            { label: 'Column helpers', slug: 'reference/helpers' },
+            { label: 'Filter state', slug: 'reference/filter-state' },
+            { label: 'Types', slug: 'reference/types' },
+            { label: 'CSS custom properties', slug: 'reference/css-variables' },
             { label: 'Changelog and releases', link: 'https://github.com/Johnstands/data-table/releases', attrs: { target: '_blank' } },
           ],
         },

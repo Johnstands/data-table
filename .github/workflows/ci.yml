@@ -23,9 +23,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      # The built-package test imports dist/, so build before the typecheck.
+      - run: npm run build
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build
       - run: npm pack --dry-run
 
   browser:

@@ -44,7 +44,7 @@
     "test:fixtures": "node fixtures/run.mjs",
     "bench": "npm run build && playwright test --config bench/playwright.config.ts",
     "playground": "vite --config playground/vite.config.ts",
-    "prepublishOnly": "npm run typecheck && npm run build"
+    "prepublishOnly": "npm run build && npm run typecheck"
   },
   "publishConfig": {
     "access": "public"

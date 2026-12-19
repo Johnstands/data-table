@@ -30,8 +30,8 @@ It supports keyboard cell focus and screen readers from the start.
 
 ### Problem Frame
 
-Each of the user's React apps builds its tables by hand.
-youth-congress alone has more than twenty hand-built Mantine tables, and none of them has virtual scrolling, column filters or keyboard navigation.
+Each of the user's React apps builds its own tables.
+youth-congress has more than twenty hand-built Mantine tables with no virtual scrolling, column filters or keyboard navigation. Its larger data grids, in about 20 files, use mantine-react-table, a TanStack wrapper that is still in beta and ties them to Mantine; those grids already rely on column pinning, detail panels and row selection.
 The apps don't share a UI library: youth-congress uses Mantine 7, QuizBowl, juancaloy and my-next-app use Tailwind 4, and bible-app (a Tauri app) uses neither.
 So a Mantine-only table would serve one app.
 Commercial grids cover the need, but row details, row grouping and checklist filters usually need a paid license.
@@ -42,7 +42,7 @@ The user wants one grid of their own that every app can share, and that can grow
 - **Reusable across all of the user's React apps, not built for youth-congress.** The grid must not assume any one app's UI library or data. Governs R1, R9. (session-settled: user-directed — chosen over a youth-congress-specific table: the user corrected the framing to "reusable by other projects, not only youth congress")
 - **TanStack engine with the package's own styling.** The grid ships its own look and needs no Mantine or Tailwind. Governs R1, R5, R8, R9. (session-settled: user-directed — chosen over a Mantine-based grid and over a headless-plus-styled two-layer package: "using tanstack engine then add an elegant style to it")
 - **Apps write TanStack's own column definitions.** The grid takes TanStack Table's column definitions and options directly and exposes the underlying table, instead of defining its own settings format. Governs R2, R4. (session-settled: user-approved — chosen over a settings format of its own (more to maintain for every future feature) and over a kit of parts assembled per app (look and behavior drift between apps): confirmed in the scoping synthesis)
-- **The Minimal style is the base, with density and roundness adjustable.** Governs R5, R6, R7. (session-settled: user-directed — chosen over the Crisp grid and Soft card directions shown in the style sketch: "Minimal is the one, the density and roundness should be configurable")
+- **The Minimal style is the base, with density and roundness adjustable.** Governs R5, R6, R7, R25. (session-settled: user-directed — chosen over the Crisp grid and Soft card directions shown in the style sketch: "Minimal is the one, the density and roundness should be configurable")
 - **The target is 100,000 rows in the browser.** Governs R10, and sets the thresholds in Success Criteria. (session-settled: user-approved — chosen over 10,000 rows (less headroom) and 1,000,000 rows (needs heavier techniques that make everything else harder))
 - **Sorting, filtering and virtual scrolling come first, and everything else waits.** Governs R10–R19 and Scope Boundaries. (session-settled: user-directed — the user's answer to what the first release needs: "sorting, filtering, virtual scroll first; rest can wait")
 - **Server mode comes in a later release, and the first release must be ready for it.** Governs R24. (session-settled: user-approved — chosen over shipping server mode in the first release: a longer first release, and checklist values would need app-supplied data)
@@ -74,7 +74,7 @@ The breakdown below is the current understanding, not a committed roadmap.
 
 - R1. The package installs into any React 19 app, whether it uses Mantine, Tailwind 4 or no UI library, and renders correctly without the app installing or configuring a UI library.
 - R2. Apps define columns and table options with TanStack Table's own definitions, and can reach the underlying TanStack table for anything the grid doesn't cover.
-- R3. The grid works on a Next.js App Router page without the app adding its own client-component wrapper.
+- R3. The grid's components are client components, so a Next.js App Router page can import and render the grid without wrapping it. Column definitions that contain functions (custom cells, accessors, sort functions) must live in one of the app's client modules, and the README shows this pattern.
 - R4. Any column can render custom cell content, such as badges, buttons and links, through its column definition.
 
 **Look and theming**
@@ -82,13 +82,14 @@ The breakdown below is the current understanding, not a committed roadmap.
 - R5. The default look is the Minimal style:
   - no vertical cell lines, and only subtle dividers between rows
   - small, muted, uppercase column headers
-  - generous row height
+  - generous row height, fixed for each density
   - a quiet hover highlight
   - a clear outline on the focused cell
 - R6. Apps can choose at least three densities (compact, normal, comfortable), which change row height and cell padding.
 - R7. Apps can set the corner roundness of the grid container and its menus and inputs, from square to fully rounded.
 - R8. The grid ships light and dark themes. Apps can set an accent color and override individual theme values without editing the package.
-- R9. Host-app global styles, such as Tailwind's base reset or Mantine's global styles, don't break the grid, and the grid's styles don't leak into the host app.
+- R9. Host-app global styles, such as Tailwind's base reset or Mantine's global styles, don't break the grid, and the grid's styles don't leak into the host app. Isolation covers the grid's own headers, rows, menus and inputs. Custom cell content (R4) keeps the host app's styles, such as Mantine components or Tailwind classes.
+- R25. Long cell text is cut off with an ellipsis and shown in full on hover or keyboard focus, so rows keep a fixed height. Each column's width comes from its column definition, with a package default and a minimum.
 
 **Scrolling and size**
 
@@ -102,16 +103,16 @@ The breakdown below is the current understanding, not a committed roadmap.
 
 **Filtering**
 
-- R14. A quick search box filters rows by matching text across all searchable columns, and it combines with any column filters (a row must match both).
+- R14. A quick search box filters rows by matching text across all searchable columns, and it combines with any column filters (a row must match both). Every column with a value is searchable by default, and the app can turn search off for a column.
 - R15. Each filterable column opens a filter menu from its header, using one of four types:
   - text: contains, does not contain, equals, does not equal, starts with, ends with, blank, not blank
   - number: equals, does not equal, less than, at most, greater than, at least, between, blank, not blank
   - date: equals, before, after, between, blank, not blank
   - checklist
-- R16. Text, number and date filters accept up to two conditions, joined by AND or OR.
+- R16. Text, number and date filters accept up to two conditions, joined by AND or OR. Filter changes take effect as the user types or ticks, with no Apply button, and a condition that isn't filled in yet is ignored. Escape or a click outside closes the menu.
 - R17. The checklist filter lists the column's distinct values with a search box, select all, and an entry for blanks. It stays responsive when a column has thousands of distinct values.
 - R18. Each column gets a default filter type based on its data. The app can override the type or turn filtering off for that column.
-- R19. A header shows when its column is filtered. The user can clear one column's filter or all filters at once. When filters leave no rows, the grid says no rows match, which is a different message from the one for empty data.
+- R19. A header shows when its column is filtered. The user can clear one column's filter or all filters at once, and clearing all also empties the quick search (R14). When filters leave no rows, the grid says no rows match, which is a different message from the one for empty data. The app can replace or hide the empty-data content, so it can show its own loading state until a later loading overlay exists.
 
 **Keyboard and accessibility**
 
@@ -120,7 +121,9 @@ The breakdown below is the current understanding, not a committed roadmap.
   - Home and End within a row
   - Ctrl+Home and Ctrl+End to the first and last cell
   - Page Up and Page Down
-- R21. Column headers are reachable by keyboard. From a focused header the user can sort, add to the sort, and open the filter menu, and filter menus work fully from the keyboard.
+
+  Focus follows records by a stable row id that the app supplies, and the README requires one whenever the data can be replaced or reloaded. When the focused cell contains buttons or links, Enter or F2 moves focus into them and Escape returns it to the cell. Controls inside cells are not separate Tab stops.
+- R21. The header row is part of the arrow-key grid, so Up from the first row reaches it. On a focused header, Enter sorts, Shift+Enter adds to the sort and Alt+Down opens the filter menu. Filter menus work fully from the keyboard, and closing one returns focus to its header.
 - R22. Screen readers get grid semantics, including the total row and column counts (not only the rendered ones), each header's sort state, and the focused cell's position.
 
 **Ready for later releases**
@@ -144,7 +147,7 @@ The breakdown below is the current understanding, not a committed roadmap.
   - sorting or filtering finishes in under one second
   - a checklist filter on a column with thousands of distinct values opens in under one second
 - The grid installs and renders correctly in youth-congress (Mantine), one Tailwind 4 app and bible-app (Tauri), using only what the package README describes.
-- A keyboard-only user can sort, filter and move through every cell, and a screen reader announces headers, sort state and cell position.
+- A keyboard-only user can sort, filter, move through every cell and use buttons and links inside cells, and a screen reader announces headers, sort state and cell position.
 
 ### Scope Boundaries
 
@@ -173,6 +176,8 @@ The breakdown below is the current understanding, not a committed roadmap.
 ### Outstanding Questions
 
 **Deferred to Planning**
+
+- Which existing table in one of the user's apps must the first release replace, as proof it's usable? A hand-built youth-congress list keeps scope as it is; a mantine-react-table grid would pull column pinning, row selection or a loading state into the first release. The user chooses.
 
 - Should TanStack Table be a dependency the package bundles, or a peer dependency the app installs alongside it?
 - How should the styles be isolated so that R9 holds against Tailwind's base reset and Mantine's global styles?

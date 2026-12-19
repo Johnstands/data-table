@@ -1,6 +1,6 @@
 ---
 title: "0.2: column tools, row selection and pagination"
-status: draft — awaiting the owner's answers to "Decisions for you"
+status: decisions settled 2026-12-20 (owner accepted all nine proposals)
 created: 2026-12-20
 builds_on: docs/plans/2026-12-19-1654-feat-core-grid-plan.md
 ---
@@ -11,7 +11,7 @@ builds_on: docs/plans/2026-12-19-1654-feat-core-grid-plan.md
 
 The second release adds what admin tables reach for most once sorting and filtering work: changing columns (resize, reorder, pin, hide, group headers), selecting rows, and optional pagination. Each feature is opt-in or on by default without changing anything an app on 0.1.x already does, so upgrading is safe.
 
-This draft was written without a brainstorm with the owner. **Every product choice below is a proposal.** The ones that change what users see are collected under [Decisions for you](#decisions-for-you); nothing gets built until those are answered.
+This draft was written without a brainstorm with the owner. The product choices that change what users see are collected under [Decisions for you](#decisions-for-you). **On 2026-12-20 the owner accepted all nine proposals as written** ("1-9 yes, go with your proposals"), so each *Proposed* answer below is now settled.
 
 ## Decisions for you
 

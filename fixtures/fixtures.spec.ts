@@ -1,0 +1,81 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const FIXTURES = { plain: 5191, tailwind4: 5192, mantine7: 5193 } as const;
+
+/** The grid's own measurements and colors, which must not depend on the host app. */
+async function gridLook(page: Page) {
+  return page.evaluate(() => {
+    const css = (sel: string, props: string[]) => {
+      const s = getComputedStyle(document.querySelector(sel)!);
+      return Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)]));
+    };
+    const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+    return {
+      headerHeight: box('.jdt-header-row').height,
+      rowHeight: box('.jdt-row').height,
+      cell: css('.jdt-cell', ['padding-left', 'padding-right', 'color', 'background-color']),
+      header: css('.jdt-header-cell', ['padding-left', 'color', 'font-size', 'font-weight', 'text-transform', 'letter-spacing']),
+      scroll: css('.jdt-scroll', ['border-top-color', 'border-top-width', 'border-top-left-radius', 'background-color']),
+      search: css('.jdt-search', ['height', 'border-top-color', 'border-top-left-radius', 'padding-left', 'background-color']),
+      row: css('.jdt-row', ['border-bottom-color', 'border-bottom-width', 'background-color']),
+    };
+  });
+}
+
+async function open(page: Page, name: keyof typeof FIXTURES) {
+  await page.goto(`http://localhost:${FIXTURES[name]}/`);
+  await page.waitForSelector('.jdt-row');
+}
+
+test('the grid looks the same in plain React, Tailwind 4 and Mantine 7 (AE6)', async ({ page }) => {
+  const looks: Record<string, unknown> = {};
+  for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
+    await open(page, name);
+    looks[name] = await gridLook(page);
+    await page.locator('.jdt-scroll').screenshot({ path: `test-results/fixture-${name}.png` });
+  }
+  expect(looks.tailwind4).toEqual(looks.plain);
+  expect(looks.mantine7).toEqual(looks.plain);
+});
+
+test('a Tailwind-styled button in a cell keeps its Tailwind styles', async ({ page }) => {
+  await open(page, 'tailwind4');
+  const button = await page.locator('.host-button').first().evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, color: s.color, radius: s.borderTopLeftRadius };
+  });
+  expect(button.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(button.color).toMatch(/255, 255, 255/);
+  expect(button.radius).not.toBe('0px');
+});
+
+test('a Mantine Badge in a cell keeps its Mantine styles', async ({ page }) => {
+  await open(page, 'mantine7');
+  const badge = await page.locator('.host-button').first().evaluate((el) => {
+    const s = getComputedStyle(el);
+    return { bg: s.backgroundColor, transform: s.textTransform, radius: s.borderTopLeftRadius };
+  });
+  expect(badge.bg).not.toBe('rgba(0, 0, 0, 0)');
+  expect(badge.transform).toBe('uppercase');
+  expect(parseFloat(badge.radius)).toBeGreaterThan(4);
+});
+
+for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
+  test(`the grid stylesheet does not change the rest of the ${name} page`, async ({ page }) => {
+    await open(page, name);
+    const probe = () =>
+      page.locator('#host-probe').evaluate((el) => {
+        const s = getComputedStyle(el);
+        return [s.fontSize, s.fontWeight, s.color, s.margin, s.fontFamily, s.lineHeight, s.boxSizing].join('|');
+      });
+    const withGrid = await probe();
+    // Vite injects each imported stylesheet as its own <style> element in dev.
+    const removed = await page.evaluate(() => {
+      const tags = [...document.querySelectorAll('style')].filter((s) => s.textContent?.includes('.jdt-root'));
+      tags.forEach((t) => t.remove());
+      return tags.length;
+    });
+    expect(removed).toBe(1);
+    expect(await probe()).toBe(withGrid);
+  });
+}

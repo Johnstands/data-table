@@ -1,1 +1,596 @@
-.jdt-root { box-sizing: border-box; }
+/*
+ * @jxyeverfight/data-table styles.
+ *
+ * Every rule uses one prefixed class (.jdt-…) and no :where(), so a host
+ * app's global styles (Tailwind's preflight, Mantine's global styles) can't
+ * override the grid, and nothing here reaches outside the grid. No rule styles
+ * generic descendants, so custom cell content keeps the host app's styles.
+ *
+ * Theme values are custom properties on .jdt-root. Override any of them from
+ * the app, or pass the `theme` prop.
+ */
+
+.jdt-root {
+  --jdt-bg: #ffffff;
+  --jdt-fg: #1f2328;
+  --jdt-muted: #6b7280;
+  --jdt-header-fg: #6b7280;
+  --jdt-divider: #eef0f3;
+  --jdt-border: #e3e6ea;
+  --jdt-hover: #f6f7f9;
+  --jdt-accent: #4f6bed;
+  --jdt-focus: var(--jdt-accent);
+  --jdt-surface: #ffffff;
+  --jdt-input-bg: #ffffff;
+  --jdt-input-border: #d5d9df;
+  --jdt-badge-bg: color-mix(in srgb, var(--jdt-accent) 14%, transparent);
+  --jdt-shadow: 0 8px 24px rgb(15 23 42 / 0.12), 0 1px 3px rgb(15 23 42 / 0.08);
+  --jdt-font-size: 14px;
+  --jdt-header-font-size: 11px;
+
+  /* Density (normal by default) */
+  --jdt-row-height: 40px;
+  --jdt-header-height: 36px;
+  --jdt-cell-px: 12px;
+
+  /* Roundness (md by default) */
+  --jdt-radius: 10px;
+  --jdt-radius-sm: 6px;
+
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--jdt-fg);
+  font-family: inherit;
+  font-size: var(--jdt-font-size);
+  line-height: 1.4;
+  color-scheme: light;
+  position: relative;
+}
+
+.jdt-root[data-color-scheme='dark'] {
+  --jdt-bg: #16181d;
+  --jdt-fg: #e6e8eb;
+  --jdt-muted: #9aa1ab;
+  --jdt-header-fg: #8b929c;
+  --jdt-divider: #23262d;
+  --jdt-border: #2c3038;
+  --jdt-hover: #1d2026;
+  --jdt-accent: #7c93ff;
+  --jdt-surface: #1c1f25;
+  --jdt-input-bg: #121418;
+  --jdt-input-border: #343944;
+  --jdt-shadow: 0 8px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.35);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .jdt-root[data-color-scheme='auto'] {
+    --jdt-bg: #16181d;
+    --jdt-fg: #e6e8eb;
+    --jdt-muted: #9aa1ab;
+    --jdt-header-fg: #8b929c;
+    --jdt-divider: #23262d;
+    --jdt-border: #2c3038;
+    --jdt-hover: #1d2026;
+    --jdt-accent: #7c93ff;
+    --jdt-surface: #1c1f25;
+    --jdt-input-bg: #121418;
+    --jdt-input-border: #343944;
+    --jdt-shadow: 0 8px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.35);
+    color-scheme: dark;
+  }
+}
+
+.jdt-root[data-density='compact'] {
+  --jdt-row-height: 32px;
+  --jdt-header-height: 32px;
+  --jdt-cell-px: 8px;
+  --jdt-font-size: 13px;
+}
+
+.jdt-root[data-density='comfortable'] {
+  --jdt-row-height: 52px;
+  --jdt-header-height: 44px;
+  --jdt-cell-px: 16px;
+}
+
+.jdt-root[data-radius='none'] {
+  --jdt-radius: 0px;
+  --jdt-radius-sm: 0px;
+}
+.jdt-root[data-radius='sm'] {
+  --jdt-radius: 6px;
+  --jdt-radius-sm: 4px;
+}
+.jdt-root[data-radius='lg'] {
+  --jdt-radius: 16px;
+  --jdt-radius-sm: 10px;
+}
+.jdt-root[data-radius='full'] {
+  --jdt-radius: 24px;
+  --jdt-radius-sm: 999px;
+}
+
+/* Toolbar */
+
+.jdt-toolbar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+}
+
+.jdt-toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jdt-search {
+  box-sizing: border-box;
+  width: min(320px, 100%);
+  height: 34px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--jdt-input-border);
+  border-radius: var(--jdt-radius-sm);
+  background: var(--jdt-input-bg);
+  color: var(--jdt-fg);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+  appearance: none;
+}
+.jdt-search::placeholder {
+  color: var(--jdt-muted);
+  opacity: 1;
+}
+.jdt-search:focus-visible {
+  border-color: var(--jdt-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--jdt-focus) 25%, transparent);
+}
+
+.jdt-filtered-note {
+  color: var(--jdt-muted);
+  font-size: 13px;
+}
+
+.jdt-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--jdt-input-border);
+  border-radius: var(--jdt-radius-sm);
+  background: var(--jdt-surface);
+  color: var(--jdt-fg);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  appearance: none;
+  text-transform: none;
+}
+.jdt-button:hover {
+  background: var(--jdt-hover);
+}
+.jdt-button:focus-visible {
+  outline: 2px solid var(--jdt-focus);
+  outline-offset: 1px;
+}
+.jdt-button[data-variant='subtle'] {
+  border-color: transparent;
+  background: transparent;
+}
+.jdt-button[data-variant='subtle']:hover {
+  background: var(--jdt-hover);
+}
+
+/* Scroll area and grid */
+
+.jdt-scroll {
+  box-sizing: border-box;
+  position: relative;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--jdt-border);
+  border-radius: var(--jdt-radius);
+  background: var(--jdt-bg);
+  overscroll-behavior: contain;
+}
+
+.jdt-grid {
+  box-sizing: border-box;
+  position: relative;
+  margin: 0;
+  padding: 0;
+  outline: none;
+}
+
+.jdt-head {
+  box-sizing: border-box;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--jdt-bg);
+}
+
+.jdt-header-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--jdt-template);
+  height: var(--jdt-header-height);
+  border-bottom: 1px solid var(--jdt-border);
+}
+
+.jdt-body {
+  box-sizing: border-box;
+  position: relative;
+}
+
+.jdt-row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: var(--jdt-template);
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--jdt-row-height);
+  border-bottom: 1px solid var(--jdt-divider);
+  background: var(--jdt-bg);
+}
+.jdt-row:hover {
+  background: var(--jdt-hover);
+}
+
+.jdt-cell,
+.jdt-header-cell {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--jdt-cell-px);
+  overflow: hidden;
+  outline: none;
+  position: relative;
+}
+.jdt-cell[data-align='end'],
+.jdt-header-cell[data-align='end'] {
+  justify-content: flex-end;
+  text-align: right;
+}
+.jdt-cell[data-align='center'],
+.jdt-header-cell[data-align='center'] {
+  justify-content: center;
+  text-align: center;
+}
+
+.jdt-cell:focus-visible,
+.jdt-cell[data-active='true']:focus,
+.jdt-header-cell:focus-visible,
+.jdt-header-cell[data-active='true']:focus {
+  box-shadow: inset 0 0 0 2px var(--jdt-focus);
+  border-radius: var(--jdt-radius-sm);
+}
+
+.jdt-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Header cells */
+
+.jdt-header-cell {
+  gap: 4px;
+  color: var(--jdt-header-fg);
+  font-size: var(--jdt-header-font-size);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  user-select: none;
+}
+.jdt-header-cell[data-sortable='true'] {
+  cursor: pointer;
+}
+.jdt-header-cell[data-sortable='true']:hover {
+  color: var(--jdt-fg);
+}
+.jdt-header-label {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.jdt-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  color: var(--jdt-accent);
+  font-size: 11px;
+}
+.jdt-sort-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--jdt-badge-bg);
+  font-size: 9px;
+  letter-spacing: 0;
+}
+
+.jdt-filter-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--jdt-radius-sm);
+  background: transparent;
+  color: var(--jdt-muted);
+  cursor: pointer;
+  appearance: none;
+  position: relative;
+}
+/* Hidden (taking no room) until needed, so narrow headers keep their label. */
+.jdt-header-cell .jdt-filter-button {
+  display: none;
+}
+.jdt-header-cell:hover .jdt-filter-button,
+.jdt-header-cell:focus-visible .jdt-filter-button,
+.jdt-filter-button[data-filtered='true'],
+.jdt-filter-button[aria-expanded='true'] {
+  display: inline-flex;
+}
+.jdt-filter-button:hover {
+  background: var(--jdt-hover);
+  color: var(--jdt-fg);
+}
+.jdt-filter-button[data-filtered='true'] {
+  color: var(--jdt-accent);
+}
+.jdt-filter-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--jdt-accent);
+}
+.jdt-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+/* Empty and no-match states */
+
+.jdt-empty {
+  box-sizing: border-box;
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 160px;
+  padding: 24px;
+  color: var(--jdt-muted);
+  text-align: center;
+}
+
+/* Menus, tooltip */
+
+.jdt-popover {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 12px;
+  width: 280px;
+  max-height: min(420px, 80vh);
+  overflow: auto;
+  border: 1px solid var(--jdt-border);
+  border-radius: var(--jdt-radius);
+  background: var(--jdt-surface);
+  color: var(--jdt-fg);
+  box-shadow: var(--jdt-shadow);
+  font: inherit;
+  font-size: 14px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.jdt-popover:popover-open {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.jdt-menu-title {
+  margin: 0;
+  color: var(--jdt-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.jdt-field {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--jdt-input-border);
+  border-radius: var(--jdt-radius-sm);
+  background: var(--jdt-input-bg);
+  color: var(--jdt-fg);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+  appearance: auto;
+}
+.jdt-field:focus-visible {
+  border-color: var(--jdt-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--jdt-focus) 25%, transparent);
+}
+.jdt-field-row {
+  display: flex;
+  gap: 6px;
+}
+
+.jdt-join {
+  display: inline-flex;
+  align-self: flex-start;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--jdt-input-border);
+  border-radius: var(--jdt-radius-sm);
+}
+.jdt-join-option {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--jdt-radius-sm);
+  background: transparent;
+  color: var(--jdt-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  appearance: none;
+}
+.jdt-join-option[aria-pressed='true'] {
+  background: var(--jdt-badge-bg);
+  color: var(--jdt-fg);
+}
+.jdt-join-option:focus-visible {
+  outline: 2px solid var(--jdt-focus);
+}
+
+.jdt-menu-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jdt-list {
+  box-sizing: border-box;
+  position: relative;
+  height: 220px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--jdt-divider);
+  border-radius: var(--jdt-radius-sm);
+  outline: none;
+}
+.jdt-list:focus-visible {
+  border-color: var(--jdt-focus);
+}
+.jdt-option {
+  box-sizing: border-box;
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  cursor: pointer;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.jdt-option:hover {
+  background: var(--jdt-hover);
+}
+.jdt-option[data-active='true'] {
+  background: var(--jdt-hover);
+  box-shadow: inset 2px 0 0 var(--jdt-focus);
+}
+.jdt-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jdt-option-blank {
+  color: var(--jdt-muted);
+  font-style: italic;
+}
+.jdt-check {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--jdt-input-border);
+  border-radius: 4px;
+  background: var(--jdt-input-bg);
+  color: #fff;
+}
+.jdt-check[data-checked='true'] {
+  border-color: var(--jdt-accent);
+  background: var(--jdt-accent);
+}
+
+.jdt-tooltip {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: 360px;
+  padding: 6px 10px;
+  border: 1px solid var(--jdt-border);
+  border-radius: var(--jdt-radius-sm);
+  background: var(--jdt-surface);
+  color: var(--jdt-fg);
+  box-shadow: var(--jdt-shadow);
+  font: inherit;
+  font-size: 13px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.jdt-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

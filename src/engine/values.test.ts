@@ -1,5 +1,5 @@
 // A zone with daylight saving, so the fast local-day path meets its edge cases.
-process.env.TZ = 'America/New_York';
+(globalThis as any).process.env.TZ = 'America/New_York';
 
 import { describe, expect, it } from 'vitest';
 import { dayNumberOf, dayStringOf, naturalCompare, toTime } from './values';

@@ -14,3 +14,14 @@ export {
   type SetFilterValue,
   type TextOperator,
 } from './engine/filterState';
+export { DataTable } from './DataTable';
+export type {
+  ColorScheme,
+  DataTableHandle,
+  DataTableInstance,
+  DataTablePassThroughOptions,
+  DataTableProps,
+  DataTableTheme,
+  Density,
+  Radius,
+} from './types';

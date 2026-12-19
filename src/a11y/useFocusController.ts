@@ -1,0 +1,255 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react';
+import { focusablesIn, focusOutside } from './tabbables';
+
+/** The active cell: a row id (`null` for the header row) and a column id. */
+export interface ActiveCell {
+  rowId: string | null;
+  colId: string;
+}
+
+interface Options {
+  gridRef: RefObject<HTMLDivElement | null>;
+  rowIds: readonly string[];
+  colIds: readonly string[];
+  pageSize: number;
+  scrollToRow: (index: number) => void;
+  scrollToColumn: (index: number) => void;
+  onHeaderSort: (colId: string, multi: boolean) => void;
+  onOpenFilter: (colId: string) => void;
+}
+
+function cellSelector(cell: ActiveCell): string {
+  const row = cell.rowId === null ? '[data-header="true"]' : `[data-row-id="${CSS.escape(cell.rowId)}"]`;
+  return `[data-jdt-cell]${row}[data-col-id="${CSS.escape(cell.colId)}"]`;
+}
+
+/**
+ * Spreadsheet-style focus: one cell is the grid's single Tab stop and arrow,
+ * Home/End and Page keys move it. Focus follows the record (row id), so it
+ * survives scrolling, sorting, filtering and data reloads. Enter or F2 moves
+ * into a cell's own controls and Escape comes back out; Tab always leaves the
+ * grid (see KTD8 in the plan).
+ */
+export function useFocusController(o: Options) {
+  const { gridRef, rowIds, colIds } = o;
+  const [active, setActive] = useState<ActiveCell | null>(null);
+  const [inside, setInside] = useState(false);
+  const focusPending = useRef(false);
+  const pointerDown = useRef(false);
+  const lastRowIndex = useRef(0);
+  const scrollPending = useRef(false);
+  const optionsRef = useRef(o);
+  optionsRef.current = o;
+
+  // The cell that holds the Tab stop, even before the user has focused anything.
+  const current: ActiveCell | null =
+    active ?? (colIds.length ? { rowId: rowIds.length ? rowIds[0] : null, colId: colIds[0] } : null);
+  const rowIndex = current?.rowId == null ? -1 : rowIds.indexOf(current.rowId);
+  const colIndex = current ? colIds.indexOf(current.colId) : -1;
+  if (rowIndex >= 0) lastRowIndex.current = rowIndex;
+
+  // Keep the active cell pointing at something that exists: when its record
+  // was filtered out, move to the nearest remaining row, or to the header.
+  useEffect(() => {
+    if (!active) return;
+    let next = active;
+    if (!colIds.includes(active.colId)) {
+      if (!colIds.length) return;
+      next = { ...next, colId: colIds[0] };
+    }
+    if (next.rowId !== null && !rowIds.includes(next.rowId)) {
+      const nearest = Math.min(lastRowIndex.current, rowIds.length - 1);
+      next = { ...next, rowId: nearest >= 0 ? rowIds[nearest] : null };
+      if (gridRef.current?.contains(document.activeElement)) focusPending.current = true;
+    }
+    if (next !== active) setActive(next);
+  }, [active, rowIds, colIds, gridRef]);
+
+  // After a sort or filter the user started, bring the focused record into view.
+  useEffect(() => {
+    if (!scrollPending.current) return;
+    scrollPending.current = false;
+    if (rowIndex >= 0) optionsRef.current.scrollToRow(rowIndex);
+  }, [rowIds, rowIndex]);
+
+  // Move DOM focus to the active cell after it renders.
+  useLayoutEffect(() => {
+    if (!focusPending.current || !current) return;
+    const el = gridRef.current?.querySelector<HTMLElement>(cellSelector(current));
+    if (el) {
+      focusPending.current = false;
+      el.focus({ preventScroll: true });
+    }
+  });
+
+  const moveTo = useCallback(
+    (cell: ActiveCell) => {
+      const { scrollToRow, scrollToColumn } = optionsRef.current;
+      setActive(cell);
+      setInside(false);
+      focusPending.current = true;
+      const r = cell.rowId === null ? -1 : rowIds.indexOf(cell.rowId);
+      if (r >= 0) scrollToRow(r);
+      const c = colIds.indexOf(cell.colId);
+      if (c >= 0) scrollToColumn(c);
+    },
+    [rowIds, colIds],
+  );
+
+  const focusActive = useCallback(() => {
+    focusPending.current = true;
+    setInside(false);
+    setActive((a) => (a ? { ...a } : a));
+  }, []);
+
+  const onKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (!current) return;
+      const grid = gridRef.current;
+      if (!grid) return;
+      const cellEl = (event.target as HTMLElement).closest<HTMLElement>('[data-jdt-cell]');
+
+      if (event.key === 'Tab') {
+        if (inside && cellEl) {
+          // Inside a cell, Tab cycles through that cell's controls.
+          const items = focusablesIn(cellEl);
+          if (items.length) {
+            event.preventDefault();
+            const at = items.indexOf(event.target as HTMLElement);
+            const step = event.shiftKey ? -1 : 1;
+            items[(at + step + items.length) % items.length].focus();
+          }
+          return;
+        }
+        event.preventDefault();
+        focusOutside(grid, event.shiftKey ? 'previous' : 'next');
+        return;
+      }
+
+      if (inside) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          focusActive();
+        }
+        return;
+      }
+
+      const isHeader = current.rowId === null;
+      const lastRow = rowIds.length - 1;
+      const lastCol = colIds.length - 1;
+      const ctrl = event.ctrlKey || event.metaKey;
+      let r = rowIndex;
+      let c = Math.max(0, colIndex);
+      switch (event.key) {
+        case 'ArrowRight':
+          c = Math.min(lastCol, c + 1);
+          break;
+        case 'ArrowLeft':
+          c = Math.max(0, c - 1);
+          break;
+        case 'ArrowDown':
+          if (isHeader && event.altKey) {
+            event.preventDefault();
+            optionsRef.current.onOpenFilter(current.colId);
+            return;
+          }
+          r = Math.min(lastRow, r + 1);
+          break;
+        case 'ArrowUp':
+          r = Math.max(-1, r - 1);
+          break;
+        case 'Home':
+          c = 0;
+          if (ctrl) r = lastRow >= 0 ? 0 : -1;
+          break;
+        case 'End':
+          c = lastCol;
+          if (ctrl) r = lastRow;
+          break;
+        case 'PageDown':
+          r = Math.min(lastRow, r + o.pageSize);
+          break;
+        case 'PageUp':
+          r = Math.max(isHeader ? -1 : 0, r - o.pageSize);
+          break;
+        case 'Enter':
+        case 'F2':
+          event.preventDefault();
+          if (isHeader) {
+            if (event.key === 'Enter') optionsRef.current.onHeaderSort(current.colId, event.shiftKey);
+            return;
+          }
+          if (cellEl) {
+            const items = focusablesIn(cellEl);
+            if (items.length) {
+              setInside(true);
+              items[0].focus();
+            }
+          }
+          return;
+        default:
+          return;
+      }
+      event.preventDefault();
+      moveTo({ rowId: r < 0 ? null : rowIds[r], colId: colIds[c] });
+    },
+    [current, inside, rowIds, colIds, rowIndex, colIndex, o.pageSize, gridRef, moveTo, focusActive],
+  );
+
+  const onMouseDown = useCallback(() => {
+    pointerDown.current = true;
+    requestAnimationFrame(() => {
+      pointerDown.current = false;
+    });
+  }, []);
+
+  const onFocus = useCallback(
+    (event: React.FocusEvent<HTMLDivElement>) => {
+      const grid = gridRef.current;
+      const target = event.target as HTMLElement;
+      const cellEl = target.closest<HTMLElement>('[data-jdt-cell]');
+      if (!grid || !cellEl) return;
+      const cell: ActiveCell = {
+        rowId: cellEl.dataset.header === 'true' ? null : (cellEl.dataset.rowId ?? null),
+        colId: cellEl.dataset.colId ?? '',
+      };
+      if (target === cellEl) {
+        setActive(cell);
+        setInside(false);
+        return;
+      }
+      // Focus landed on a control inside a cell.
+      if (pointerDown.current) {
+        // A click: make that cell active and work inside it.
+        setActive(cell);
+        setInside(true);
+        return;
+      }
+      const fromOutside = !event.relatedTarget || !grid.contains(event.relatedTarget as Node);
+      if (fromOutside && !inside) {
+        // Keyboard focus from outside never stops on a cell's control.
+        focusActive();
+      }
+    },
+    [gridRef, inside, focusActive],
+  );
+
+  /** Call before changing sort or filters, so the focused record is scrolled into view after. */
+  const scrollToActiveAfterChange = useCallback(() => {
+    scrollPending.current = true;
+  }, []);
+
+  return {
+    active: current,
+    rowIndex,
+    colIndex,
+    inside,
+    onKeyDown,
+    onMouseDown: onMouseDown as (e: ReactMouseEvent) => void,
+    onFocus,
+    focusActive,
+    focusCell: moveTo,
+    scrollToActiveAfterChange,
+  };
+}

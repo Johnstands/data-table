@@ -249,8 +249,28 @@ npm run build
 
 ## Publishing
 
+Pushing a version tag publishes to npm from GitHub Actions
+(`.github/workflows/release.yml`). The workflow checks that the tag matches
+`package.json`, runs every test, then runs `npm publish --provenance`.
+
+`main` is protected, so the version bump goes through a pull request and the
+tag is made on `main` after it merges:
+
 ```bash
-npm login                  # once per machine
-npm version patch          # or minor / major
-npm publish                # prepublishOnly runs typecheck + build
+git switch -c release/0.1.1
+npm version patch --no-git-tag-version   # or minor / major
+git commit -am "Release 0.1.1" && git push -u origin HEAD
+# open and merge the pull request, then:
+git switch main && git pull
+git tag v0.1.1 && git push origin v0.1.1  # the tag starts the release
 ```
+
+npm needs to trust the workflow once. Either add an npm automation token as
+the `NPM_TOKEN` secret of the `npm` environment, or, after the first publish,
+set up trusted publishing on npmjs.com (package settings, repository
+`Johnstands/data-table`, workflow `release.yml`, environment `npm`) and
+delete the token.
+
+CI (`.github/workflows/ci.yml`) runs the typecheck, unit, browser and host-app
+tests on every pull request and push to `main`. The benchmarks are not in CI,
+because shared runners' timings are not comparable to the recorded ones.

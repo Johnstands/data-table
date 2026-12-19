@@ -4,8 +4,13 @@ import type { ColumnType } from './columnMeta';
 export function isBlank(value: unknown): boolean {
   if (value == null) return true;
   if (typeof value !== 'string') return false;
-  // Only allocate a trimmed copy when the string could be all whitespace.
-  return value.length === 0 || (value.charCodeAt(0) <= 32 && value.trim() === '');
+  if (value.length === 0) return true;
+  // A string starting with a visible ASCII character can't be all whitespace,
+  // so most values skip the trimmed copy. Anything else, including non-ASCII
+  // spaces such as U+00A0, takes the full trim.
+  const first = value.charCodeAt(0);
+  if (first > 32 && first < 127) return false;
+  return value.trim() === '';
 }
 
 const COMBINING_MARKS = /[̀-ͯ]/g;

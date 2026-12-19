@@ -2,7 +2,7 @@
 (globalThis as any).process.env.TZ = 'America/New_York';
 
 import { describe, expect, it } from 'vitest';
-import { dayNumberOf, dayStringOf, naturalCompare, toTime } from './values';
+import { dayNumberOf, dayStringOf, isBlank, naturalCompare, toTime } from './values';
 
 function reference(ms: number): string {
   const d = new Date(ms);
@@ -48,5 +48,12 @@ describe('timestamps', () => {
 
   it('falls back to Date.parse for timestamps with no zone', () => {
     expect(toTime('2026-12-19T15:30:00')).toBe(new Date(2026, 11, 19, 15, 30).getTime());
+  });
+});
+
+describe('blank values', () => {
+  it('treats only-whitespace strings as blank, including non-ASCII spaces', () => {
+    for (const blank of [null, undefined, '', '   ', '\t\n', ' ', '　 ', ' ']) expect(isBlank(blank)).toBe(true);
+    for (const filled of ['a', ' a ', ' x', 0, false]) expect(isBlank(filled)).toBe(false);
   });
 });

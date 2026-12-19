@@ -1,0 +1,32 @@
+---
+title: Data Table
+description: A fast, good-looking React data grid on TanStack Table.
+template: splash
+hero:
+  tagline: A React data grid on TanStack Table that scrolls through 100,000 rows, sorts, filters and searches, with its own polished styles.
+  actions:
+    - text: Get started
+      link: getting-started/installation/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/Johnstands/data-table
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Fast at 100,000 rows" icon="rocket">
+    Rows and columns scroll virtually. Sorting, filtering and search each finish in under a second on a slow laptop.
+  </Card>
+  <Card title="Sorting and filters" icon="list-format">
+    Sort by one column or several. Filter text, numbers and dates, or tick values from a checklist, and search across every column.
+  </Card>
+  <Card title="Keyboard and screen readers" icon="seti:default">
+    Arrow keys move between cells like a spreadsheet, and screen readers announce the grid, its sorting and its filters.
+  </Card>
+  <Card title="Fits any React app" icon="puzzle">
+    It ships its own stylesheet, so it looks the same in Mantine, Tailwind or plain React apps, with adjustable density, corners and colors.
+  </Card>
+</CardGrid>

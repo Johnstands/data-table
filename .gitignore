@@ -9,3 +9,6 @@ __screenshots__
 bench/.dist
 fixtures/*/node_modules
 fixtures/*/package-lock.json
+website/node_modules
+website/dist
+website/.astro

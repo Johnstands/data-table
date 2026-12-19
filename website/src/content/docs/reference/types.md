@@ -15,6 +15,7 @@ description: Every exported type, the theme colors and the pass-through options.
 | `Density` | `'compact' \| 'normal' \| 'comfortable'` |
 | `Radius` | `'none' \| 'sm' \| 'md' \| 'lg' \| 'full'` |
 | `ColorScheme` | `'light' \| 'dark' \| 'auto'` |
+| `SelectionMode` | `'single' \| 'multiple'` |
 | `DataTableTheme` | See below. |
 | `DataTablePassThroughOptions<TData>` | See below. |
 | `DataTableFilterValue` | `ConditionsFilterValue \| SetFilterValue` |
@@ -47,6 +48,6 @@ All values are CSS colors. Each sets one [custom property](../css-variables/).
 
 TanStack's `TableOptions` for `DataTableFeatures`, all optional, minus the options the grid owns. Passing an owned option is a type error:
 
-`features`, `columns`, `data`, `state`, `initialState`, `onSortingChange`, `onColumnFiltersChange`, `onGlobalFilterChange`, `globalFilterFn`, `getColumnCanGlobalFilter`, `sortDescFirst`, `getRowId`
+`features`, `columns`, `data`, `state`, `initialState`, `onSortingChange`, `onColumnFiltersChange`, `onGlobalFilterChange`, `onColumnSizingChange`, `onColumnOrderChange`, `onColumnPinningChange`, `onColumnVisibilityChange`, `onRowSelectionChange`, `onPaginationChange`, `enableMultiRowSelection`, `manualPagination`, `autoResetPageIndex`, `globalFilterFn`, `getColumnCanGlobalFilter`, `sortDescFirst`, `getRowId`
 
-Use the matching `<DataTable>` props for the ones that have one.
+Use the matching `<DataTable>` props for the ones that have one: `selectionMode` instead of `enableMultiRowSelection`, `paginated` instead of `manualPagination`.

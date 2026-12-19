@@ -27,6 +27,8 @@ function grid(data: Row[], columns: ColumnDef<any, Row, any>[]) {
     columns: prepareColumns(columns as any, types),
     data,
     getRowId: (r: Row) => r.id,
+    // As in the grid without `paginated`: every row, no pages.
+    manualPagination: true,
   } as any) as any;
 }
 

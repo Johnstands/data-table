@@ -4,7 +4,8 @@ import { focusablesIn } from '../a11y/tabbables';
 
 interface Props {
   id: string;
-  label: string;
+  /** The popover's accessible name, such as "Filter Age". */
+  ariaLabel: string;
   /** The header cell the menu belongs to. */
   getAnchor: () => HTMLElement | null;
   /** Close the menu; `returnFocus` sends focus back to the header cell. */
@@ -13,12 +14,12 @@ interface Props {
 }
 
 /**
- * The one filter menu host: a native popover in the top layer, so the
- * scroll container never clips it, but still inside the grid root, so it keeps
- * the theme. It is a sibling of the grid, so keys typed here never reach the
- * grid's own key handling.
+ * The one popover host for filter menus, column menus and the Columns list:
+ * a native popover in the top layer, so the scroll container never clips it,
+ * but still inside the grid root, so it keeps the theme. It is a sibling of
+ * the grid, so keys typed here never reach the grid's own key handling.
  */
-export function FilterMenu({ id, label, getAnchor, onClose, children }: Props) {
+export function FilterMenu({ id, ariaLabel, getAnchor, onClose, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -62,9 +63,10 @@ export function FilterMenu({ id, label, getAnchor, onClose, children }: Props) {
       const menu = ref.current;
       const target = event.target as Node;
       if (!menu || menu.contains(target)) return;
-      // A click on the same filter button toggles; let its own handler decide.
+      // A click on the button that opened this menu toggles it; let its own handler decide.
       const anchor = getAnchor();
-      if (anchor?.querySelector('.jdt-filter-button')?.contains(target)) return;
+      const toggle = (target as Element).closest?.('[data-menu-toggle]');
+      if (anchor && toggle && (anchor === toggle || anchor.contains(toggle))) return;
       onCloseRef.current(false);
     };
     document.addEventListener('pointerdown', onPointerDown, true);
@@ -78,7 +80,7 @@ export function FilterMenu({ id, label, getAnchor, onClose, children }: Props) {
       className="jdt-popover"
       popover="manual"
       role="dialog"
-      aria-label={`Filter ${label}`}
+      aria-label={ariaLabel}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault();

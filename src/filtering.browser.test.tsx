@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createColumnHelper } from '.';
 import { columnText, grid, header, nextFrame, people, renderGrid, scroller, wait, type Person } from '../test/helpers';
@@ -81,15 +81,14 @@ describe('filtering', () => {
     expect(options).toEqual(['Kaya 0', 'Kaya 1', 'Kaya 2', 'Kaya 3', 'Kaya 4']);
     await userEvent.click([...menu()!.querySelectorAll('button')].find((b) => b.textContent?.includes('Select all'))!);
     await settle();
-    // 5 values × 3 rows each.
-    expect(grid().getAttribute('aria-rowcount')).toBe('16');
+    // 5 values × 3 rows each. 6,000 rows can take longer than one settle on a busy machine.
+    await vi.waitFor(() => expect(grid().getAttribute('aria-rowcount')).toBe('16'));
     const search = menu()!.querySelector<HTMLInputElement>('input[type="search"]')!;
     await userEvent.clear(search);
     await userEvent.type(search, 'blank');
     await settle();
     await userEvent.click(menu()!.querySelector('[role="option"]')!);
-    await settle();
-    expect(grid().getAttribute('aria-rowcount')).toBe('18');
+    await vi.waitFor(() => expect(grid().getAttribute('aria-rowcount')).toBe('18'));
   });
 
   it('combines a checklist with the quick search, and Clear all removes both (AE4)', async () => {

@@ -1,0 +1,59 @@
+---
+title: Column tools
+description: Let users resize, move, pin, hide and group columns, and save how they arrange them.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import ColumnTools from '../../../examples/ColumnTools.tsx';
+import source from '../../../examples/ColumnTools.tsx?raw';
+
+Every column has a **⋮** menu in its header, which appears on hover or focus. From it users can sort, pin the column to the left or right edge, move it, make it wider or narrower, autosize it, hide it, or reset every column change. They can also:
+
+- **Resize** a column by dragging the right edge of its header. Double-click the edge to fit the column to its widest visible cell.
+- **Move** a column by dragging its header. A blue line shows where it will land.
+- **Hide and show** columns from the **Columns** button in the toolbar. It has a search box when there are more than 10 columns.
+
+In this grid **Name** is pinned to the left, so it stays in view while the rest scrolls sideways. **Church**, **Registered** and **Fee** sit under a **Registration** group header. **Email** starts hidden, and **Paid** can't be resized or moved.
+
+<Demo>
+  <ColumnTools client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="ColumnTools.tsx" />
+
+## How widths behave
+
+Until a user resizes anything, columns stretch to fill the grid, as in 0.1. The first resize fixes every column at its current width, so nothing else jumps; after that, only the column being dragged changes. **Reset columns** brings back the stretching.
+
+Widths always stay between the column's `minWidth` (default 60) and `maxWidth` (default 2,000). Autosize measures only the rows on screen, since the grid renders only those.
+
+## Pinning
+
+Pinned columns stay at their edge while the rest scroll sideways, with a line marking the edge. Columns keep their order within each side. A column group whose columns end up on different sides shows its label over each part.
+
+## Keyboard
+
+With focus on a header, **Shift+F10** (or the context-menu key) opens the column menu. Arrow keys move through it, Enter runs an item, and Escape closes it and returns focus to the header. **Move left**, **Move right**, **Wider** and **Narrower** keep the menu open, so the same key can be pressed again. Each change is announced to screen readers.
+
+## Options used here
+
+| Option | Where | Effect |
+|---|---|---|
+| `initialColumnPinning` | `<DataTable>` | Columns pinned at the start, as `{ start: ['name'], end: [] }`. |
+| `initialColumnVisibility` | `<DataTable>` | `false` for each column that starts hidden. |
+| `col.group({ header, columns })` | columns | A header above several columns. Groups can nest. |
+| `meta.maxWidth` | column | The widest a user can make the column. |
+| `meta.resizable: false` | column | No resize handle, and no Wider/Narrower/Autosize. |
+| `meta.reorderable: false` | column | Can't be dragged or moved from the menu. |
+
+To turn resizing or reordering off for the whole grid, pass `enableColumnResizing={false}` or `enableColumnReordering={false}`. To stop a column being hidden or pinned, use TanStack's `enableHiding: false` or `enablePinning: false` on it.
+
+## Saving the arrangement
+
+Widths, order, pinning and visibility are four more pieces of state, controlled or not, exactly like sorting and filters: `columnSizing`, `columnOrder`, `columnPinning` and `columnVisibility`, each with an `on…Change` and an `initial…` prop. All four are plain JSON, so you can save them alongside the sort and filters. See [Saved views](../saved-views/) for the pattern and [DataTable props](../../reference/datatable/#column-tools) for the shapes.
+
+## Hidden columns and the search
+
+The quick search skips hidden columns, so every match is something the user can see. Set `meta.searchWhenHidden: true` on a column to keep it searchable while hidden, for example an id column you hide but still want to find people by.

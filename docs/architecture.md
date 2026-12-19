@@ -86,11 +86,23 @@ A new `data` array creates new rows, which drops both caches. That is why the do
 
 That matters because every state change goes through `startTransition`: the rendered value can lag behind. Code that builds the next value from the rendered one loses quick successive changes. The checklist filter hit exactly this, two fast clicks keeping only the second, so it now passes an updater to `column.setFilterValue`. **Any new control that changes sort, filter or search state should pass an updater too.**
 
+0.2 adds six more slices the same way: column sizing, order, pinning and visibility, row selection and pagination. Only sort, filters and search go through `startTransition`; the column, selection and page slices update at once, since they don't re-sort 100,000 rows.
+
+- **The selection column** (`selection/selection.tsx`, id `__select`) is added to the columns only when `selectionMode` is set. It's always forced first in the start pins, and stripped from the pinning value reported to the app, so apps never see or save it.
+- **Pagination is off unless asked for.** The grid sets TanStack's `manualPagination` to `!paginated`, so TanStack skips its paginated row model entirely. A bare table built in tests or the bench must pass `manualPagination: true` for the same reason, or it gets TanStack's default 10-row pages.
+- **Select all** works on the filtered rows (`preRows`, before pagination), not the page on screen. Its checked/partial state is computed only while selection is on.
+
 ## Layout and virtualization
 
 - **Fixed row heights.** Each density has a fixed row and header height (`DENSITY_SIZES` in `DataTable.tsx`), written to `--jdt-row-height` and `--jdt-header-height` inline. Nothing is measured, which keeps scrolling cheap. It's also why cells are one line and long text is cut off with "…".
 - **Both axes are virtualized** (`layout/useGridVirtualizers.ts`, TanStack Virtual). The focused row and column, and the column whose filter menu is open, are always kept in the rendered range, so focus and the menu's anchor never disappear while scrolling.
-- **The header row is inside the scroll container**, sticky at the top, so it scrolls sideways with the body.
+- **The header row is inside the scroll container**, sticky at the top, so it scrolls sideways with the body. With column groups there is one header row per level; the virtualizer's header height is the header size times the depth.
+- **Display order** is start-pinned, then unpinned, then end-pinned columns (`displayColumns`), memoized on the column state, not rebuilt every scroll frame. `cellIndexes` maps each displayed column to its index in `row.getAllCells()`, because TanStack's `getAllCellsByColumnId()` builds a new object on every call, which was measurable at scroll speed.
+- **Pinned columns** are always in the rendered set (`withPinned`), position `sticky` with offsets from `layout/columnLayout.ts`. Rendered column ids must stay unique; `withPinned` de-duplicates because a pinned column can also be the focused or menu column.
+- **Widths freeze on the first resize.** Until then columns stretch to fill the grid. The first resize writes every column's current width to `columnSizing` so nothing else jumps.
+- **Re-measuring is split by axis.** The row virtualizer re-measures only when the row height changes, and the column virtualizer only when widths change. Re-measuring rows on every width change made each resize frame re-lay out 100,000 rows (51–77 ms frames).
+- **Cells are memoized** (`layout/Cell.tsx`, `sameCell`) on the cell, row, position, active state and placement values, so a width change re-renders only what moved.
+- **Group headers** skip TanStack's placeholder headers, and a group whose columns land in different pin zones is split into one piece per unbroken run, each keyed `groupId:runStart`.
 
 ## Keyboard and accessibility
 
@@ -140,5 +152,7 @@ CI runs everything except the benchmarks, whose timings on shared runners aren't
 | A public prop, option or export | Update `src/types.ts`/`src/index.ts`, `test/types.test-d.ts`, and the reference pages in `website/src/content/docs/reference/`. Add or update a guide example if users will reach for it. |
 | The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |
 | Keyboard behavior | Run the keyboard and axe browser tests, and update the key table in `website/src/content/docs/guides/keyboard.mdx`. |
+| Column layout, pinning or resizing | Run `src/columns.browser.test.tsx` and the `columns.bench.ts` benchmark. Keep re-measuring split by axis. |
+| The row render loop in `DataTable.tsx` | Don't allocate per row per frame (no `getAllCellsByColumnId()`, no new objects for memoized cells). Re-run the scroll benchmarks. |
 
 Releases are tag-driven; see the README's Publishing section and [`docs/solutions/integration-issues/npm-trusted-publishing-from-github-actions.md`](solutions/integration-issues/npm-trusted-publishing-from-github-actions.md).

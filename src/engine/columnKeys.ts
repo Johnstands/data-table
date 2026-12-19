@@ -222,9 +222,14 @@ export function buildSearchStringsStep(
   return advance(searchBuildFor(coreRows, columns), stop);
 }
 
-/** The columns the quick search looks in. */
+/**
+ * The columns the quick search looks in: searchable ones that are visible,
+ * plus hidden ones whose meta asks to stay searchable.
+ */
 export function searchableColumns(table: any): Column<any, any, any>[] {
-  return table
-    .getAllLeafColumns()
-    .filter((c: any) => c.getCanGlobalFilter?.() && (c.columnDef.meta as DataTableColumnMeta | undefined)?.searchable !== false);
+  return table.getAllLeafColumns().filter((c: any) => {
+    const meta = c.columnDef.meta as DataTableColumnMeta | undefined;
+    if (!c.getCanGlobalFilter?.() || meta?.searchable === false) return false;
+    return meta?.searchWhenHidden || c.getIsVisible?.() !== false;
+  });
 }

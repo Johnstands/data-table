@@ -1,4 +1,5 @@
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
+import { ColumnsIcon } from './icons';
 
 interface ToolbarProps {
   search: string;
@@ -11,6 +12,13 @@ interface ToolbarProps {
   gridId: string;
   /** Changes on Clear all, cancelling a search that hasn't committed yet. */
   resetKey: number;
+  /** Show the Columns button (there are columns the user can hide). */
+  columnsButton: boolean;
+  columnsOpen: boolean;
+  columnsButtonRef: { current: HTMLButtonElement | null };
+  onToggleColumns: () => void;
+  /** "3 selected", shown when rows are selected. */
+  selectedNote?: string;
 }
 
 export function Toolbar(p: ToolbarProps) {
@@ -29,16 +37,33 @@ export function Toolbar(p: ToolbarProps) {
           if (e.key === 'Enter') flush();
         }}
       />
-      {p.filtered ? (
-        <div className="jdt-toolbar-end">
-          <span className="jdt-filtered-note">
-            {p.shownRows.toLocaleString()} of {p.totalRows.toLocaleString()} rows
-          </span>
-          <button type="button" className="jdt-button" data-variant="subtle" onClick={p.onClearAll}>
-            Clear all
+      <div className="jdt-toolbar-end">
+        {p.selectedNote ? <span className="jdt-filtered-note">{p.selectedNote}</span> : null}
+        {p.filtered ? (
+          <>
+            <span className="jdt-filtered-note">
+              {p.shownRows.toLocaleString()} of {p.totalRows.toLocaleString()} rows
+            </span>
+            <button type="button" className="jdt-button" data-variant="subtle" onClick={p.onClearAll}>
+              Clear all
+            </button>
+          </>
+        ) : null}
+        {p.columnsButton ? (
+          <button
+            ref={p.columnsButtonRef}
+            type="button"
+            className="jdt-button"
+            data-menu-toggle=""
+            aria-haspopup="dialog"
+            aria-expanded={p.columnsOpen}
+            onClick={p.onToggleColumns}
+          >
+            <ColumnsIcon />
+            Columns
           </button>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }

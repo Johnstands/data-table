@@ -5,18 +5,24 @@ interface Options {
   scrollRef: RefObject<HTMLDivElement | null>;
   rowCount: number;
   rowHeight: number;
+  /** Total height of the header rows, group rows included. */
   headerHeight: number;
   columnWidths: readonly number[];
   /** Row indexes that must stay rendered (the focused row). */
   pinnedRows: readonly number[];
-  /** Column indexes that must stay rendered (the focused column, an open menu's column). */
+  /** Column indexes that must stay rendered (pinned columns, the focused column, an open menu's column). */
   pinnedColumns: readonly number[];
 }
 
-function withPinned(pinned: readonly number[]) {
+/**
+ * A range extractor that also keeps `pinned` indexes rendered. An index can be
+ * pinned for several reasons at once (a pinned column that also has focus),
+ * so each appears once.
+ */
+export function withPinned(pinned: readonly number[]) {
   return (range: Range) => {
     const indexes = defaultRangeExtractor(range);
-    const extra = pinned.filter((i) => i >= 0 && i < range.count && !indexes.includes(i));
+    const extra = [...new Set(pinned)].filter((i) => i >= 0 && i < range.count && !indexes.includes(i));
     return extra.length ? [...indexes, ...extra].sort((a, b) => a - b) : indexes;
   };
 }
@@ -57,20 +63,28 @@ export function useGridVirtualizers(o: Options) {
     rangeExtractor: columnExtractor,
   });
 
-  // Fixed sizes: when density or widths change, drop the cached sizes.
-  const sizeKey = `${o.rowHeight}|${widths.join(',')}`;
-  const lastSizeKey = useRef(sizeKey);
+  // Fixed sizes: drop each axis's cached sizes only when that axis changes.
+  // Re-measuring rows means rebuilding a position for every row, so a column
+  // resize, which changes widths on every pointer move, must not do it.
+  const lastRowHeight = useRef(o.rowHeight);
   useLayoutEffect(() => {
-    if (lastSizeKey.current === sizeKey) return;
+    const oldHeight = lastRowHeight.current;
+    if (oldHeight === o.rowHeight) return;
+    lastRowHeight.current = o.rowHeight;
     const scroller = o.scrollRef.current;
-    const [oldHeight] = lastSizeKey.current.split('|').map(Number);
-    lastSizeKey.current = sizeKey;
     // Keep the first visible row in place across a density change.
-    const firstRow = scroller && oldHeight ? Math.floor(scroller.scrollTop / oldHeight) : 0;
+    const firstRow = scroller ? Math.floor(scroller.scrollTop / oldHeight) : 0;
     rows.measure();
+    if (scroller) scroller.scrollTop = firstRow * o.rowHeight;
+  }, [rows, o.rowHeight, o.scrollRef]);
+
+  const widthsKey = widths.join(',');
+  const lastWidthsKey = useRef(widthsKey);
+  useLayoutEffect(() => {
+    if (lastWidthsKey.current === widthsKey) return;
+    lastWidthsKey.current = widthsKey;
     columns.measure();
-    if (scroller && oldHeight !== o.rowHeight) scroller.scrollTop = firstRow * o.rowHeight;
-  }, [sizeKey, rows, columns, o.rowHeight, o.scrollRef]);
+  }, [columns, widthsKey]);
 
   return { rows, columns };
 }

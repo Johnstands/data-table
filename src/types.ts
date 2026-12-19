@@ -1,9 +1,15 @@
 import type {
   ColumnDef,
   ColumnFiltersState,
+  ColumnOrderState,
+  ColumnPinningState,
+  ColumnSizingState,
+  PaginationState,
   RowData,
+  RowSelectionState,
   SortingState,
   TableOptions,
+  ColumnVisibilityState,
 } from '@tanstack/react-table';
 import type { CSSProperties, ReactNode } from 'react';
 import type { DataTableFeatures } from './engine/features';
@@ -12,6 +18,7 @@ import type { ReactTable } from '@tanstack/react-table';
 export type Density = 'compact' | 'normal' | 'comfortable';
 export type Radius = 'none' | 'sm' | 'md' | 'lg' | 'full';
 export type ColorScheme = 'light' | 'dark' | 'auto';
+export type SelectionMode = 'single' | 'multiple';
 
 /** Theme values the app can override. Each maps to a `--jdt-*` custom property. */
 export interface DataTableTheme {
@@ -48,6 +55,15 @@ type GridOwnedOption =
   | 'onSortingChange'
   | 'onColumnFiltersChange'
   | 'onGlobalFilterChange'
+  | 'onColumnSizingChange'
+  | 'onColumnOrderChange'
+  | 'onColumnPinningChange'
+  | 'onColumnVisibilityChange'
+  | 'onRowSelectionChange'
+  | 'onPaginationChange'
+  | 'enableMultiRowSelection'
+  | 'manualPagination'
+  | 'autoResetPageIndex'
   | 'globalFilterFn'
   | 'getColumnCanGlobalFilter'
   | 'sortDescFirst'
@@ -101,6 +117,43 @@ export interface DataTableProps<TData extends RowData> {
   globalFilter?: string;
   onGlobalFilterChange?: (search: string) => void;
   initialGlobalFilter?: string;
+
+  /** Let users resize columns by dragging a header's edge. Defaults to true; `meta.resizable: false` turns it off for one column. */
+  enableColumnResizing?: boolean;
+  /** Let users drag headers or use the column menu to reorder columns. Defaults to true; `meta.reorderable: false` turns it off for one column. */
+  enableColumnReordering?: boolean;
+  /** Column widths the user has set, in pixels by column id. Empty until the first resize. */
+  columnSizing?: ColumnSizingState;
+  onColumnSizingChange?: (sizing: ColumnSizingState) => void;
+  initialColumnSizing?: ColumnSizingState;
+  /** Column ids in display order. Empty means definition order. */
+  columnOrder?: ColumnOrderState;
+  onColumnOrderChange?: (order: ColumnOrderState) => void;
+  initialColumnOrder?: ColumnOrderState;
+  /** Columns pinned to the start (left) and end (right) edges. */
+  columnPinning?: ColumnPinningState;
+  onColumnPinningChange?: (pinning: ColumnPinningState) => void;
+  initialColumnPinning?: ColumnPinningState;
+  /** `false` for each hidden column id. */
+  columnVisibility?: ColumnVisibilityState;
+  onColumnVisibilityChange?: (visibility: ColumnVisibilityState) => void;
+  initialColumnVisibility?: ColumnVisibilityState;
+
+  /** Turn on row selection with checkboxes: one row at a time, or many. Off by default. */
+  selectionMode?: SelectionMode;
+  /** Selected row ids, as `{ [rowId]: true }`. Needs `getRowId`. */
+  rowSelection?: RowSelectionState;
+  onRowSelectionChange?: (selection: RowSelectionState) => void;
+  initialRowSelection?: RowSelectionState;
+
+  /** Split the rows into pages with a footer to move between them. Off by default; virtual scrolling still applies within a page. */
+  paginated?: boolean;
+  /** Page sizes offered in the footer. Defaults to 25, 50, 100 and 500. */
+  pageSizeOptions?: number[];
+  /** The current page (from 0) and page size. Defaults to the first page of 50 rows. */
+  pagination?: PaginationState;
+  onPaginationChange?: (pagination: PaginationState) => void;
+  initialPagination?: PaginationState;
 
   /** Other TanStack table options, passed through. */
   tableOptions?: DataTablePassThroughOptions<TData>;

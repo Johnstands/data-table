@@ -159,7 +159,13 @@ export function createDataTableFilteredRowModel() {
       feature: 'columnFilteringFeature',
       table,
       fnName: 'table.getFilteredRowModel',
-      memoDeps: () => [table.getPreFilteredRowModel(), table.atoms.columnFilters?.get(), table.atoms.globalFilter?.get()],
+      memoDeps: () => [
+        table.getPreFilteredRowModel(),
+        table.atoms.columnFilters?.get(),
+        table.atoms.globalFilter?.get(),
+        // Hiding a column changes which columns the search looks in.
+        table.atoms.columnVisibility?.get(),
+      ],
       fn: () => filterRowModel(table),
     });
 }

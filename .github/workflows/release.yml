@@ -8,7 +8,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # npm provenance and trusted publishing
+  id-token: write # trusted publishing and provenance
 
 jobs:
   publish:
@@ -36,7 +36,7 @@ jobs:
       - run: npm test
       - run: npm run test:browser
       - run: npm run test:fixtures
-      - run: npm publish --provenance --access public
-        env:
-          # Leave NPM_TOKEN unset once trusted publishing is set up on npmjs.com.
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      # Trusted publishing: npm trusts this workflow (Johnstands/data-table,
+      # release.yml, environment npm) through GitHub's OIDC token, so no npm
+      # token is stored. Provenance is added automatically.
+      - run: npm publish --access public

@@ -265,11 +265,10 @@ git switch main && git pull
 git tag v0.1.1 && git push origin v0.1.1  # the tag starts the release
 ```
 
-npm needs to trust the workflow once. Either add an npm automation token as
-the `NPM_TOKEN` secret of the `npm` environment, or, after the first publish,
-set up trusted publishing on npmjs.com (package settings, repository
-`Johnstands/data-table`, workflow `release.yml`, environment `npm`) and
-delete the token.
+npm publishes through trusted publishing: the package's settings on
+npmjs.com trust `Johnstands/data-table`, workflow `release.yml`, environment
+`npm`, so no npm token is stored in GitHub. If a release fails at the publish
+step, check those four values match the workflow exactly.
 
 CI (`.github/workflows/ci.yml`) runs the typecheck, unit, browser and host-app
 tests on every pull request and push to `main`. The benchmarks are not in CI,

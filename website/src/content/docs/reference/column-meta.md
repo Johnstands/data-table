@@ -10,8 +10,12 @@ Grid settings go on each column definition's `meta`. They're typed as `DataTable
 | `type` | [`ColumnType`](../types/) | detected | The data type. It decides the sort order, the default filter and the search text. Declare it when values arrive as strings, such as database dates or numerics. Otherwise the first non-blank value in the first 50 rows decides: a number gives `number`, a boolean `boolean`, a `Date` `date`, anything else `text`. |
 | `filter` | [`FilterType`](../types/) `\| false` | from `type` | The filter menu. `text`, `number` and `date` columns get the matching menu, and `boolean` columns get `checklist`. `false` turns filtering off and hides the filter button. |
 | `searchable` | `boolean` | `true` | `false` leaves the column out of the quick search. |
-| `width` | `number` | `160` | Width in pixels. When the total is narrower than the grid, every column widens proportionally to fill it. |
-| `minWidth` | `number` | `60` | The smallest width; `width` below this is raised to it. |
+| `searchWhenHidden` | `boolean` | `false` | Keep searching this column while the user has it hidden. By default the search skips hidden columns. |
+| `width` | `number` | `160` | Width in pixels. Until the user resizes a column, when the total is narrower than the grid every column widens proportionally to fill it. |
+| `minWidth` | `number` | `60` | The smallest width, for `width` and for the user's resizing. |
+| `maxWidth` | `number` | `2000` | The largest width the user can resize the column to. |
+| `resizable` | `boolean` | `true` | `false` removes the resize handle and the menu's Wider, Narrower and Autosize. |
+| `reorderable` | `boolean` | `true` | `false` stops the column being dragged or moved from its menu. |
 | `align` | `'start' \| 'center' \| 'end'` | `'end'` for `number`, else `'start'` | Alignment of the cell and its header. |
 | `format` | `(value: unknown) => string` | | Text for default cells and the quick search. It's not used for sorting or filtering, which use the raw value. |
 
@@ -49,6 +53,8 @@ const columns = [
 | `enableGlobalFilter: false` | Same as `meta.searchable: false`. |
 | `sortFn`, `filterFn` | Replace the grid's sort or filter for this column. A replaced `filterFn` receives the [filter state](../filter-state/) value. |
 | `sortDescFirst: true` | The first click sorts descending. |
+| `enableHiding: false` | The column can't be hidden from its menu or the Columns list. |
+| `enablePinning: false` | No pin items in the column's menu. |
 | `sortUndefined` | Where blanks sort: `'first'`, `'last'` (the grid's default), or `-1`/`1` to treat blanks as the lowest or highest value so they follow the sort direction. `false` behaves like `'last'`. |
 
 Display columns (`col.display`, with no accessor) can't be sorted, filtered or searched.

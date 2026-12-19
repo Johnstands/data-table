@@ -7,6 +7,7 @@ stand-in for "an ordinary laptop". There are three benchmarks:
 - `engine.bench.ts` times sorting, filtering and search on the row models alone.
 - `grid.bench.ts` times the same actions through a mounted `<DataTable>`.
 - `scroll.bench.ts` scrolls the mounted grid with the mouse wheel, down and sideways.
+- `columns.bench.ts` times selecting all rows, dragging a column edge, and scrolling sideways past pinned columns.
 
 Every gated action must finish in under 1,000 ms, and scrolling must never
 paint a blank row or take a frame over 50 ms. A production build matters: React's development build alone pushes
@@ -87,6 +88,12 @@ old rows makes it swing with garbage collection, so the benchmark reports the
 median of three runs on fresh data, and the slowest run beside it. One slowest
 run of 1.87 s was seen while tuning; the medians have stayed under 1 s.
 
+**Re-measured for 0.2 (2026-12-20).** On a busier machine (load average about
+2), this action measured 1,012 ms for 0.1.2 and 1,087–1,265 ms for 0.2 through
+the grid, and 941 ms (0.2) against 984 ms (0.1.2) in the engine alone. The
+two versions overlap within the run-to-run noise, so 0.2 adds no measurable
+cost here, but the action now sits right at the limit rather than under it.
+
 ## Latest scroll numbers
 
 Same machine and slowdown. The grid shows 100,000 rows × 20 columns in a
@@ -126,3 +133,28 @@ white tiles and an undrawn body is all white tiles.
 | Frames over 50 ms | 0 |
 
 One earlier run saw a single 58 ms frame; it has not come back in later runs.
+
+## Column tools and selection (0.2)
+
+`columns.bench.ts` uses its own page: 100,000 rows with selection on, Name
+pinned left and Code pinned right. Same machine and slowdown; measured
+2026-12-20.
+
+| Check | Result | Limit |
+|---|---|---|
+| Select all 100,000 rows, until the count is on screen | 509 ms | 1,000 ms |
+| Clear the selection | 543 ms | 1,000 ms |
+| Dragging a column edge 270 px over 90 frames | no frame over 50 ms | 50 ms |
+| Three fast sideways sweeps with pinned columns | pinned columns moved 0 px; no frame over 50 ms in 3 of 4 runs (one run had a 60 ms frame) | 50 ms |
+
+The resize check first failed with frames of 51–77 ms: every width change
+made the row virtualizer re-measure all 100,000 rows. Rows are now
+re-measured only when the row height changes, and columns only when widths
+change.
+
+**Vertical scrolling in 0.2.** With the column tools in place, the fast wheel
+scroll check sometimes records one frame just over 50 ms (51–61 ms). Run
+alternately with 0.1.2 on the same machine, both versions showed the same
+pattern: 0.1.2 had a slow frame in two of three runs, and 0.2 in one of three.
+It looks like machine noise at this load rather than a 0.2 regression, but
+it means the "no frame over 50 ms" check is flaky here.

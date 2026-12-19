@@ -7,8 +7,9 @@ The aim is a grid with everything a serious data grid needs: sorting, filtering,
 
 This is the current plan, not a promise of dates or of order.
 
-## Available now (0.1)
+## Available now
 
+**0.1:**
 - 100,000 rows in the browser with virtual scrolling on both axes
 - Sorting by one or several columns, by each column's real type
 - Column filters: text, number, date and an Excel-style checklist
@@ -17,11 +18,17 @@ This is the current plan, not a promise of dates or of order.
 - Themes: light, dark or following the system, accent color, density and corner roundness
 - Controlled or uncontrolled sort, filter and search state, with filters saved as plain JSON
 
+**0.2:**
+- [Column tools](../guides/column-tools/): resize, move, pin left or right, hide and show, autosize, and a menu on every column
+- Column groups (nested headers)
+- [Row selection](../guides/selection/) with checkboxes, one row or many
+- [Pagination](../guides/pagination/) as an option alongside virtual scrolling
+- All of the above as controlled or uncontrolled state, so a user's arrangement can be saved
+
 ## Planned
 
 | Release | What it adds |
 |---|---|
-| **0.2: column tools and selection** | Resize, reorder, pin left or right, hide and show columns; column groups (nested headers); row selection with checkboxes; pagination as an option alongside virtual scrolling |
 | **0.3: editing and export** | Editing cells in place (text, number, date and select editors); CSV export |
 | **0.4: row details** | Expandable rows that show a nested grid or any custom panel |
 | **0.5: server mode** | Your code fetches each sort, filter or page from a database; the grid shows what it returns |

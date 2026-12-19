@@ -5,6 +5,8 @@ A fast, good-looking React data grid built on [TanStack Table](https://tanstack.
 - sorting by one or several columns
 - text, number, date and checklist filters on each column
 - a quick search across all columns
+- column tools: resize, move, pin, hide and group columns
+- row selection with checkboxes, and optional pagination
 - spreadsheet-style keyboard navigation and screen-reader support
 
 It ships its own stylesheet, so it looks the same in a Mantine app, a Tailwind app or a plain React app, and needs no UI library.
@@ -93,8 +95,11 @@ Keyboard focus follows a record, not a row position. With `getRowId`, focus stay
 | `type` | `'text' \| 'number' \| 'date' \| 'boolean'` | detected | The data type. It decides sort order, the default filter and search text. Declare it when values arrive as strings, such as database dates (`'2026-12-19T15:30:00+00:00'`) or numerics (`'1250.00'`). Otherwise real numbers, booleans and `Date` objects are detected from the first 50 rows, and everything else is text. |
 | `filter` | `'text' \| 'number' \| 'date' \| 'checklist' \| false` | from `type` | The filter menu. Booleans default to a checklist. `false` turns filtering off for the column. |
 | `searchable` | `boolean` | `true` | Set `false` to leave the column out of the quick search. |
-| `width` | `number` | `160` | Width in pixels. When the columns are narrower than the grid, they widen proportionally to fill it. |
+| `searchWhenHidden` | `boolean` | `false` | Keep searching the column while it's hidden. |
+| `width` | `number` | `160` | Width in pixels. Until the user resizes a column, columns narrower than the grid widen proportionally to fill it. |
 | `minWidth` | `number` | `60` | The smallest width. |
+| `maxWidth` | `number` | `2000` | The largest width a user can resize to. |
+| `resizable` / `reorderable` | `boolean` | `true` | Set `false` to stop users resizing or moving the column. |
 | `align` | `'start' \| 'center' \| 'end'` | `end` for numbers | Cell alignment. |
 | `format` | `(value) => string` | | The text shown in default cells and matched by search, e.g. currency. |
 
@@ -136,10 +141,12 @@ The grid is a single Tab stop. One cell is active at a time.
 | Page Up / Page Down | Move one page |
 | Enter on a header | Sort; Shift+Enter adds to the sort |
 | Alt+Down on a header (Option+Down on macOS) | Open its filter menu; Escape closes it and returns to the header |
+| Shift+F10 or the context-menu key on a header | Open its column menu |
+| Space on a cell | Select the row, when selection is on; Shift+Space selects a range |
 | Enter or F2 on a cell | Move into the cell's buttons or links; Tab cycles them; Escape returns to the cell |
 | Tab / Shift+Tab | Leave the grid |
 
-Screen readers hear the grid's total row and column counts, each header's sort state, and the active cell's position. Sort and filter changes are announced.
+Screen readers hear the grid's total row and column counts, each header's sort state, the active cell's position and whether its row is selected. Sort, filter, page and column changes are announced.
 
 ## Appearance
 
@@ -184,9 +191,26 @@ With no data, the grid shows "No data to show". When filters leave no rows, it s
 <DataTable emptyState={loading ? <Spinner /> : 'No delegates yet'} noMatchState={null} … />
 ```
 
+## Column tools, selection and pages
+
+Each header has a **⋮** menu to sort, pin, move, resize, autosize or hide the column. Users can also drag a header's edge to resize it, drag the header to move it, and show hidden columns from the toolbar's **Columns** button. `col.group({ header, columns })` puts a header above several columns.
+
+```tsx
+<DataTable
+  initialColumnPinning={{ start: ['name'], end: [] }}
+  initialColumnVisibility={{ email: false }}
+  selectionMode="multiple"          // checkboxes; 'single' for one row
+  onRowSelectionChange={setSelected} // { [rowId]: true }
+  paginated                          // a page at a time, 50 rows by default
+  …
+/>
+```
+
+**Select all** selects every row that passes the current filters and search. Turn off resizing or moving for the whole grid with `enableColumnResizing={false}` or `enableColumnReordering={false}`. See the [column tools](https://johnstands.github.io/data-table/guides/column-tools/), [row selection](https://johnstands.github.io/data-table/guides/selection/) and [pagination](https://johnstands.github.io/data-table/guides/pagination/) guides.
+
 ## Controlling state
 
-Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server.
+Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server. Column widths, order, pinning and visibility, the row selection and the page work the same way: `columnSizing`, `columnOrder`, `columnPinning`, `columnVisibility`, `rowSelection` and `pagination`, each with its `on…Change` and `initial…` prop.
 
 ```tsx
 const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
@@ -228,11 +252,11 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 
 ## Known limits
 
-- **No pagination, row selection, column resizing, reordering, pinning or hiding yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
+- **No cell editing, export, row details or server mode yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
+- **Autosize** fits a column to the rows on screen, not every row, since only those are rendered.
 - **Controls that render outside their cell**, such as a dropdown that portals to `document.body`, don't work with the grid's keyboard handling yet. Ordinary buttons, links and inputs inside a cell work.
 - **Browsers:** Chromium 114+, Safari/WebKit 17+, Firefox 125+, because filter menus use the native popover. For Tauri apps on macOS, that means macOS 14 or later.
-- **Column groups** (nested headers) render only their leaf columns.
-- **100,000 rows** is the tested target. Every measured action finishes in under a second on a slow laptop, but replacing all the data while sorted is close to that limit (about 0.9 s) and can run longer when the browser collects garbage; see `bench/README.md` for all measured times.
+- **100,000 rows** is the tested target. Every measured action finishes in under a second on a slow laptop, except that replacing all the data while sorted sits right at that limit (0.9 to 1.3 s, depending on how busy the machine is and when the browser collects garbage); see `bench/README.md` for all measured times.
 
 ## Credits
 

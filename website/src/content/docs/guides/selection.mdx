@@ -1,0 +1,49 @@
+---
+title: Row selection
+description: Let users pick one row or many with checkboxes, and act on the selected rows.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Selection from '../../../examples/Selection.tsx';
+import source from '../../../examples/Selection.tsx?raw';
+
+Set `selectionMode` to `'multiple'` for checkboxes, or `'single'` for one row at a time. The grid adds a checkbox column pinned at the left, and the toolbar shows how many rows are selected. Selection is off unless you ask for it.
+
+- **Click a checkbox** to select or unselect its row. **Shift-click** selects every row between it and the last one you clicked, in the order on screen.
+- **Space** selects the focused row and **Shift+Space** selects a range, so selecting works from the keyboard too.
+- **Select all**, the checkbox in the header, selects every row that passes the current filters and search: what you see, not rows the filters hide. It shows as partly ticked when some of those rows are selected, or when the selection includes rows the filters hide.
+- **Clicking a row** doesn't select it, so cells can still hold buttons and links.
+
+Here the app keeps the selection in its own state and adds up the selected delegates' fees:
+
+<Demo>
+  <Selection client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Selection.tsx" />
+
+## What you get back
+
+The selection is an object of row ids: `{ d12: true, d40: true }`. It's keyed by `getRowId`, so it follows each record through sorting, filtering and reloads; pass `getRowId` whenever selection is on (the grid warns in the console if you don't). Look rows up in your own data by id, as the example does.
+
+Rows that leave `data`, such as after a reload without them, leave the selection too.
+
+## Options
+
+| Option | Where | Effect |
+|---|---|---|
+| `selectionMode` | `<DataTable>` | `'multiple'` (checkboxes) or `'single'` (radio buttons, and selecting one row unselects the other). |
+| `rowSelection` / `onRowSelectionChange` | `<DataTable>` | Keep the selection in your state, or watch it change. |
+| `initialRowSelection` | `<DataTable>` | Rows selected at the start when the grid owns the state. |
+| `tableOptions.enableRowSelection` | `<DataTable>` | A function `(row) => boolean` for rows that can't be selected. Select all and ranges skip them. |
+
+```tsx
+<DataTable
+  selectionMode="multiple"
+  // Delegates who have already paid can't be selected
+  tableOptions={{ enableRowSelection: (row) => !row.original.paid }}
+  …
+/>
+```

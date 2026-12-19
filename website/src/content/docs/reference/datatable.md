@@ -68,7 +68,7 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 
 ## Sorting, filters and search
 
-Each of the three state slices works in one of two modes:
+Each state slice (these three, and the [column tools](#column-tools), [selection](#selection) and [pagination](#pagination) ones below) works in one of two modes:
 
 - **Uncontrolled:** omit the value prop. The grid keeps the state itself, starting from the `initial…` prop.
 - **Controlled:** pass the value prop and its `on…Change`. The grid never changes the state itself; it calls `on…Change` with the next value and waits for you to pass it back. Your value always wins.
@@ -111,6 +111,48 @@ const [filters, setFilters] = useState<ColumnFiltersState>(() =>
 ```
 
 **Clear all** sets `columnFilters` to `[]` and `globalFilter` to `''`, and leaves `sorting` alone.
+
+## Column tools
+
+Users resize, move, pin and hide columns from each header and the toolbar's **Columns** button; see [Column tools](../../guides/column-tools/). Each of the four arrangements is state that works like sorting: uncontrolled from its `initial…` prop, or controlled with the value prop and its `on…Change`.
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `enableColumnResizing` | `boolean` | `true` | Let users resize columns. `meta.resizable: false` turns it off for one column. |
+| `enableColumnReordering` | `boolean` | `true` | Let users drag headers or use the menu to move columns. `meta.reorderable: false` turns it off for one column. |
+| `columnSizing` / `onColumnSizingChange` / `initialColumnSizing` | `ColumnSizingState` | `{}` | Widths the user has set, in pixels: `{ name: 220, church: 180 }`. Empty until the first resize, which records every column's width so nothing jumps. |
+| `columnOrder` / `onColumnOrderChange` / `initialColumnOrder` | `ColumnOrderState` | `[]` | Column ids in display order: `['age', 'name', 'church']`. Empty means definition order; ids left out keep their definition order after the listed ones. |
+| `columnPinning` / `onColumnPinningChange` / `initialColumnPinning` | `ColumnPinningState` | `{ start: [], end: [] }` | Columns pinned to the left (`start`) and right (`end`) edges. |
+| `columnVisibility` / `onColumnVisibilityChange` / `initialColumnVisibility` | `ColumnVisibilityState` | `{}` | `false` for each hidden column: `{ email: false }`. |
+
+```tsx
+// Remember how each user arranged the columns
+const [order, setOrder] = useState<ColumnOrderState>(() => load('order') ?? []);
+<DataTable columnOrder={order} onColumnOrderChange={(o) => { setOrder(o); save('order', o); }} … />
+```
+
+## Selection
+
+See [Row selection](../../guides/selection/).
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `selectionMode` | [`SelectionMode`](../types/) | off | `'multiple'` adds a checkbox column pinned at the left; `'single'` uses radio buttons. Needs `getRowId`. |
+| `rowSelection` / `onRowSelectionChange` / `initialRowSelection` | `RowSelectionState` | `{}` | Selected row ids: `{ d12: true, d40: true }`. Rows that leave `data` leave the selection. |
+
+To make some rows unselectable, pass `enableRowSelection: (row) => boolean` in `tableOptions`.
+
+## Pagination
+
+See [Pagination](../../guides/pagination/).
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `paginated` | `boolean` | `false` | Show a page at a time with a footer to move between pages. |
+| `pageSizeOptions` | `number[]` | `[25, 50, 100, 500]` | Sizes offered in the footer. |
+| `pagination` / `onPaginationChange` / `initialPagination` | `PaginationState` | `{ pageIndex: 0, pageSize: 50 }` | The page, counted from 0, and the page size. A new sort, filter or search goes back to page 1. |
+
+`ColumnSizingState`, `ColumnOrderState`, `ColumnPinningState`, `ColumnVisibilityState`, `RowSelectionState` and `PaginationState` are TanStack's types; import them from `@tanstack/react-table`. All of them are plain JSON.
 
 ## TanStack options
 

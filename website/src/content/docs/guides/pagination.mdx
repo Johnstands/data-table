@@ -1,0 +1,36 @@
+---
+title: Pagination
+description: Show rows a page at a time with a footer to move between pages.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Pagination from '../../../examples/Pagination.tsx';
+import source from '../../../examples/Pagination.tsx?raw';
+
+The grid scrolls through every row by default, even 100,000 of them. Set `paginated` to show a page at a time instead, with a footer for the page size and buttons for the first, previous, next and last page. Each page still scrolls if it's taller than the grid.
+
+<Demo>
+  <Pagination client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Pagination.tsx" />
+
+## How pages behave
+
+- **A new sort, filter or search** goes back to page 1, since the old page would show different rows.
+- **When rows drop away**, for example after a filter or a reload, the grid stays on the last page that still exists.
+- **A new page** starts at its top row, and screen readers hear "Page 2 of 40". Row numbers for screen readers continue across pages, so the first row of page 2 at 25 rows a page is row 26.
+- **Select all** with pagination on selects every filtered row on every page, not just the page on screen.
+
+## Options
+
+| Option | Where | Effect |
+|---|---|---|
+| `paginated` | `<DataTable>` | Turn pages on. Off by default. |
+| `pageSizeOptions` | `<DataTable>` | Sizes in the footer's list. Default `[25, 50, 100, 500]`. |
+| `initialPagination` | `<DataTable>` | The starting page and size, as `{ pageIndex: 0, pageSize: 50 }`. Pages count from 0. |
+| `pagination` / `onPaginationChange` | `<DataTable>` | Keep the page in your state, for example in the URL. |
+
+Pagination here splits rows already in the browser. Fetching one page at a time from a server is planned for 0.5; see the [Roadmap](../../roadmap/).

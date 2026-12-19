@@ -8,7 +8,7 @@ import { displayText, fold, naturalCompare, toBoolean, toNumber, toTime } from '
  * Sorting 100,000 rows then compares numbers in typed arrays instead of
  * calling back into TanStack for every comparison.
  */
-type KeyStore = Map<string, Float64Array | string[]>;
+type KeyStore = Map<string, SortRanks | string[]>;
 const stores = new WeakMap<readonly Row<any, any>[], KeyStore>();
 
 function storeFor(coreRows: readonly Row<any, any>[]): KeyStore {
@@ -32,44 +32,114 @@ function maxIndex(rows: readonly Row<any, any>[]): number {
   return max + 1;
 }
 
+const PAD = 20;
+const DIGITS = /[0-9]+/g;
+const ZEROS = '0'.repeat(PAD);
+
 /**
- * A sort key per row: a natural-order rank for text, a number for numbers,
- * dates and booleans. NaN marks a blank, which always sorts last.
+ * Set each string's natural-order rank in `ranks` and return how many ranks
+ * there are. Zero-padding every digit run to the same width makes a plain
+ * string comparison agree with naturalCompare, so the native sort can run
+ * without a JavaScript comparator. Strings naturalCompare calls equal ("a01"
+ * and "a1") share a rank. A digit run longer than the padding falls back to
+ * naturalCompare.
  */
-export function sortKeys(coreRows: readonly Row<any, any>[], column: Column<any, any, any>, type: ColumnType): Float64Array {
+function rankNaturally(unique: string[], ranks: Map<string, number>): number {
+  let tooLong = false;
+  const padded = unique.map((text) =>
+    text.replace(DIGITS, (run) => {
+      let start = 0;
+      while (start < run.length - 1 && run.charCodeAt(start) === 48) start++;
+      const digits = run.length - start;
+      if (digits > PAD) tooLong = true;
+      return ZEROS.slice(digits) + run.slice(start);
+    }),
+  );
+  if (tooLong) {
+    unique.sort(naturalCompare);
+    let rank = -1;
+    for (let r = 0; r < unique.length; r++) {
+      if (r === 0 || naturalCompare(unique[r - 1], unique[r]) !== 0) rank++;
+      ranks.set(unique[r], rank);
+    }
+    return rank + 1;
+  }
+  const byPadded = new Map<string, number>();
+  for (const key of padded) byPadded.set(key, 0);
+  const order = [...byPadded.keys()].sort();
+  for (let r = 0; r < order.length; r++) byPadded.set(order[r], r);
+  for (let i = 0; i < unique.length; i++) ranks.set(unique[i], byPadded.get(padded[i])!);
+  return order.length;
+}
+
+/** A column's sort keys: each row's rank among the column's distinct values. */
+export interface SortRanks {
+  /** Indexed by `row.index`; NaN marks a blank. Equal values share a rank. */
+  ranks: Float64Array;
+  /** The number of distinct non-blank values, so ranks run from 0 to distinct - 1. */
+  distinct: number;
+}
+
+/**
+ * Rank every row's value: natural order for text, numeric order for numbers,
+ * dates and booleans. Whole-number ranks let the sorted row model pack a
+ * row's ranks and position into one number and use the native numeric sort.
+ */
+export function sortKeys(coreRows: readonly Row<any, any>[], column: Column<any, any, any>, type: ColumnType): SortRanks {
   const store = storeFor(coreRows);
   const cacheKey = `sort:${type}:${column.id}`;
   const hit = store.get(cacheKey);
-  if (hit) return hit as Float64Array;
+  if (hit) return hit as SortRanks;
   const read = reader(column);
-  const keys = new Float64Array(maxIndex(coreRows)).fill(NaN);
+  const ranks = new Float64Array(maxIndex(coreRows)).fill(NaN);
+  let distinct: number;
   if (type === 'text') {
-    const folded: (string | undefined)[] = new Array(keys.length);
-    const ranks = new Map<string, number>();
+    const folded: (string | undefined)[] = new Array(ranks.length);
+    const byKey = new Map<string, number>();
     for (const row of coreRows) {
       const value = read(row);
       if (value === undefined) continue;
       const key = fold(String(value));
       folded[row.index] = key;
-      ranks.set(key, 0);
+      byKey.set(key, 0);
     }
-    const unique = [...ranks.keys()].sort(naturalCompare);
-    for (let r = 0; r < unique.length; r++) ranks.set(unique[r], r);
+    distinct = rankNaturally([...byKey.keys()], byKey);
     for (let i = 0; i < folded.length; i++) {
       const key = folded[i];
-      if (key !== undefined) keys[i] = ranks.get(key)!;
+      if (key !== undefined) ranks[i] = byKey.get(key)!;
     }
   } else {
+    const values = new Float64Array(ranks.length).fill(NaN);
+    let filled = 0;
     for (const row of coreRows) {
       const value = read(row);
       if (value === undefined) continue;
-      if (type === 'number') keys[row.index] = toNumber(value);
-      else if (type === 'date') keys[row.index] = toTime(value);
-      else keys[row.index] = toBoolean(value) ? 1 : 0;
+      const key = type === 'number' ? toNumber(value) : type === 'date' ? toTime(value) : toBoolean(value) ? 1 : 0;
+      values[row.index] = key;
+      if (key === key) filled++;
+    }
+    const sorted = new Float64Array(filled);
+    let k = 0;
+    for (let i = 0; i < values.length; i++) if (values[i] === values[i]) sorted[k++] = values[i];
+    sorted.sort();
+    distinct = 0;
+    for (let i = 0; i < sorted.length; i++) if (i === 0 || sorted[i] !== sorted[distinct - 1]) sorted[distinct++] = sorted[i];
+    for (let i = 0; i < values.length; i++) {
+      const v = values[i];
+      if (v !== v) continue;
+      let lo = 0;
+      let hi = distinct - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (sorted[mid] < v) lo = mid + 1;
+        else hi = mid;
+      }
+      ranks[i] = lo;
     }
   }
-  store.set(cacheKey, keys);
-  return keys;
+  const result: SortRanks = { ranks, distinct };
+  store.set(cacheKey, result);
+  return result;
 }
 
 const SEPARATOR = '\u0001';

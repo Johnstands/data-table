@@ -23,19 +23,20 @@ Chromium headless shell 161, 4× CPU slowdown. Times are in milliseconds.
 
 | Action | ms | Under 1 s |
 |---|---:|---|
-| First sort, text (cold) | 651 | yes |
-| Reverse sort, text (warm) | 289 | yes |
-| First sort, number (cold) | 319 | yes |
-| First sort, date (cold) | 357 | yes |
-| Multi-sort, church then age | 691 | yes |
-| Text filter (cold) | 293 | yes |
-| Checklist values, 2,000 churches | 564 | yes |
-| First quick search, after the background build | 132 | yes |
-| Filter plus search plus sort | 369 | yes |
-| Replace all data, then sort | 1,165 | **no** |
-| Quick search before the background build (not gated) | 1,119 | — |
-| Background search build finishes after (wall clock, not gated) | 5,492 | — |
-| Reload with filter, search and sort all active (not gated) | 2,126 | — |
+| First sort, text (cold) | 486 | yes |
+| Reverse sort, text (warm) | 61 | yes |
+| First sort, number (cold) | 236 | yes |
+| First sort, date (cold) | 280 | yes |
+| Multi-sort, church then age | 518 | yes |
+| Text filter (cold) | 258 | yes |
+| Checklist values, 2,000 churches | 493 | yes |
+| First quick search, after the background build | 135 | yes |
+| Filter plus search plus sort | 392 | yes |
+| Replace all data, then sort (median of 3) | 915 | yes |
+| Replace all data, then sort, slowest of 3 (not gated) | 918 | — |
+| Quick search before the background build (not gated) | 1,120 | — |
+| Background search build finishes after (wall clock, not gated) | 5,284 | — |
+| Reload with filter, search and sort all active (not gated) | 1,695 | — |
 
 "Cold" means right after new data is mounted, so the time includes building
 that column's comparison keys. Later actions on the same data reuse them.
@@ -61,25 +62,30 @@ slowdown; times in milliseconds.
 
 | Action | ms | Under 1 s |
 |---|---:|---|
-| First sort, text (cold) | 830 | yes |
-| Reverse sort, text (warm) | 432 | yes |
-| First sort, number (cold) | 427 | yes |
-| First sort, date (cold) | 459 | yes |
-| Multi-sort, church then age | 808 | yes |
-| Text filter (cold) | 343 | yes |
-| Checklist values, 2,000 churches | 628 | yes |
-| First quick search, after the background build | 175 | yes |
-| Filter plus search plus sort | 415 | yes |
-| Replace all data, then sort | 1,225 | **no** |
+| First sort, text (cold) | 653 | yes |
+| Reverse sort, text (warm) | 195 | yes |
+| First sort, number (cold) | 371 | yes |
+| First sort, date (cold) | 380 | yes |
+| Multi-sort, church then age | 704 | yes |
+| Text filter (cold) | 347 | yes |
+| Checklist values, 2,000 churches | 552 | yes |
+| First quick search, after the background build | 160 | yes |
+| Filter plus search plus sort | 368 | yes |
+| Replace all data, then sort (median of 3) | 953 | yes |
+| Replace all data, then sort, slowest of 3 (not gated) | 1,106 | — |
 
-The grid adds about 60–180 ms to each engine time.
+The grid adds about 10–190 ms to each engine time.
 
-### Known gap
+### Replacing all the data
 
-- **Replacing all data, then sorting** spends about 0.35 s in TanStack's own
-  row rebuild and about 0.65 s on the cold text sort. Building the sort keys in
-  idle time, like the search text, would help a sort made a few seconds after
-  a reload, but not one made immediately.
+Replacing all 100,000 rows while a sort is active is the slowest action, and
+the closest to the limit. About 40% of it is TanStack rebuilding its row
+objects for the new data; the rest is ranking the sorted text column (folding
+case, then a native sort of the distinct values with digit runs zero-padded so
+plain string order matches natural order) and drawing the result. Freeing the
+old rows makes it swing with garbage collection, so the benchmark reports the
+median of three runs on fresh data, and the slowest run beside it. One slowest
+run of 1.87 s was seen while tuning; the medians have stayed under 1 s.
 
 ## Latest scroll numbers
 

@@ -2,6 +2,7 @@
 title: "TanStack Table v9's built-in sort and filter row models miss 1 s at 100,000 rows"
 module: engine
 date: 2026-12-19
+last_updated: 2026-12-19
 problem_type: performance_issue
 component: frontend
 severity: high
@@ -51,12 +52,21 @@ models did not meet that on this data, per this session's benchmark runs.
 The grid registers its own row models in the features object
 (`src/engine/features.ts:26-27`), built in `src/engine/rowModels.ts`:
 
-- **Sorting** reads one `Float64Array` of keys per column
-  (`sortKeys`, `src/engine/columnKeys.ts:39`). Text keys are the value's rank
-  in natural order, dates are epoch times, numbers are numbers, and blanks are
-  `NaN`. The comparator compares numbers only. Keys are cached in a `WeakMap`
-  keyed by the core rows array (`src/engine/columnKeys.ts:12`), so they are
-  built once per data set.
+- **Sorting** reads one rank array per column (`sortKeys`,
+  `src/engine/columnKeys.ts:88`): each row's rank among the column's distinct
+  values, natural order for text and numeric order for numbers, dates and
+  booleans, with `NaN` for blanks. Ranks are cached in a `WeakMap` keyed by
+  the core rows array (`src/engine/columnKeys.ts:12`), so they are built once
+  per data set.
+- **Whole-number ranks allow a native sort.** `packedOrder`
+  (`src/engine/rowModels.ts:115`) packs each row's ranks, its blank placement
+  and its position into one number and calls `Float64Array.prototype.sort()`,
+  so no JavaScript comparator runs. It falls back to the comparator when a
+  column has an app sort function or the packed number would pass 2^53.
+- **Text ranks come from a native string sort.** `rankNaturally`
+  (`src/engine/columnKeys.ts:47`) zero-pads every digit run to 20 digits, so
+  plain string order matches `naturalCompare`, then sorts the distinct values
+  without a comparator. A longer digit run falls back to `naturalCompare`.
 - **The grid's sort functions are markers.** `GRID_SORT_TYPES` in
   `src/engine/rowModels.ts:7` maps each grid sort function to a column type.
   A column whose `sortFn` is one of them takes the key-array path. A column
@@ -64,16 +74,17 @@ The grid registers its own row models in the features object
   TanStack's `sortUndefined` handling. Edit `columnKeys.ts`, not `sortFns.ts`,
   to change how grid-typed columns sort.
 - **The quick search** checks one folded string per row covering every
-  searchable column (`searchStrings`, `src/engine/columnKeys.ts:136`), instead
+  searchable column (`searchStrings`, `src/engine/columnKeys.ts:206`), instead
   of a filter call per column.
 - **The search text is built in idle time** after data loads, in slices of at
   most 8 ms (`src/engine/backgroundSearch.ts`). The build is resumable, so a
   search typed before it finishes builds only the remaining rows and gives the
   same results.
 
-Measured afterwards (bench/README.md, i5-10310U, 4x slowdown): first text
-sort 651 ms, multi-sort 691 ms, text filter 293 ms, first quick search after
-the background build 132 ms.
+Measured afterwards (bench/README.md, i5-10310U, 4x slowdown, row models
+alone): first text sort 486 ms, warm reverse sort 61 ms, multi-sort 518 ms,
+first quick search after the background build 135 ms, replace all data then
+sort 915 ms (median of 3). Through the mounted grid each is 10–190 ms more.
 
 ## Why This Works
 
@@ -91,6 +102,11 @@ first keystroke.
 - Run the benchmarks against a production build, as the bench config does.
   React's development build alone pushes scroll frames past 50 ms and skews
   every number.
-- Still open: "replace all data, then sort" takes about 1.17 s, because
-  TanStack's own core-row rebuild (about 0.35 s) is followed by a cold text
-  sort-key build (about 0.65 s). See bench/README.md.
+- Replacing all the data while sorted is the action closest to 1 s (about
+  0.9 s). About 40% is TanStack rebuilding its row objects; the grid avoids
+  adding to it, for example by sharing one empty filter-flag map across rows
+  when nothing is filtered (`src/engine/rowModels.ts:167`) instead of
+  allocating two per row. It swings with garbage collection, so judge it by
+  the benchmark's median of three, not one run.
+- Deduplicating raw values before folding text looked faster in Node but was
+  slower in Chromium; measure changes here in the browser benchmark.

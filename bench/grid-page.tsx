@@ -143,15 +143,25 @@ async function runGridBench(): Promise<{ results: Record<string, number>; info: 
   await settle();
   results['filter plus search plus sort'] = await timeScreenChange(() => click(header('age')));
 
-  table().setSorting([]);
   table().setColumnFilters([]);
   typeSearch('');
   await settle();
-  const replacement = generateRows(100_000, 7);
-  const t0 = performance.now();
-  await timeScreenChange(() => flushSync(() => replaceData(replacement)));
-  await timeScreenChange(() => click(header('name')));
-  results['replace all data, then sort'] = Math.round(performance.now() - t0);
+  // Replacing the data frees the old rows, so this one action swings with
+  // garbage collection. Report the median of three runs, each on new data.
+  const replaceRuns: number[] = [];
+  for (const seed of [7, 8, 9]) {
+    table().setSorting([]);
+    await settle();
+    const replacement = generateRows(100_000, seed);
+    await settle();
+    const t0 = performance.now();
+    await timeScreenChange(() => flushSync(() => replaceData(replacement)));
+    await timeScreenChange(() => click(header('name')));
+    replaceRuns.push(Math.round(performance.now() - t0));
+  }
+  const sortedRuns = [...replaceRuns].sort((x, y) => x - y);
+  results['replace all data, then sort (median of 3)'] = sortedRuns[1];
+  info['replace all data, then sort, slowest of 3'] = sortedRuns[2];
   return { results, info };
 }
 

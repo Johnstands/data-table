@@ -23,6 +23,11 @@ function makeTable(data: BenchRow[]) {
   return table;
 }
 
+function median(values: number[]): number {
+  const sorted = [...values].sort((x, y) => x - y);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
 function time(fn: () => void): number {
   const t0 = performance.now();
   fn();
@@ -100,13 +105,22 @@ export async function runEngineBench(): Promise<{ results: Record<string, number
     t.setSorting([{ id: 'age', desc: false }]);
     t.getRowModel();
   });
-  const reloaded = fresh();
-  const replacement = generateRows(100_000, 7);
-  results['replace all data, then sort'] = time(() => {
-    reloaded.setOptions((prev: any) => ({ ...prev, data: replacement }));
-    reloaded.setSorting([{ id: 'name', desc: false }]);
-    reloaded.getRowModel();
-  });
+  // Replacing the data frees the old rows, so this one action swings with
+  // garbage collection. Report the median of three runs, each on new data.
+  const replaceRuns: number[] = [];
+  for (const seed of [7, 8, 9]) {
+    const reloaded = fresh();
+    const replacement = generateRows(100_000, seed);
+    replaceRuns.push(
+      time(() => {
+        reloaded.setOptions((prev: any) => ({ ...prev, data: replacement }));
+        reloaded.setSorting([{ id: 'name', desc: false }]);
+        reloaded.getRowModel();
+      }),
+    );
+  }
+  results['replace all data, then sort (median of 3)'] = median(replaceRuns);
+  info['replace all data, then sort, slowest of 3'] = Math.max(...replaceRuns);
   // Not a Success Criteria action: a reload while a filter, a search and a
   // sort are all active, so every key is rebuilt at once. Reported, not gated.
   const second = generateRows(100_000, 11);

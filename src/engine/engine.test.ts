@@ -5,6 +5,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { dataTableFeatures } from './features';
 import { detectColumnTypes, defaultFilterType, prepareColumns } from './columns';
 import { GRID_TABLE_OPTIONS } from './tableOptions';
+import { fold, naturalCompare } from './values';
 import { buildSearchStringsStep, searchableColumns } from './columnKeys';
 import {
   FILTER_STATE_VERSION,
@@ -89,6 +90,58 @@ describe('sorting', () => {
     expect(values(lowest, 'n')).toEqual([undefined, 'a', 'b']);
     lowest.setSorting([{ id: 'n', desc: true }]);
     expect(values(lowest, 'n')).toEqual(['b', 'a', undefined]);
+  });
+
+  it('orders by two keys with duplicates, blanks and ties exactly like a reference sort', () => {
+    const words = ['b', 'A', 'a2', 'a10', null];
+    const data = rows(
+      Array.from({ length: 400 }, (_, i) => ({
+        w: words[(i * 7) % words.length],
+        n: i % 11 === 0 ? null : (i * 37) % 13,
+      })),
+    );
+    const t = grid(data, [{ accessorKey: 'w' }, { accessorKey: 'n', meta: { type: 'number' } }]);
+    const wordOrder = ['A', 'a2', 'a10', 'b'];
+    for (const [wDesc, nDesc] of [
+      [false, false],
+      [false, true],
+      [true, false],
+      [true, true],
+    ]) {
+      t.setSorting([
+        { id: 'w', desc: wDesc },
+        { id: 'n', desc: nDesc },
+      ]);
+      const reference = [...data].sort((a, b) => {
+        const wa = a.w == null ? Infinity : wordOrder.indexOf(a.w as string);
+        const wb = b.w == null ? Infinity : wordOrder.indexOf(b.w as string);
+        if (wa !== wb) return wa === Infinity ? 1 : wb === Infinity ? -1 : (wa - wb) * (wDesc ? -1 : 1);
+        const na = a.n as number | null;
+        const nb = b.n as number | null;
+        if (na !== nb) return na == null ? 1 : nb == null ? -1 : (na - nb) * (nDesc ? -1 : 1);
+        return Number(a.id) - Number(b.id);
+      });
+      expect(ids(t)).toEqual(reference.map((r) => r.id));
+    }
+  });
+
+  it('ranks text exactly as naturalCompare orders it, with and without digit runs past the padding', () => {
+    let seed = 7;
+    const rand = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const parts = ['a', 'B', 'é', ' ', '-', '.', ':', '~', '0', '00', '7', '010', '99', '100'];
+    const text = Array.from({ length: 300 }, () =>
+      Array.from({ length: 1 + Math.floor(rand() * 5) }, () => parts[Math.floor(rand() * parts.length)]).join(''),
+    );
+    // The second list has 25-digit runs, which take the naturalCompare fallback.
+    for (const list of [text, [...text, 'x' + '9'.repeat(25), 'x' + '1'.repeat(25)]]) {
+      const data = rows(list.map((s) => ({ s })));
+      const t = grid(data, [{ accessorKey: 's' }]);
+      t.setSorting([{ id: 's', desc: false }]);
+      const reference = [...data]
+        .filter((r) => (r.s as string).trim() !== '')
+        .sort((a, b) => naturalCompare(fold(a.s as string), fold(b.s as string)) || Number(a.id) - Number(b.id));
+      expect(ids(t).slice(0, reference.length)).toEqual(reference.map((r) => r.id));
+    }
   });
 
   it('sorts a number column ascending on its first sort', () => {

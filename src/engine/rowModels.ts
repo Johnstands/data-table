@@ -30,7 +30,7 @@ export function createDataTableSortedRowModel() {
 }
 
 type SortKey =
-  | { kind: 'keys'; keys: Float64Array; dir: number; undef: unknown }
+  | { kind: 'keys'; keys: Float64Array; distinct: number; dir: number; undef: unknown }
   | { kind: 'fn'; id: string; fn: (a: Row<any, any>, b: Row<any, any>, id: string) => number; dir: number; undef: unknown };
 
 function sortRowModel(table: AnyTable): RowModel<any, any> {
@@ -48,15 +48,21 @@ function sortRowModel(table: AnyTable): RowModel<any, any> {
     const fn = column.getSortFn();
     const type = GRID_SORT_TYPES.get(fn);
     if (type) {
-      const all = sortKeys(coreRows, column, type);
+      const { ranks, distinct } = sortKeys(coreRows, column, type);
       const keys = new Float64Array(n);
-      for (let i = 0; i < n; i++) keys[i] = all[rows[i].index];
-      plan.push({ kind: 'keys', keys, dir, undef: column.columnDef.sortUndefined });
+      for (let i = 0; i < n; i++) keys[i] = ranks[rows[i].index];
+      plan.push({ kind: 'keys', keys, distinct, dir, undef: column.columnDef.sortUndefined });
     } else {
       plan.push({ kind: 'fn', id: column.id, fn, dir, undef: column.columnDef.sortUndefined });
     }
   }
   if (!plan.length) return pre;
+  const packed = packedOrder(plan, n);
+  if (packed) {
+    const sorted = new Array<Row<any, any>>(n);
+    for (let i = 0; i < n; i++) sorted[i] = rows[packed[i]];
+    return { rows: sorted, flatRows: sorted, rowsById: pre.rowsById };
+  }
   const order = new Array<number>(n);
   for (let i = 0; i < n; i++) order[i] = i;
   order.sort((a, b) => {
@@ -99,6 +105,50 @@ function sortRowModel(table: AnyTable): RowModel<any, any> {
 }
 
 /**
+ * Sort by packing each row's ranks and its position into one number, so the
+ * engine's native numeric sort does the work instead of a JavaScript
+ * comparator. Gives the same order as the comparator: by each key in turn,
+ * blanks placed as `sortUndefined` says, ties kept in data order. Returns
+ * undefined when a step is an app sort function or the packed number would
+ * not be exact.
+ */
+function packedOrder(plan: SortKey[], n: number): Int32Array | undefined {
+  let span = n;
+  const widths: number[] = [];
+  for (const step of plan) {
+    if (step.kind !== 'keys') return undefined;
+    // Slots: 0 for blanks first, 1..distinct for values, distinct + 1 for blanks last.
+    const width = step.distinct + 2;
+    widths.push(width);
+    span *= width;
+    if (span > Number.MAX_SAFE_INTEGER) return undefined;
+  }
+  const packed = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let value = 0;
+    for (let j = 0; j < plan.length; j++) {
+      const step = plan[j] as Extract<SortKey, { kind: 'keys' }>;
+      value = value * widths[j] + slot(step, step.keys[i]);
+    }
+    packed[i] = value * n + i;
+  }
+  packed.sort();
+  const order = new Int32Array(n);
+  for (let i = 0; i < n; i++) order[i] = packed[i] % n;
+  return order;
+}
+
+function slot(step: Extract<SortKey, { kind: 'keys' }>, rank: number): number {
+  const last = step.distinct + 1;
+  if (rank === rank) return step.dir > 0 ? rank + 1 : step.distinct - rank;
+  if (typeof step.undef === 'number' && step.undef !== 0) {
+    // Blanks count as the lowest (-1) or highest (1) value, so they follow the direction.
+    return (step.undef < 0) === step.dir > 0 ? 0 : last;
+  }
+  return step.undef === 'first' ? 0 : last;
+}
+
+/**
  * The grid's filtered row model. Column filters run as in TanStack; the quick
  * search checks one cached string per row instead of calling a filter per
  * column. Row `columnFilters` flags are kept so faceting still works.
@@ -114,6 +164,8 @@ export function createDataTableFilteredRowModel() {
     });
 }
 
+const NO_FLAGS = Object.freeze(makeObjectMap<any>());
+
 function filterRowModel(table: AnyTable): RowModel<any, any> {
   const pre: RowModel<any, any> = table.getPreFilteredRowModel();
   const columnFilters: { id: string; value: unknown }[] | undefined = table.atoms.columnFilters?.get();
@@ -121,9 +173,11 @@ function filterRowModel(table: AnyTable): RowModel<any, any> {
   const query = globalFilter == null ? '' : (globalSearch.resolveFilterValue!(globalFilter) as string);
   const rows = pre.flatRows;
   if (!pre.rows.length || (!columnFilters?.length && !query)) {
+    // With nothing filtered every row passes; one shared empty map per field
+    // avoids allocating two objects per row on every data load.
     for (const row of rows) {
-      row.columnFilters = makeObjectMap();
-      row.columnFiltersMeta = makeObjectMap();
+      row.columnFilters = NO_FLAGS;
+      row.columnFiltersMeta = NO_FLAGS;
     }
     return pre;
   }

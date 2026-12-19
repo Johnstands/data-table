@@ -138,23 +138,36 @@ function withoutSelect(p: ColumnPinningState): ColumnPinningState {
   return { start: p.start.filter((x) => x !== SELECT_COLUMN_ID), end: p.end.filter((x) => x !== SELECT_COLUMN_ID) };
 }
 
-/** The width a column's rendered cells need, measured from the DOM. Never measures rows that aren't rendered. */
+/**
+ * The width a column's rendered cells need, measured from the DOM. Body cells
+ * are copied into a hidden, unwrapped cell so any content measures at its
+ * natural width, plain text included. Rows that aren't rendered aren't measured.
+ */
 function measureColumn(grid: HTMLElement, colId: string): number {
+  const cells = grid.querySelectorAll<HTMLElement>(`[data-jdt-cell][data-col-id="${CSS.escape(colId)}"]`);
+  const probe = document.createElement('div');
+  probe.className = 'jdt-cell jdt-measure';
+  probe.setAttribute('aria-hidden', 'true');
+  grid.appendChild(probe);
   let need = 0;
-  for (const cell of grid.querySelectorAll<HTMLElement>(`[data-jdt-cell][data-col-id="${CSS.escape(colId)}"]`)) {
-    const style = getComputedStyle(cell);
-    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-    let content = 0;
-    if (cell.dataset.header === 'true') {
-      const gap = parseFloat(style.columnGap) || 0;
-      const parts = [...cell.children].filter((c) => !c.classList.contains('jdt-resize-handle')) as HTMLElement[];
-      for (const part of parts) content += part.classList.contains('jdt-header-label') ? part.scrollWidth : part.offsetWidth;
-      content += gap * Math.max(0, parts.length - 1);
-    } else {
-      const inner = cell.firstElementChild as HTMLElement | null;
-      content = inner ? inner.scrollWidth : cell.scrollWidth - padding;
+  try {
+    for (const cell of cells) {
+      if (cell.dataset.header === 'true') {
+        const style = getComputedStyle(cell);
+        const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        const gap = parseFloat(style.columnGap) || 0;
+        const parts = [...cell.children].filter((c) => !c.classList.contains('jdt-resize-handle')) as HTMLElement[];
+        let content = gap * Math.max(0, parts.length - 1);
+        for (const part of parts) content += part.classList.contains('jdt-header-label') ? part.scrollWidth : part.offsetWidth;
+        need = Math.max(need, Math.ceil(content + padding + 2));
+      } else {
+        probe.dataset.align = cell.dataset.align;
+        probe.replaceChildren(...[...cell.childNodes].map((n) => n.cloneNode(true)));
+        need = Math.max(need, Math.ceil(probe.getBoundingClientRect().width + 2));
+      }
     }
-    need = Math.max(need, Math.ceil(content + padding + 2));
+  } finally {
+    probe.remove();
   }
   return need;
 }
@@ -446,7 +459,10 @@ export function DataTable<TData extends RowData>(
       firstPage.current = false;
       return;
     }
-    if (paginated) setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
+    if (!paginated) return;
+    // A new page starts at its first row.
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagination.pageIndex]);
 
@@ -548,7 +564,11 @@ export function DataTable<TData extends RowData>(
   const [resizing, setResizing] = useState<string | null>(null);
   const startResize = (colId: string, event: ReactPointerEvent<HTMLElement>) => {
     const handle = event.currentTarget;
-    handle.setPointerCapture(event.pointerId);
+    try {
+      handle.setPointerCapture(event.pointerId);
+    } catch {
+      // The pointer is already gone; the move and up listeners still end the resize.
+    }
     const startWidth = layoutRef.current.widths[colIds.indexOf(colId)] ?? 0;
     const startX = event.clientX;
     let lastX = startX;

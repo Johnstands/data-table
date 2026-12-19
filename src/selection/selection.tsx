@@ -68,9 +68,11 @@ function SelectRowCheckbox({ rowId }: { rowId: string }) {
 function SelectAllCheckbox() {
   const api = useContext(SelectionContext);
   const ref = useRef<HTMLInputElement>(null);
+  // `indeterminate` has no attribute, so set it after every render: the input
+  // may be a new element even when the state hasn't changed.
   useEffect(() => {
     if (ref.current) ref.current.indeterminate = api?.allState === 'some';
-  }, [api?.allState]);
+  });
   if (!api || api.mode === 'single') return <span className="jdt-visually-hidden">Select</span>;
   return (
     <input

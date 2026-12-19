@@ -34,8 +34,9 @@ export const personColumns: ColumnDef<DataTableFeatures, Person, any>[] = [
   col.accessor('joined', { header: 'Joined', meta: { type: 'date' } }),
 ];
 
-export function renderGrid(props: Partial<DataTableProps<Person>> = {}) {
-  return render(
+/** The element renderGrid renders, for `rerender`. */
+export function gridElement(props: Partial<DataTableProps<Person>> = {}) {
+  return (
     <div style={{ width: 900 }}>
       <DataTable<Person>
         aria-label="People"
@@ -45,8 +46,12 @@ export function renderGrid(props: Partial<DataTableProps<Person>> = {}) {
         height={400}
         {...props}
       />
-    </div>,
+    </div>
   );
+}
+
+export function renderGrid(props: Partial<DataTableProps<Person>> = {}) {
+  return render(gridElement(props));
 }
 
 export const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));

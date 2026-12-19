@@ -830,3 +830,20 @@
   opacity: 0.4;
   cursor: default;
 }
+
+/* A hidden copy of a cell, used to measure content at its natural width when autosizing. */
+.jdt-cell.jdt-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+.jdt-cell.jdt-measure * {
+  max-width: none;
+  overflow: visible;
+  white-space: nowrap;
+}

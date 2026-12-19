@@ -9,7 +9,7 @@ A fast, good-looking React data grid built on [TanStack Table](https://tanstack.
 
 It ships its own stylesheet, so it looks the same in a Mantine app, a Tailwind app or a plain React app, and needs no UI library.
 
-Guides and live examples are on the [documentation site](https://johnstands.github.io/data-table/). Every prop, option, type and export is listed in the [API reference](docs/api.md).
+Guides and live examples are on the [documentation site](https://johnstands.github.io/data-table/). Every prop, option, type and export is listed in the [API reference](https://johnstands.github.io/data-table/reference/overview/).
 
 ## Install
 

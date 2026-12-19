@@ -30,6 +30,9 @@ jobs:
           fi
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      # The built-package test imports dist/, so build before the tests.
+      - run: npm run build
+      - run: npm run typecheck
       - run: npm test
       - run: npm run test:browser
       - run: npm run test:fixtures

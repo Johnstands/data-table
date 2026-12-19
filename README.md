@@ -236,6 +236,8 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 
 ## Developing
 
+How the code is organised, and what to check when you change each part, is in [`docs/architecture.md`](docs/architecture.md).
+
 ```bash
 npm install
 npx playwright install chromium   # once, for the browser tests and benchmarks

@@ -1,0 +1,144 @@
+# Architecture
+
+How `@jxyeverfight/data-table` is put together, and what to check when you change each part. For how to *use* the grid, see the [documentation site](https://johnstands.github.io/data-table/). For why the engine looks the way it does at 100,000 rows, see [`docs/solutions/performance-issues/tanstack-row-models-too-slow-at-100k-rows.md`](solutions/performance-issues/tanstack-row-models-too-slow-at-100k-rows.md).
+
+## In one paragraph
+
+`<DataTable>` is one React component around a TanStack Table v9 instance. TanStack holds the table model: columns, rows and the sort, filter and search state. The grid supplies its own feature set, including its own sorted and filtered row models built on precomputed key arrays, because TanStack's defaults were too slow at 100,000 rows. TanStack Virtual renders only the visible rows and columns, a focus controller gives spreadsheet-style keyboard navigation, and one prefixed stylesheet themes everything through CSS custom properties.
+
+```mermaid
+flowchart LR
+  P[props: columns, data, state] --> S[useControllableState x3]
+  P --> C[detectColumnTypes + prepareColumns]
+  S --> T[useTable with dataTableFeatures]
+  C --> T
+  T --> RM[grid row models<br/>filter, then sort]
+  K[columnKeys: whole-column ranks<br/>and search text] --> RM
+  RM --> V[useGridVirtualizers<br/>rows x columns]
+  V --> R[rendered cells]
+  F[useFocusController] --> V
+  F --> R
+  T --> M[FilterMenu<br/>native popover]
+```
+
+## Where things live
+
+| Folder | What's in it |
+|---|---|
+| `src/DataTable.tsx` | The component. Wires state, the TanStack table, column widths, virtualizers, focus, the filter menu and the toolbar together. Start here. |
+| `src/engine/` | Everything that isn't React: column types, sort and filter functions, row models, key caches, filter-state JSON, background search. Pure TypeScript, unit-tested in Node. |
+| `src/state/` | `useControllableState`: one state slice that is either the app's or the grid's. |
+| `src/layout/` | Header and body cells, the toolbar, empty states, the overflow tooltip, and the virtualizers. |
+| `src/filtering/` | The filter menu host and its two bodies: conditions (text, number, date) and the checklist. |
+| `src/a11y/` | The focus controller, Tab-stop helpers and the live region for announcements. |
+| `src/styles/styles.css` | The whole stylesheet. Copied to `dist/styles.css` on build. |
+| `src/types.ts`, `src/index.ts` | The public types and the export list. Anything not exported from `index.ts` is private. |
+| `test/` | The built-package smoke test (imports `dist/`) and the public type tests (`types.test-d.ts`). |
+| `fixtures/` | Plain, Tailwind 4 and Mantine 7 host apps that install the packed package. |
+| `bench/` | The 100,000-row benchmarks (engine, mounted grid, scroll). |
+| `website/` | The documentation site (Astro Starlight). |
+
+## What happens on a render
+
+1. **State.** Sorting, column filters and the quick search each go through `useControllableState`. If the app passed the value it's controlled, and the grid only calls `on…Change`; otherwise the grid keeps it, starting from the `initial…` prop.
+2. **Columns.** `detectColumnTypes` decides each accessor column's type once per `data` array: `meta.type` if declared, else the first non-blank value in the first 50 rows (number, boolean, `Date`, otherwise text). Strings are never guessed to be numbers or dates. `prepareColumns` then turns blank values into `undefined`, and attaches the grid's sort and filter functions for the type. Anything the app set explicitly on a column wins.
+3. **Table.** `useTable` gets the prepared columns, `dataTableFeatures`, the three state slices, and change handlers that wrap each update in `startTransition`, so typing and clicking stay responsive while 100,000 rows re-sort.
+4. **Rows.** `table.getRowModel()` runs the grid's filtered row model, then its sorted row model (see [Engine](#engine)).
+5. **Layout.** Column widths come from `meta.width` (default 160, at least `meta.minWidth`), scaled up to fill the grid when they're narrower than it. `useGridVirtualizers` picks the visible rows and columns.
+6. **Render.** The header row and only the visible body rows and cells. Rows are absolutely positioned with `translateY`. Below the grid, the filter menu (when open), the live region and the overflow tooltip.
+
+## Engine
+
+### Two key caches
+
+The engine never re-parses or re-lowercases a value during a sort or filter. It keeps keys in two places:
+
+| Cache | File | Built | Used by |
+|---|---|---|---|
+| Whole-column arrays | `engine/columnKeys.ts` | Once per column per `data` array, in a `WeakMap` keyed by the core rows array | Sorting (rank arrays) and the quick search (one folded string per row) |
+| Per-cell keys on the row objects | `engine/keys.ts` | Lazily, the first time a filter or checklist needs a column | Column filters and checklist values |
+
+A new `data` array creates new rows, which drops both caches. That is why the docs insist on keeping `data` stable.
+
+### Sorting
+
+`engine/rowModels.ts` has the sorted row model. For each sorted column it takes the column's rank array from `sortKeys`: the row's rank among the column's distinct values, natural order for text, numeric for numbers, dates and booleans, `NaN` for blanks.
+
+- **Packed native sort.** When every sorted column uses a grid sort function, `packedOrder` packs each row's ranks, blank placement and position into one number and sorts a `Float64Array` with no JavaScript comparator. This is what keeps a 100,000-row sort under a second.
+- **Fallback.** A column with an app-supplied `sortFn`, or a combination whose packed number would pass 2^53, uses a comparator instead.
+- **Text ranks.** `rankNaturally` pads every digit run to 20 digits so a plain string sort matches `naturalCompare` ("item 2" before "item 10"), and falls back to `naturalCompare` for longer runs.
+- **The grid's sort functions are markers.** `engine/sortFns.ts` defines `jdtText`, `jdtNumber` and so on. The sorted row model recognises them (`GRID_SORT_TYPES`) and reads the key arrays instead of calling them. To change how grid-typed columns sort, edit `columnKeys.ts`.
+
+### Filtering and search
+
+- **Column filters** are TanStack filter functions in `engine/filterFns.ts`, one per filter kind and type (`jdtTextConditions`, `jdtSetNumber`, …). Their values are the versioned JSON shapes in `engine/filterState.ts`, which apps may store; the guards there reject shapes they don't recognise.
+- **The quick search** checks one folded string per row (`searchStrings` in `columnKeys.ts`) with a single `includes`, instead of a filter call per column.
+- **Background search build.** `engine/backgroundSearch.ts` builds those strings in idle-time slices of at most 8 ms after data loads. The build is resumable, so a search typed before it finishes builds only the rest and gets the same rows.
+- **Checklist values** come from `engine/distinct.ts`, only for the column whose menu is open.
+
+### The feature set
+
+`engine/features.ts` builds `dataTableFeatures` once: TanStack's filtering, global filtering, sorting and faceting features, plus the grid's row models, filter and sort functions, and the typed `meta` helper. TanStack v9 reads features when the table is created, and order matters: each feature must come before the slots that need it. `createColumnHelper` is TanStack's helper typed for this feature set.
+
+## State
+
+`useControllableState` returns `[value, set]`. In controlled mode `set` calls `onChange` and does nothing else, so the app's value always wins. `set` resolves an updater function against the latest value, not the rendered one.
+
+That matters because every state change goes through `startTransition`: the rendered value can lag behind. Code that builds the next value from the rendered one loses quick successive changes. The checklist filter hit exactly this, two fast clicks keeping only the second, so it now passes an updater to `column.setFilterValue`. **Any new control that changes sort, filter or search state should pass an updater too.**
+
+## Layout and virtualization
+
+- **Fixed row heights.** Each density has a fixed row and header height (`DENSITY_SIZES` in `DataTable.tsx`), written to `--jdt-row-height` and `--jdt-header-height` inline. Nothing is measured, which keeps scrolling cheap. It's also why cells are one line and long text is cut off with "…".
+- **Both axes are virtualized** (`layout/useGridVirtualizers.ts`, TanStack Virtual). The focused row and column, and the column whose filter menu is open, are always kept in the rendered range, so focus and the menu's anchor never disappear while scrolling.
+- **The header row is inside the scroll container**, sticky at the top, so it scrolls sideways with the body.
+
+## Keyboard and accessibility
+
+- **One Tab stop.** `a11y/useFocusController.ts` keeps one active cell as the grid's only Tab stop, and arrow, Home/End and Page keys move it. Enter or F2 moves into a cell's own controls; Escape comes back out; Tab always leaves the grid.
+- **Focus follows the record.** The active cell is a row id plus a column id, not a position. That's why `getRowId` matters: with it, focus survives sorting, filtering and reloads. When the focused row is filtered out, focus moves to the nearest remaining row. `viewKey` changes when sort, filters or search change, and the focused record is then scrolled into view; a data reload alone doesn't scroll.
+- **Screen readers** get `role="grid"` with `aria-rowcount` and `aria-colcount` for the full table, `aria-rowindex` on each rendered row, sort state on headers, and announcements of sort and filter changes through `a11y/LiveRegion.tsx`.
+- **The overflow tooltip** (`layout/OverflowTooltip.tsx`) shows a cut-off default cell's full text on hover and focus. It keeps its own state, so showing it never re-renders the grid. Cells with an app `cell` render untouched and get no tooltip (`layout/defaultCell.ts` marks the default).
+
+## Filter menus
+
+`filtering/FilterMenu.tsx` hosts one menu at a time. It is a native popover, so it renders in the top layer and the scroll container can't clip it, positioned with Floating UI. It sits inside `.jdt-root`, so it keeps the theme, but as a sibling of the grid, so keys typed in it never reach the grid's keyboard handling. That native popover is why the grid needs Chromium 114+, Safari 17+ or Firefox 125+.
+
+## Styles
+
+- Every rule targets one `.jdt-` class, with no `:where()` and no rules on generic descendants. Host styles (Tailwind's preflight, Mantine's globals) can't override the grid, and the grid can't reach into custom cells or the rest of the page. The fixture tests check both directions.
+- Theme values are custom properties on `.jdt-root`. `accentColor` and `theme` props write them inline; apps can also set them in CSS.
+- `data-density`, `data-radius` and `data-color-scheme` on the root select the modes. Dark colors apply for `dark`, and for `auto` under `prefers-color-scheme: dark`.
+- Don't let apps (or new CSS) set `--jdt-row-height` or `--jdt-header-height`: the virtualizer's math depends on them matching `DENSITY_SIZES`.
+
+## The package
+
+- `tsup` builds `src/index.ts` to ESM and CJS with type declarations, and copies the stylesheet to `dist/styles.css`.
+- A `"use client"` banner makes the bundle a client component for Next.js.
+- `react`, `react-dom` and `@tanstack/react-table` are peer dependencies and stay external. `@tanstack/react-virtual` and `@floating-ui/dom` are ordinary dependencies.
+- `"sideEffects": ["*.css"]` lets apps tree-shake everything but the stylesheet import.
+
+## Tests and benchmarks
+
+| Command | What it checks | Where |
+|---|---|---|
+| `npm test` | Engine logic in Node (sort order against reference sorts, filters, values), plus the public type tests | `src/engine/*.test.ts`, `test/types.test-d.ts` |
+| `npm run test:browser` | The component in Chromium: rendering, sorting, filtering, controlled state, keyboard, axe accessibility, and the built package | `src/**/*.browser.test.tsx`, `test/smoke.browser.test.tsx` |
+| `npm run test:fixtures` | The packed package in plain, Tailwind 4 and Mantine 7 apps, with style isolation both ways | `fixtures/` |
+| `npm run bench` | 100,000-row timings at 4x CPU slowdown against a production build: engine alone, mounted grid, and fast scrolling. Each action is gated at 1 s. | `bench/`, results in `bench/README.md` |
+| `cd website && npm run check` | Every docs page and example type-checks | `website/` |
+
+CI runs everything except the benchmarks, whose timings on shared runners aren't comparable. The smoke test imports `dist/`, so build before typechecking on a clean checkout (CI and `prepublishOnly` already do).
+
+## Changing things safely
+
+| If you change… | Also do |
+|---|---|
+| Sorting, filtering or search in `src/engine/` | Run `npm test` and `npm run bench`. Keep the reference-order tests passing; they compare against independent sorts. Don't switch back to TanStack's default row models (see the learning linked at the top). |
+| Anything that sets sort, filter or search state | Pass an updater, not a value built from the rendered state. |
+| Row or header heights | Change `DENSITY_SIZES` only; the CSS reads it. Re-run the scroll benchmark. |
+| `styles.css` | Keep the `.jdt-` prefix and no `:where()`. Run `npm run test:fixtures`. |
+| A public prop, option or export | Update `src/types.ts`/`src/index.ts`, `test/types.test-d.ts`, and the reference pages in `website/src/content/docs/reference/`. Add or update a guide example if users will reach for it. |
+| The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |
+| Keyboard behavior | Run the keyboard and axe browser tests, and update the key table in `website/src/content/docs/guides/keyboard.mdx`. |
+
+Releases are tag-driven; see the README's Publishing section and [`docs/solutions/integration-issues/npm-trusted-publishing-from-github-actions.md`](solutions/integration-issues/npm-trusted-publishing-from-github-actions.md).

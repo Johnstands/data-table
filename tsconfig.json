@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "target": "ES2020",
+    "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
@@ -8,7 +8,7 @@
     "declaration": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "lib": ["DOM", "ES2020"]
+    "lib": ["DOM", "DOM.Iterable", "ES2023"]
   },
-  "include": ["src"]
+  "include": ["src", "test"]
 }

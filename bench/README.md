@@ -1,0 +1,111 @@
+# Benchmarks
+
+`npm run bench` builds the benchmark page for production and runs it in
+Playwright's Chromium with the CPU slowed 4×, which the plan uses as the
+stand-in for "an ordinary laptop". There are three benchmarks:
+
+- `engine.bench.ts` times sorting, filtering and search on the row models alone.
+- `grid.bench.ts` times the same actions through a mounted `<DataTable>`.
+- `scroll.bench.ts` scrolls the mounted grid with the mouse wheel.
+
+Every gated action must finish in under 1,000 ms, and scrolling must never
+paint a blank row or take a frame over 50 ms. A production build matters: React's development build alone pushes
+every scroll frame past 50 ms.
+
+The data is 100,000 seeded rows × 20 columns (`generate.ts`): text, numbers,
+numeric strings, ISO timestamps, booleans, blanks, and a church column with
+about 2,000 distinct values.
+
+## Latest engine numbers
+
+Measured on 2026-12-19, Intel Core i5-10310U @ 1.70 GHz (a laptop CPU), Linux,
+Chromium headless shell 161, 4× CPU slowdown. Times are in milliseconds.
+
+| Action | ms | Under 1 s |
+|---|---:|---|
+| First sort, text (cold) | 486 | yes |
+| Reverse sort, text (warm) | 61 | yes |
+| First sort, number (cold) | 236 | yes |
+| First sort, date (cold) | 280 | yes |
+| Multi-sort, church then age | 518 | yes |
+| Text filter (cold) | 258 | yes |
+| Checklist values, 2,000 churches | 493 | yes |
+| First quick search, after the background build | 135 | yes |
+| Filter plus search plus sort | 392 | yes |
+| Replace all data, then sort (median of 3) | 915 | yes |
+| Replace all data, then sort, slowest of 3 (not gated) | 918 | — |
+| Quick search before the background build (not gated) | 1,120 | — |
+| Background search build finishes after (wall clock, not gated) | 5,284 | — |
+| Reload with filter, search and sort all active (not gated) | 1,695 | — |
+
+"Cold" means right after new data is mounted, so the time includes building
+that column's comparison keys. Later actions on the same data reuse them.
+
+### Background search build
+
+After data loads, the grid builds the quick-search text (one lowercased string
+per row across all searchable columns) in idle time, in slices of at most
+8 ms, so it never delays a frame. At 4× slowdown it finishes about 5.5 s after
+the data arrives. A search typed before
+then builds the remaining rows at once, so it is never wrong, only slower:
+about 1.1 s if typed the instant the data arrives.
+
+## Latest grid numbers
+
+The engine numbers above time the row models alone. `grid.bench.ts` times the
+same actions through a mounted `<DataTable>`, the way a user meets them:
+header clicks (Shift-click for the second sort key), the filter button for the
+checklist, and the search box with Enter. Each time runs from the event to the
+first frame painted after the result is on screen, so it includes React's
+transition, the grid's re-render and the virtualizer. Same machine and
+slowdown; times in milliseconds.
+
+| Action | ms | Under 1 s |
+|---|---:|---|
+| First sort, text (cold) | 653 | yes |
+| Reverse sort, text (warm) | 195 | yes |
+| First sort, number (cold) | 371 | yes |
+| First sort, date (cold) | 380 | yes |
+| Multi-sort, church then age | 704 | yes |
+| Text filter (cold) | 347 | yes |
+| Checklist values, 2,000 churches | 552 | yes |
+| First quick search, after the background build | 160 | yes |
+| Filter plus search plus sort | 368 | yes |
+| Replace all data, then sort (median of 3) | 953 | yes |
+| Replace all data, then sort, slowest of 3 (not gated) | 1,106 | — |
+
+The grid adds about 10–190 ms to each engine time.
+
+### Replacing all the data
+
+Replacing all 100,000 rows while a sort is active is the slowest action, and
+the closest to the limit. About 40% of it is TanStack rebuilding its row
+objects for the new data; the rest is ranking the sorted text column (folding
+case, then a native sort of the distinct values with digit runs zero-padded so
+plain string order matches natural order) and drawing the result. Freeing the
+old rows makes it swing with garbage collection, so the benchmark reports the
+median of three runs on fresh data, and the slowest run beside it. One slowest
+run of 1.87 s was seen while tuning; the medians have stayed under 1 s.
+
+## Latest scroll numbers
+
+Same machine and slowdown. The grid shows 100,000 rows × 20 columns in a
+1,280 × 800 window. The benchmark scrolls 60,000 px (about 1,500 rows) with
+real mouse-wheel input, paced at 6,000 px a second (a hard trackpad flick):
+each wheel event scrolls however far keeps that pace. After every fifth wheel
+event it takes a screenshot of the grid body, which shows what was actually
+painted, and counts row-height bands with no text in them.
+
+Before scrolling it checks that the check itself works: a fully painted grid
+must show no blank bands, the same grid with its rows hidden must be all blank
+bands, and the browser must support the Long Animation Frames API, so "no long
+frames" is a measurement and not a missing observer.
+
+| Check | Result |
+|---|---|
+| Measured speed | 5,967 px/s |
+| Painted screenshots with blank rows | 0 of 67 |
+| Frames over 50 ms (Long Animation Frames API) | 0 |
+
+The background search build runs during this scroll and adds no long frames.
+Horizontal scrolling is not benchmarked yet.

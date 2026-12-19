@@ -1,0 +1,100 @@
+import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { focusablesIn } from '../a11y/tabbables';
+
+interface Props {
+  id: string;
+  label: string;
+  /** The header cell the menu belongs to. */
+  getAnchor: () => HTMLElement | null;
+  /** Close the menu; `returnFocus` sends focus back to the header cell. */
+  onClose: (returnFocus: boolean) => void;
+  children: ReactNode;
+}
+
+/**
+ * The one filter menu host: a native popover in the top layer, so the
+ * scroll container never clips it, but still inside the grid root, so it keeps
+ * the theme. It is a sibling of the grid, so keys typed here never reach the
+ * grid's own key handling.
+ */
+export function FilterMenu({ id, label, getAnchor, onClose, children }: Props) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    const anchor = getAnchor();
+    if (!menu || !anchor) return;
+    if (typeof menu.showPopover === 'function' && !menu.matches(':popover-open')) menu.showPopover();
+    const place = () => {
+      const current = getAnchor() ?? anchor;
+      void computePosition(current, menu, {
+        strategy: 'fixed',
+        placement: 'bottom-start',
+        middleware: [
+          offset(4),
+          flip(),
+          shift({ padding: 8 }),
+          size({
+            padding: 8,
+            apply({ availableHeight }) {
+              menu.style.maxHeight = `${Math.max(160, Math.min(420, availableHeight))}px`;
+            },
+          }),
+        ],
+      }).then(({ x, y }) => {
+        menu.style.left = `${x}px`;
+        menu.style.top = `${y}px`;
+      });
+    };
+    const stop = autoUpdate(anchor, menu, place);
+    focusablesIn(menu)[0]?.focus();
+    return () => {
+      stop();
+      if (typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) menu.hidePopover();
+    };
+  }, [getAnchor]);
+
+  useEffect(() => {
+    const onPointerDown = (event: PointerEvent) => {
+      const menu = ref.current;
+      const target = event.target as Node;
+      if (!menu || menu.contains(target)) return;
+      // A click on the same filter button toggles; let its own handler decide.
+      const anchor = getAnchor();
+      if (anchor?.querySelector('.jdt-filter-button')?.contains(target)) return;
+      onCloseRef.current(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [getAnchor]);
+
+  return (
+    <div
+      ref={ref}
+      id={id}
+      className="jdt-popover"
+      popover="manual"
+      role="dialog"
+      aria-label={`Filter ${label}`}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          onCloseRef.current(true);
+        } else if (event.key === 'Tab') {
+          const items = focusablesIn(event.currentTarget);
+          if (!items.length) return;
+          event.preventDefault();
+          const at = items.indexOf(document.activeElement as HTMLElement);
+          const step = event.shiftKey ? -1 : 1;
+          items[(at + step + items.length) % items.length].focus();
+        }
+      }}
+    >
+      {children}
+    </div>
+  );
+}

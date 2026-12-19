@@ -1,4 +1,3 @@
-import type { Ref } from 'react';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
 import { ColumnsIcon } from './icons';
 
@@ -16,7 +15,7 @@ interface ToolbarProps {
   /** Show the Columns button (there are columns the user can hide). */
   columnsButton: boolean;
   columnsOpen: boolean;
-  columnsButtonRef: Ref<HTMLButtonElement>;
+  columnsButtonRef: { current: HTMLButtonElement | null };
   onToggleColumns: () => void;
   /** "3 selected", shown when rows are selected. */
   selectedNote?: string;

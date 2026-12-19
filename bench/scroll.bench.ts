@@ -136,3 +136,136 @@ test('fast wheel scrolling 100,000 rows paints no blank rows and no frame over 5
   expect.soft(withGaps).toEqual([]);
   expect.soft(longFrames).toEqual([]);
 });
+
+/** Back-and-forth sweeps across the 20-column grid. */
+const SIDEWAYS_PX = 30_000;
+/** Width of the tiles checked for an undrawn cell; narrower than any column. */
+const TILE_PX = 16;
+/** Bench-only: every drawn cell is dark, so an undrawn one is a white tile. */
+const CELL_TINT = '.jdt-row [data-jdt-cell] { background: #333 !important; }';
+
+/** Count the tiles (one row high, TILE_PX wide) of each screenshot that are almost all white. */
+async function whiteTiles(page: Page, shots: Buffer[], rowHeight: number): Promise<number[]> {
+  return page.evaluate(
+    async ({ images, rowHeight, tile }) => {
+      const out: number[] = [];
+      for (const b64 of images) {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        const { data, width, height } = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+        let white = 0;
+        for (let top = 0; top + rowHeight <= height; top += rowHeight) {
+          for (let left = 0; left + tile <= width; left += tile) {
+            let light = 0;
+            for (let y = top; y < top + rowHeight; y++) {
+              for (let x = left; x < left + tile; x++) {
+                const i = (y * width + x) * 4;
+                if (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114 > 200) light++;
+              }
+            }
+            if (light > rowHeight * tile * 0.9) white++;
+          }
+        }
+        out.push(white);
+      }
+      return out;
+    },
+    { images: shots.map((s) => s.toString('base64')), rowHeight, tile: TILE_PX },
+  );
+}
+
+test('fast sideways scrolling leaves no cell undrawn and no frame over 50 ms', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('http://localhost:5181/?scroll');
+  await page.waitForFunction(() => (window as any).benchReady === true);
+  await page.waitForSelector('.jdt-row');
+  await page.addStyleTag({ content: CELL_TINT });
+
+  const layout = await page.evaluate(() => {
+    const scroller = document.querySelector('.jdt-scroll') as HTMLElement;
+    const view = scroller.getBoundingClientRect();
+    const header = (document.querySelector('.jdt-header-row') as HTMLElement).getBoundingClientRect().height;
+    const row = (document.querySelector('.jdt-row') as HTMLElement).getBoundingClientRect().height;
+    return {
+      // Inside the grid's 1px border on each side.
+      clip: { x: view.left + 1, y: view.top + header, width: scroller.clientWidth - 2, height: scroller.clientHeight - header },
+      row,
+      maxLeft: scroller.scrollWidth - scroller.clientWidth,
+    };
+  });
+  const clip: Clip = layout.clip;
+  expect(layout.maxLeft, 'the grid is wider than the window, so there is something to scroll').toBeGreaterThan(1000);
+
+  // The detector must see a drawn grid as all dark and an undrawn body as all white.
+  const tiles = Math.floor(clip.height / layout.row) * Math.floor(clip.width / TILE_PX);
+  const filled = await page.screenshot({ clip });
+  await page.evaluate(() => {
+    const style = document.createElement('style');
+    style.id = 'bench-hide';
+    style.textContent = '.jdt-row { visibility: hidden !important; }';
+    document.head.append(style);
+  });
+  const empty = await page.screenshot({ clip });
+  await page.evaluate(() => document.getElementById('bench-hide')?.remove());
+  const [filledWhite, emptyWhite] = await whiteTiles(page, [filled, empty], layout.row);
+  expect(filledWhite, 'a fully drawn grid has no white tiles').toBe(0);
+  expect(emptyWhite, 'an undrawn grid body is all white tiles').toBe(tiles);
+
+  await page.evaluate((longFrame) => {
+    const frames: number[] = [];
+    (window as any).longFrames = frames;
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) if (entry.duration > longFrame) frames.push(Math.round(entry.duration));
+    }).observe({ type: 'long-animation-frame', buffered: false });
+  }, LONG_FRAME_MS);
+
+  await page.mouse.move(clip.x + clip.width / 2, clip.y + clip.height / 2);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
+  const shots: Buffer[] = [];
+  let shotMs = 0;
+  let sent = 0;
+  let steps = 0;
+  let travelled = 0;
+  let direction = 1;
+  let lastLeft = 0;
+  const t0 = Date.now();
+  while (sent < SIDEWAYS_PX) {
+    const target = Math.min(SIDEWAYS_PX, Math.round(((Date.now() - t0 - shotMs) / 1000) * PX_PER_SECOND));
+    const delta = Math.max(1, target - sent);
+    await page.mouse.wheel(direction * delta, 0);
+    sent += delta;
+    steps++;
+    const left = await page.evaluate(() => (document.querySelector('.jdt-scroll') as HTMLElement).scrollLeft);
+    travelled += Math.abs(left - lastLeft);
+    lastLeft = left;
+    if (left >= layout.maxLeft - 1) direction = -1;
+    else if (left <= 0) direction = 1;
+    if (steps % SHOT_EVERY === 0) {
+      const s0 = Date.now();
+      shots.push(await page.screenshot({ clip }));
+      shotMs += Date.now() - s0;
+    }
+  }
+  const scrollMs = Date.now() - t0 - shotMs;
+  await page.waitForTimeout(200);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+
+  const longFrames = await page.evaluate(() => (window as any).longFrames as number[]);
+  const white = await whiteTiles(page, shots, layout.row);
+  const withGaps = white.map((n, i) => (n ? `shot ${i + 1}: ${n} of ${tiles} tiles undrawn` : '')).filter(Boolean);
+  if (process.env.BENCH_SHOTS) {
+    const { writeFileSync } = await import('node:fs');
+    white.forEach((n, i) => n && writeFileSync(`${process.env.BENCH_SHOTS}/sideways-${i + 1}.png`, shots[i]));
+  }
+  const pxPerSecond = Math.round(travelled / (scrollMs / 1000));
+
+  console.log(`\nSideways wheel scroll at ${CPU_SLOWDOWN}× CPU slowdown: ${travelled}px in ${steps} wheel events, about ${pxPerSecond} px/s`);
+  console.log(`  drawn screenshots checked: ${shots.length}, with undrawn cells: ${withGaps.length}`);
+  console.log(`  frames over ${LONG_FRAME_MS} ms: ${JSON.stringify(longFrames)}`);
+  expect.soft(travelled, 'the wheel moved the grid most of the distance').toBeGreaterThanOrEqual(SIDEWAYS_PX * 0.8);
+  expect.soft(withGaps).toEqual([]);
+  expect.soft(longFrames).toEqual([]);
+});

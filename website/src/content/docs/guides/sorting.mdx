@@ -1,0 +1,40 @@
+---
+title: Sorting
+description: Sort by one column or several, start sorted, and change how a column sorts.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Sorting from '../../../examples/Sorting.tsx';
+import source from '../../../examples/Sorting.tsx?raw';
+
+Click a header to sort ascending, then descending, then not at all. Shift-click another header to add it as a further sort key. Each sorted header shows its position (1, 2, …), and a plain click on any header makes it the only sort.
+
+This grid starts sorted by church, then oldest first within each church. **Registered** sorts newest first on the first click, and **Email** can't be sorted.
+
+<Demo>
+  <Sorting client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Sorting.tsx" />
+
+## How each type sorts
+
+- **Text** sorts in natural order, ignoring case and accents, so "item 2" comes before "item 10".
+- **Numbers** sort numerically, including numeric strings like `'1250.00'` when the column is declared `type: 'number'`.
+- **Dates** sort chronologically. Declare `type: 'date'` when dates arrive as strings, as they do from most databases.
+- **Booleans** sort `false` before `true`.
+- **Blank values** (`null`, `undefined`, empty or whitespace-only text) sort last in both directions. Set TanStack's `sortUndefined` on a column to change that.
+
+The grid detects numbers, booleans and `Date` objects on its own. Everything else is text unless you set `meta.type`.
+
+## Options used here
+
+| Option | Where | Effect |
+|---|---|---|
+| `initialSorting` | `<DataTable>` | The starting sort, first key first. The grid owns the state after that. |
+| `sortDescFirst: true` | column | The first click sorts descending. |
+| `enableSorting: false` | column | Header clicks don't sort this column. |
+
+To keep the sort in your own state, or save it, see [Saved views](../saved-views/). To cap or turn off multi-sort, pass TanStack's `maxMultiSortColCount` or `enableMultiSort` through [`tableOptions`](../../reference/datatable/#tanstack-options).

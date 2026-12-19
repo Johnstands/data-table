@@ -4,11 +4,13 @@
 // (client:only), so `height` reserves their space while they load.
 interface Props {
   height?: number;
+  /** false when the example sets its own colorScheme */
+  syncTheme?: boolean;
 }
-const { height = 420 } = Astro.props;
+const { height = 420, syncTheme = true } = Astro.props;
 ---
 
-<div class="not-content demo" data-demo style={`min-height: ${height}px`}><slot /></div>
+<div class="not-content demo" data-demo={syncTheme ? '' : undefined} style={`min-height: ${height}px`}><slot /></div>
 
 <script>
   const sync = () => {

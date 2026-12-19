@@ -1,0 +1,35 @@
+---
+title: Keyboard and screen readers
+description: Move around the grid like a spreadsheet.
+tableOfContents: false
+---
+
+import Demo from '../../../components/Demo.astro';
+import QuickStart from '../../../examples/QuickStart.tsx';
+
+The grid is a single Tab stop with one active cell, like a spreadsheet. Click a cell below, or Tab into the grid, and try the keys.
+
+<Demo>
+  <QuickStart client:only="react" />
+</Demo>
+
+## Keys
+
+| Key | Action |
+|---|---|
+| Arrow keys | Move one cell. Up from the first row reaches the header. |
+| Home / End | First / last cell in the row |
+| Ctrl+Home / Ctrl+End (⌘ on macOS) | First / last cell in the grid |
+| Page Up / Page Down | Move one page |
+| Enter on a header | Sort; Shift+Enter adds to the sort |
+| Alt+Down on a header (Option+Down on macOS) | Open its filter menu; Escape closes it and returns to the header |
+| Enter or F2 on a cell | Move into the cell's buttons or links; Tab cycles them; Escape returns to the cell |
+| Tab / Shift+Tab | Leave the grid |
+
+## Focus follows the record
+
+Pass `getRowId` and focus stays on the same record when the list is sorted, filtered or reloaded. Without it, rows are identified by their position, and a reload can move focus to a different record.
+
+## Screen readers
+
+Screen readers hear the grid's total row and column counts, each header's sort state, and the active cell's position, even though only the visible rows are in the page. Sort and filter changes are announced. Give each grid an `aria-label`.

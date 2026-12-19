@@ -27,6 +27,19 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Guides',
+          items: [
+            { label: 'Sorting', slug: 'guides/sorting' },
+            { label: 'Filters', slug: 'guides/filters' },
+            { label: 'Quick search', slug: 'guides/search' },
+            { label: 'Custom cells', slug: 'guides/custom-cells' },
+            { label: 'Keyboard and screen readers', slug: 'guides/keyboard' },
+            { label: 'Theming', slug: 'guides/theming' },
+            { label: 'Saved views', slug: 'guides/saved-views' },
+            { label: 'Large data', slug: 'guides/large-data' },
+          ],
+        },
+        {
           label: 'API reference',
           items: [
             { label: 'Overview', slug: 'reference/overview' },

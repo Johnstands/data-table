@@ -1,0 +1,51 @@
+---
+title: Theming
+description: Density, corner roundness, colors and dark mode.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Theming from '../../../examples/Theming.tsx';
+import source from '../../../examples/Theming.tsx?raw';
+
+Change the settings above the grid to see each option.
+
+<Demo height={440} syncTheme={false}>
+  <Theming client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Theming.tsx" />
+
+## Options
+
+| Prop | Values | Default |
+|---|---|---|
+| `density` | `'compact'` (32 px rows), `'normal'` (40 px), `'comfortable'` (52 px) | `'normal'` |
+| `radius` | `'none'`, `'sm'`, `'md'`, `'lg'`, `'full'` | `'md'` |
+| `colorScheme` | `'light'`, `'dark'`, `'auto'` (follows the operating system) | `'light'` |
+| `accentColor` | any CSS color | `#4f6bed` light, `#7c93ff` dark |
+| `theme` | individual colors, such as `{ border: '#d0d7de', hover: '#f6f8fa' }` | |
+
+The accent colors sort arrows, the focus outline, ticked checkboxes and filter dots. The grid uses your app's font.
+
+## Theming from CSS
+
+Every color is also a CSS custom property, so you can theme from a stylesheet instead of props:
+
+```css
+.delegates-grid {
+  --jdt-accent: #0ea5e9;
+  --jdt-border: #d0d7de;
+}
+```
+
+```tsx
+<DataTable className="delegates-grid" /* ... */ />
+```
+
+All the colors and their defaults are in [Types: DataTableTheme](../../reference/types/#datatabletheme), and the other properties in [CSS custom properties](../../reference/css-variables/).
+
+## Following your app's dark mode
+
+Pass your app's current scheme as `colorScheme`. [Next.js, Tailwind and Mantine](../../getting-started/frameworks/#following-your-apps-dark-mode) shows how with Mantine and with Tailwind's `dark` class.

@@ -1,6 +1,6 @@
 import type { Row } from '@tanstack/react-table';
 import type { ColumnType } from './columnMeta';
-import { dayNumber, dayString, displayText, fold, toDate, toNumber } from './values';
+import { dayNumberOf, dayStringOf, displayText, fold, toNumber, toTime } from './values';
 
 /**
  * Comparison keys are computed once per cell and kept on the row object, so a
@@ -37,15 +37,12 @@ export function numberKey(row: Row<any, any>, columnId: string): number {
 
 /** A timestamp for date sorting; NaN when the value is not a date. */
 export function timeKey(row: Row<any, any>, columnId: string): number {
-  return cached(row, columnId, 'time', (v) => toDate(v)?.getTime() ?? NaN);
+  return cached(row, columnId, 'time', toTime);
 }
 
 /** The local calendar day (e.g. 20261219) for date filters; NaN when not a date. */
 export function dayKey(row: Row<any, any>, columnId: string): number {
-  return cached(row, columnId, 'day', (v) => {
-    const date = toDate(v);
-    return date ? dayNumber(date) : NaN;
-  });
+  return cached(row, columnId, 'day', dayNumberOf);
 }
 
 /** 1 for true, 0 for false. */
@@ -71,10 +68,8 @@ export function searchKey(row: Row<any, any>, columnId: string): string {
 export function setValueOf(value: unknown, type: ColumnType): string | number | boolean | null {
   if (value === undefined || value === null) return null;
   switch (type) {
-    case 'date': {
-      const date = toDate(value);
-      return date ? dayString(date) : String(value);
-    }
+    case 'date':
+      return dayStringOf(value) ?? String(value);
     case 'boolean':
       return value === true || value === 'true' || value === 1;
     case 'number': {

@@ -3,8 +3,6 @@ import {
   columnFilteringFeature,
   createColumnHelper as createTanStackColumnHelper,
   createFacetedRowModel,
-  createFilteredRowModel,
-  createSortedRowModel,
   globalFilteringFeature,
   metaHelper,
   rowSortingFeature,
@@ -13,6 +11,7 @@ import {
 import type { RowData } from '@tanstack/react-table';
 import type { DataTableColumnMeta } from './columnMeta';
 import { dataTableFilterFns } from './filterFns';
+import { createDataTableFilteredRowModel, createDataTableSortedRowModel } from './rowModels';
 import { dataTableSortFns } from './sortFns';
 
 /**
@@ -24,8 +23,8 @@ export const dataTableFeatures = tableFeatures({
   globalFilteringFeature,
   rowSortingFeature,
   columnFacetingFeature,
-  filteredRowModel: createFilteredRowModel(),
-  sortedRowModel: createSortedRowModel(),
+  filteredRowModel: createDataTableFilteredRowModel(),
+  sortedRowModel: createDataTableSortedRowModel(),
   facetedRowModel: createFacetedRowModel(),
   filterFns: dataTableFilterFns,
   sortFns: dataTableSortFns,

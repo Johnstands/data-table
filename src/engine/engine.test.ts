@@ -249,3 +249,22 @@ describe('column types and filter state', () => {
     expect(values(t, 'age')).toEqual([36]);
   });
 });
+
+describe('checklist values', () => {
+  it('lists distinct values in natural order with blanks first', async () => {
+    const { distinctValues } = await import('./distinct');
+    const t = grid(rows([{ c: 'Kaya 10' }, { c: null }, { c: 'kaya 2' }, { c: 'Kaya 10' }, { c: '' }]), [
+      { accessorKey: 'c', meta: { filter: 'checklist' } },
+    ]);
+    expect(distinctValues(t.getRowModel().rows, 'c', 'text')).toEqual([null, 'kaya 2', 'Kaya 10']);
+  });
+
+  it('lists each local day once for a date column', async () => {
+    const { distinctValues } = await import('./distinct');
+    const t = grid(
+      rows([{ d: new Date(2026, 11, 19, 8) }, { d: new Date(2026, 11, 19, 22) }, { d: new Date(2026, 0, 5) }]),
+      [{ accessorKey: 'd' }],
+    );
+    expect(distinctValues(t.getRowModel().rows, 'd', 'date')).toEqual(['2026-01-05', '2026-12-19']);
+  });
+});

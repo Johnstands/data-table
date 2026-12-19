@@ -8,7 +8,7 @@ import {
   isSetFilterValue,
 } from './filterState';
 import { dayKey, numberKey, searchKey, setKey, setValueOf, textKey } from './keys';
-import { dayNumber, fold, toDate, toNumber } from './values';
+import { dayNumberOf, fold, toNumber } from './values';
 
 type Test = (row: Row<any, any>, columnId: string) => boolean;
 interface ResolvedConditions {
@@ -91,16 +91,11 @@ function rangeTests(
   }
 }
 
-function parseDay(v: unknown): number {
-  const date = toDate(v);
-  return date ? dayNumber(date) : NaN;
-}
-
 function makeConditionsFn(type: 'text' | 'number' | 'date'): FilterFn<any, any> {
   const build = (c: FilterCondition): Test | undefined => {
     if (type === 'text') return textTest(c);
     if (type === 'number') return rangeTests(c, numberKey, toNumber);
-    return rangeTests(c, dayKey, parseDay);
+    return rangeTests(c, dayKey, dayNumberOf);
   };
   const fn: FilterFn<any, any> = (row, columnId, resolved: ResolvedConditions) => {
     const { tests, join } = resolved;

@@ -6,3 +6,6 @@ playwright-report
 .vitest-attachments
 __screenshots__
 .vitest
+bench/.dist
+fixtures/*/node_modules
+fixtures/*/package-lock.json

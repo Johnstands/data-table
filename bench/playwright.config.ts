@@ -8,8 +8,8 @@ export default defineConfig({
   reporter: [['list']],
   use: { browserName: 'chromium', headless: true },
   webServer: {
-    command: 'npx vite --config vite.config.ts',
-    url: 'http://localhost:5181/engine.html',
+    command: 'npx vite build --config vite.config.ts && npx vite preview --config vite.config.ts',
+    url: 'http://localhost:5181/',
     reuseExistingServer: false,
     timeout: 60_000,
   },

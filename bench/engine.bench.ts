@@ -6,7 +6,7 @@ const CPU_SLOWDOWN = 4;
 
 test('sorting, filtering and search on 100,000 rows each finish under one second', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
-  await page.goto('http://localhost:5181/engine.html');
+  await page.goto('http://localhost:5181/?engine');
   await page.waitForFunction(() => (window as any).benchReady === true);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_SLOWDOWN });
   const { results, info } = (await page.evaluate(() => (window as any).runEngineBench())) as {

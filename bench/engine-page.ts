@@ -104,5 +104,7 @@ export function runEngineBench(): { results: Record<string, number>; info: Recor
   return { results, info };
 }
 
-(window as any).runEngineBench = runEngineBench;
-(window as any).benchReady = true;
+export function start() {
+  (window as any).runEngineBench = runEngineBench;
+  (window as any).benchReady = true;
+}

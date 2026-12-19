@@ -673,12 +673,14 @@
   pointer-events: none;
 }
 
-.jdt-group-row {
-  border-bottom: 1px solid var(--jdt-divider);
-}
+
 .jdt-group-header {
   justify-content: center;
-  border-inline-end: 1px solid var(--jdt-divider);
+  border-inline: 1px solid var(--jdt-divider);
+  border-bottom: 1px solid var(--jdt-divider);
+}
+.jdt-group-header[data-pin] {
+  z-index: 1;
 }
 
 .jdt-row[data-selected='true'] {

@@ -1,14 +1,20 @@
 import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { DataTable, createColumnHelper, type ColorScheme, type Density, type Radius } from '../src';
+import { DataTable, createColumnHelper, type ColorScheme, type Density, type Radius, type SelectionMode } from '../src';
 import '../src/styles/styles.css';
 import { generateRows, type BenchRow } from '../bench/generate';
 
 const col = createColumnHelper<BenchRow>();
 
 const columns = [
-  col.accessor('name', { header: 'Name', meta: { width: 200 } }),
-  col.accessor('church', { header: 'Church', meta: { filter: 'checklist', width: 240 } }),
+  col.group({
+    id: 'delegate',
+    header: 'Delegate',
+    columns: [
+      col.accessor('name', { header: 'Name', meta: { width: 200 } }),
+      col.accessor('church', { header: 'Church', meta: { filter: 'checklist', width: 240 } }),
+    ] as any,
+  }),
   col.accessor('age', { header: 'Age', meta: { width: 90 } }),
   col.accessor('gender', { header: 'Gender', meta: { filter: 'checklist', width: 110 } }),
   col.accessor('joined', { header: 'Joined', meta: { type: 'date', width: 130 } }),
@@ -53,6 +59,8 @@ function App() {
   const [radius, setRadius] = useState<Radius>('md');
   const [scheme, setScheme] = useState<ColorScheme>('light');
   const [accent, setAccent] = useState('#4f6bed');
+  const [selection, setSelection] = useState<SelectionMode | 'off'>('multiple');
+  const [paginated, setPaginated] = useState(false);
   document.body.toggleAttribute('data-dark', scheme === 'dark');
   return (
     <>
@@ -86,6 +94,15 @@ function App() {
         <label>
           Accent <input type="color" value={accent} onChange={(e) => setAccent(e.target.value)} />
         </label>
+        <label>
+          Selection{' '}
+          <select value={selection} onChange={(e) => setSelection(e.target.value as SelectionMode | 'off')}>
+            <option>off</option><option>single</option><option>multiple</option>
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" checked={paginated} onChange={(e) => setPaginated(e.target.checked)} /> Pages
+        </label>
       </div>
       <DataTable
         aria-label="Delegates"
@@ -97,6 +114,9 @@ function App() {
         radius={radius}
         colorScheme={scheme}
         accentColor={accent}
+        selectionMode={selection === 'off' ? undefined : selection}
+        paginated={paginated}
+        initialColumnPinning={{ start: [], end: ['actions'] }}
       />
     </>
   );

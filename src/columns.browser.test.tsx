@@ -246,5 +246,26 @@ describe('column tools', () => {
     expect(Math.round(span.width)).toBe(width('name') + width('age'));
     expect(document.querySelector('[role="grid"]')!.getAttribute('aria-rowcount')).toBe('102');
     expect(columnText('name')[0]).toBe('Person 0');
+    // Church is in no group, so the group row has no cell above it.
+    expect(document.querySelectorAll('.jdt-group-header').length).toBe(1);
+  });
+
+  it('splits a group into one piece per pin zone', async () => {
+    const col = createColumnHelper<Person>();
+    const columns = [
+      col.group({
+        id: 'who',
+        header: 'Who',
+        columns: [col.accessor('name', { header: 'Name' }), col.accessor('age', { header: 'Age' })] as any,
+      }),
+      col.accessor('church', { header: 'Church' }),
+    ] as ColumnDef<DataTableFeatures, Person, any>[];
+    await renderGrid({ columns, initialColumnPinning: { start: ['name'], end: [] } });
+    await nextFrame();
+    const pieces = [...document.querySelectorAll<HTMLElement>('.jdt-group-header')];
+    expect(pieces.map((p) => [p.textContent, p.dataset.pin ?? null, p.getAttribute('aria-colspan')])).toEqual([
+      ['Who', 'start', '1'],
+      ['Who', null, '1'],
+    ]);
   });
 });

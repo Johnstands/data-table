@@ -822,28 +822,41 @@ export function DataTable<TData extends RowData>(
   const emptyKind = totalRows === 0 ? 'empty' : filteredCount === 0 ? 'no-match' : null;
   const selectedCount = selectionOn ? Object.keys(rowSelection).length : 0;
 
-  // Group header rows: one per level above the leaf headers. A group renders
-  // when any of its columns is rendered or it is pinned.
+  // Group header rows: one per level above the leaf headers. Columns outside
+  // any group get no cell (TanStack's placeholders). A group whose columns sit
+  // in different pin zones, or that a hidden or moved column splits, shows as
+  // one labelled piece per unbroken run. A piece renders when it is pinned or
+  // overlaps the rendered columns.
   const groupRows = headerGroups.slice(0, -1).map((group) =>
     group.headers.flatMap((h) => {
+      if ((h as any).isPlaceholder) return [];
       const leaves = (h as any).getLeafHeaders().filter((l: any) => !l.subHeaders.length);
-      const indexes: number[] = leaves.map((l: any) => colIds.indexOf(l.column.id)).filter((i: number) => i >= 0);
-      if (!indexes.length) return [];
-      const start = Math.min(...indexes);
-      const end = Math.max(...indexes);
-      const first = layout.placements[start];
-      const last = layout.placements[end];
-      const pin: 'start' | 'end' | false = first.pin && first.pin === last.pin ? first.pin : false;
-      if (!pin && (end < firstCol || start > lastCol)) return [];
-      return [
-        {
-          header: h as any,
-          start,
-          span: end - start + 1,
-          pin,
-          offset: pin === 'start' ? first.offset : pin === 'end' ? last.offset : 0,
-        },
-      ];
+      const indexes: number[] = leaves
+        .map((l: any) => colIds.indexOf(l.column.id))
+        .filter((i: number) => i >= 0)
+        .sort((x: number, y: number) => x - y);
+      const pieces: Array<{ key: string; header: any; start: number; span: number; pin: 'start' | 'end' | false; offset: number }> = [];
+      let runStart = -1;
+      for (let k = 0; k < indexes.length; k++) {
+        const i = indexes[k];
+        if (runStart < 0) runStart = i;
+        const next = indexes[k + 1];
+        const pin = layout.placements[i].pin;
+        if (next === i + 1 && layout.placements[next].pin === pin) continue;
+        const first = layout.placements[runStart];
+        if (pin || (i >= firstCol && runStart <= lastCol)) {
+          pieces.push({
+            key: `${h.id}:${runStart}`,
+            header: h,
+            start: runStart,
+            span: i - runStart + 1,
+            pin,
+            offset: pin === 'start' ? first.offset : pin === 'end' ? layout.placements[i].offset : 0,
+          });
+        }
+        runStart = -1;
+      }
+      return pieces;
     }),
   );
 
@@ -899,8 +912,8 @@ export function DataTable<TData extends RowData>(
                   aria-rowindex={level + 1}
                   style={{ width: layout.totalWidth }}
                 >
-                  {cells.map((c) => (
-                    <GroupHeaderCell key={c.header.id} {...c} />
+                  {cells.map(({ key, ...c }) => (
+                    <GroupHeaderCell key={key} {...c} />
                   ))}
                 </div>
               ))}

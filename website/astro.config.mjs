@@ -52,6 +52,7 @@ export default defineConfig({
             { label: 'Changelog and releases', link: 'https://github.com/Johnstands/data-table/releases', attrs: { target: '_blank' } },
           ],
         },
+        { label: 'Roadmap', slug: 'roadmap' },
       ],
     }),
     react(),

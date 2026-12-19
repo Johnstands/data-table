@@ -9,10 +9,12 @@ interface ToolbarProps {
   totalRows: number;
   onClearAll: () => void;
   gridId: string;
+  /** Changes on Clear all, cancelling a search that hasn't committed yet. */
+  resetKey: number;
 }
 
 export function Toolbar(p: ToolbarProps) {
-  const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch);
+  const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey);
   return (
     <div className="jdt-toolbar">
       <input

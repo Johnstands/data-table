@@ -1,13 +1,15 @@
 import type { Row } from '@tanstack/react-table';
 import type { ColumnType, DataTableColumnMeta } from './columnMeta';
 import type { ChecklistValue } from './filterState';
-import { dayNumberOf, dayStringOf, displayText, fold, toBoolean, toNumber, toTime } from './values';
+import { dayNumberOf, dayStringOf, displayText, fold, toBoolean, toNumber } from './values';
 
 /**
- * Comparison keys are computed once per cell and kept on the row object, so a
- * sort or filter over 100,000 rows never re-lowercases or re-parses a value.
- * Keys for a column are built lazily on its first sort, filter or search. Rows
- * are rebuilt whenever the `data` array changes, which drops the old keys.
+ * Filter keys are computed once per cell and kept on the row object, so a
+ * filter over 100,000 rows never re-lowercases or re-parses a value. Keys for
+ * a column are built lazily the first time a filter or checklist needs it.
+ * Rows are rebuilt whenever the `data` array changes, which drops the old
+ * keys. Sorting and the quick search use the whole-column arrays in
+ * columnKeys.ts instead.
  */
 const CACHE = Symbol('jxyeverfight-data-table-keys');
 const MISSING = Symbol('missing');
@@ -36,19 +38,9 @@ export function numberKey(row: Row<any, any>, columnId: string): number {
   return cached(row, columnId, 'number', toNumber);
 }
 
-/** A timestamp for date sorting; NaN when the value is not a date. */
-export function timeKey(row: Row<any, any>, columnId: string): number {
-  return cached(row, columnId, 'time', toTime);
-}
-
 /** The local calendar day (e.g. 20261219) for date filters; NaN when not a date. */
 export function dayKey(row: Row<any, any>, columnId: string): number {
   return cached(row, columnId, 'day', dayNumberOf);
-}
-
-/** 1 for true, 0 for false. */
-export function booleanKey(row: Row<any, any>, columnId: string): number {
-  return cached(row, columnId, 'boolean', (v) => (toBoolean(v) ? 1 : 0));
 }
 
 /** Folded display text matched by the quick search, formatted for the column's type. */

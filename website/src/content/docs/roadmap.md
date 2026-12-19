@@ -1,0 +1,40 @@
+---
+title: Roadmap
+description: What the grid does now, what's planned next, and what it won't do.
+---
+
+The goal is a full-featured data grid, including row details, that installs into any React 19 app. Releases come in stages, and each one keeps the API of the last: new features are new props and column options, not changes to existing ones.
+
+This is the current plan, not a promise of dates or of order.
+
+## Available now (0.1)
+
+- 100,000 rows in the browser with virtual scrolling on both axes
+- Sorting by one or several columns, by each column's real type
+- Column filters: text, number, date and an Excel-style checklist
+- A quick search across every column
+- Spreadsheet-style keyboard focus and screen-reader support
+- Themes: light, dark or following the system, accent color, density and corner roundness
+- Controlled or uncontrolled sort, filter and search state, with filters saved as plain JSON
+
+## Planned
+
+| Release | What it adds |
+|---|---|
+| **0.2: column tools and selection** | Resize, reorder, pin left or right, hide and show columns; column groups (nested headers); row selection with checkboxes; pagination as an option alongside virtual scrolling |
+| **0.3: editing and export** | Editing cells in place (text, number, date and select editors); CSV export |
+| **0.4: row details** | Expandable rows that show a nested grid or any custom panel |
+| **0.5: server mode** | Your code fetches each sort, filter or page from a database; the grid shows what it returns |
+
+Also planned, not yet assigned to a release:
+
+- A loading overlay, and saving a user's view between visits (saving is already possible with [controlled state](../guides/saved-views/))
+- Controls inside a cell that render outside it, such as a dropdown that portals to `document.body`, working with the grid's keyboard handling
+
+## Not planned
+
+- Heavy spreadsheet-style features: pivot tables, row grouping with aggregation, built-in charts, Excel export, spreadsheet-style range selection and clipboard
+- Versions for Vue, Angular or plain JavaScript
+- Mobile-specific layouts, such as turning rows into cards on narrow screens
+
+To ask for something, [open an issue on GitHub](https://github.com/Johnstands/data-table/issues).

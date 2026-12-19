@@ -1,6 +1,8 @@
 import {
+  functionalUpdate,
   useTable,
   type ColumnFiltersState,
+  type Updater,
   type RowData,
   type SortingState,
 } from '@tanstack/react-table';
@@ -130,7 +132,9 @@ export function DataTable<TData extends RowData>(
   );
 
   // Columns: detect each column's type once per data set and attach the
-  // grid's sort and filter functions.
+  // grid's sort and filter functions. The engine works on a looser column
+  // type than the app's, whose filter and sort names are tied to the grid's
+  // feature set, hence the casts at this boundary.
   const [types, typesKey] = useMemo(() => {
     const detected = detectColumnTypes(columns as any, data);
     return [detected, JSON.stringify(detected)] as const;
@@ -147,13 +151,13 @@ export function DataTable<TData extends RowData>(
     getRowId,
     defaultColumn: { cell: DEFAULT_CELL, ...(tableOptions?.defaultColumn as object) },
     state: { sorting, columnFilters, globalFilter },
-    onSortingChange: (u: any) =>
-      startTransition(() => setSorting((prev) => (typeof u === 'function' ? u(prev) : u) ?? [])),
-    onColumnFiltersChange: (u: any) =>
-      startTransition(() => setColumnFilters((prev) => (typeof u === 'function' ? u(prev) : u) ?? [])),
-    onGlobalFilterChange: (u: any) =>
-      startTransition(() => setGlobalFilter((prev) => (typeof u === 'function' ? u(prev) : u) ?? '')),
-  } as any);
+    onSortingChange: (u: Updater<SortingState>) =>
+      startTransition(() => setSorting((prev) => functionalUpdate(u, prev) ?? [])),
+    onColumnFiltersChange: (u: Updater<ColumnFiltersState>) =>
+      startTransition(() => setColumnFilters((prev) => functionalUpdate(u, prev) ?? [])),
+    onGlobalFilterChange: (u: Updater<string>) =>
+      startTransition(() => setGlobalFilter((prev) => functionalUpdate(u, prev) ?? '')),
+  });
 
   useImperativeHandle(props.ref, () => ({ table: table as any }), [table]);
 
@@ -257,7 +261,10 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnFilters, globalFilter]);
 
+  // Bumped on Clear all so the toolbar drops a search still waiting to commit.
+  const [clearCount, setClearCount] = useState(0);
   const clearAll = useCallback(() => {
+    setClearCount((n) => n + 1);
     table.setColumnFilters([]);
     table.setGlobalFilter('');
   }, [table]);
@@ -322,15 +329,14 @@ export function DataTable<TData extends RowData>(
       {toolbar ? (
         <Toolbar
           search={globalFilter}
-          onSearch={(value) => {
-                  table.setGlobalFilter(value);
-          }}
+          onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
           filtered={filtered}
           shownRows={rows.length}
           totalRows={totalRows}
           onClearAll={clearAll}
           gridId={gridId}
+          resetKey={clearCount}
         />
       ) : null}
       <div ref={scrollRef} className="jdt-scroll" style={{ height }}>
@@ -364,9 +370,7 @@ export function DataTable<TData extends RowData>(
                     sortPosition={sorting.length > 1 && sortIndex >= 0 ? sortIndex + 1 : 0}
                     isFiltered={column.getIsFiltered()}
                     menuOpen={menuColumn === column.id}
-                    onSort={(multi) => {
-                                      column.toggleSorting(undefined, multi && column.getCanMultiSort());
-                    }}
+                    onSort={(multi) => column.toggleSorting(undefined, multi && column.getCanMultiSort())}
                     onOpenFilter={() => setMenuColumn((open) => (open === column.id ? null : column.id))}
                   />
                 );
@@ -435,18 +439,14 @@ export function DataTable<TData extends RowData>(
               values={menuValues}
               value={menuCol.getFilterValue()}
               menuId={menuId}
-              onChange={(value) => {
-                          menuCol.setFilterValue(value);
-              }}
+              onChange={(value) => menuCol.setFilterValue(value)}
             />
           ) : (
             <ConditionsFilter
               kind={menuMeta.filter}
               label={nameOf(menuCol.id)}
               value={menuCol.getFilterValue()}
-              onChange={(value) => {
-                          menuCol.setFilterValue(value);
-              }}
+              onChange={(value) => menuCol.setFilterValue(value)}
             />
           )}
         </FilterMenu>

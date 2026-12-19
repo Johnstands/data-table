@@ -6,7 +6,7 @@ stand-in for "an ordinary laptop". There are three benchmarks:
 
 - `engine.bench.ts` times sorting, filtering and search on the row models alone.
 - `grid.bench.ts` times the same actions through a mounted `<DataTable>`.
-- `scroll.bench.ts` scrolls the mounted grid with the mouse wheel.
+- `scroll.bench.ts` scrolls the mounted grid with the mouse wheel, down and sideways.
 
 Every gated action must finish in under 1,000 ms, and scrolling must never
 paint a blank row or take a frame over 50 ms. A production build matters: React's development build alone pushes
@@ -108,4 +108,21 @@ frames" is a measurement and not a missing observer.
 | Frames over 50 ms (Long Animation Frames API) | 0 |
 
 The background search build runs during this scroll and adds no long frames.
-Horizontal scrolling is not benchmarked yet.
+
+### Sideways
+
+A second test sweeps the same grid sideways and back with the wheel at the
+same pace, for 30,000 px of travel (its 20 columns are much wider than the
+1,280 px window). Gaps between short values make "no text in this strip" a
+false alarm, so for this test only every cell is tinted dark, and each
+screenshot is cut into tiles one row high and 16 px wide: a white tile is a
+cell that was not drawn. Before scrolling it checks that a drawn grid has no
+white tiles and an undrawn body is all white tiles.
+
+| Check (two runs) | Result |
+|---|---|
+| Measured speed | 5,212–5,249 px/s |
+| Screenshots with undrawn cells | 0 of 69 |
+| Frames over 50 ms | 0 |
+
+One earlier run saw a single 58 ms frame; it has not come back in later runs.

@@ -1,10 +1,18 @@
 import {
   functionalUpdate,
   useTable,
+  type Column,
   type ColumnFiltersState,
-  type Updater,
+  type ColumnOrderState,
+  type ColumnPinningState,
+  type ColumnSizingState,
+  type Header,
+  type PaginationState,
   type RowData,
+  type RowSelectionState,
   type SortingState,
+  type Updater,
+  type ColumnVisibilityState,
 } from '@tanstack/react-table';
 import {
   startTransition,
@@ -17,11 +25,12 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type Ref,
 } from 'react';
 import { LiveRegion } from './a11y/LiveRegion';
-import { useFocusController } from './a11y/useFocusController';
+import { useFocusController, type ActiveCell } from './a11y/useFocusController';
 import type { DataTableColumnMeta } from './engine/columnMeta';
 import { startBackgroundSearchBuild } from './engine/backgroundSearch';
 import { detectColumnTypes, prepareColumns } from './engine/columns';
@@ -32,12 +41,33 @@ import { ChecklistFilter } from './filtering/ChecklistFilter';
 import { ConditionsFilter } from './filtering/ConditionsFilter';
 import { FilterMenu } from './filtering/FilterMenu';
 import { Cell } from './layout/Cell';
+import { ColumnMenu, type ColumnAction, type ColumnMenuState } from './layout/ColumnMenu';
+import {
+  clampWidth,
+  computeColumnLayout,
+  moveColumn,
+  moveColumnAfter,
+  type ColumnPlacement,
+} from './layout/columnLayout';
+import { ColumnsChooser } from './layout/ColumnsChooser';
 import { DEFAULT_CELL } from './layout/defaultCell';
 import { EmptyState } from './layout/EmptyState';
-import { HeaderCell, headerText } from './layout/HeaderCell';
+import { GroupHeaderCell, HeaderCell } from './layout/HeaderCell';
 import { OverflowTooltip } from './layout/OverflowTooltip';
+import { Pager } from './layout/Pager';
 import { Toolbar } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
+import {
+  allSelected,
+  allStateOf,
+  pruneSelection,
+  rangeOf,
+  SELECT_COLUMN_ID,
+  SelectionContext,
+  selectionColumn,
+  setRows,
+  type SelectionApi,
+} from './selection/selection';
 import { useControllableState } from './state/useControllableState';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
 
@@ -48,10 +78,19 @@ export const DENSITY_SIZES: Record<Density, { row: number; header: number }> = {
   comfortable: { row: 52, header: 44 },
 };
 
-const DEFAULT_WIDTH = 160;
-const DEFAULT_MIN_WIDTH = 60;
 const EMPTY_SORTING: SortingState = [];
 const EMPTY_FILTERS: ColumnFiltersState = [];
+const EMPTY_SIZING: ColumnSizingState = {};
+const EMPTY_ORDER: ColumnOrderState = [];
+const EMPTY_PINNING: ColumnPinningState = { start: [], end: [] };
+const EMPTY_VISIBILITY: ColumnVisibilityState = {};
+const EMPTY_SELECTION: RowSelectionState = {};
+const DEFAULT_PAGINATION: PaginationState = { pageIndex: 0, pageSize: 50 };
+const DEFAULT_PAGE_SIZES = [25, 50, 100, 500];
+/** How far one "Wider" or "Narrower" step moves, in pixels. */
+const WIDTH_STEP = 20;
+/** How far the pointer must move before a header press becomes a drag. */
+const DRAG_THRESHOLD = 6;
 
 const THEME_VARS: Record<keyof DataTableTheme, string> = {
   background: '--jdt-bg',
@@ -67,6 +106,9 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   inputBackground: '--jdt-input-bg',
   inputBorder: '--jdt-input-border',
 };
+
+type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | null;
+type AnyColumn = Column<typeof dataTableFeatures, any, unknown>;
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -87,10 +129,41 @@ function describeSort(sorting: SortingState, nameOf: (id: string) => string): st
   return `Sorted by ${parts.join(', then ')}`;
 }
 
+function metaOf(column: AnyColumn | undefined): DataTableColumnMeta | undefined {
+  return column?.columnDef.meta as DataTableColumnMeta | undefined;
+}
+
+/** Pinning without the selection column, which the grid pins itself. */
+function withoutSelect(p: ColumnPinningState): ColumnPinningState {
+  return { start: p.start.filter((x) => x !== SELECT_COLUMN_ID), end: p.end.filter((x) => x !== SELECT_COLUMN_ID) };
+}
+
+/** The width a column's rendered cells need, measured from the DOM. Never measures rows that aren't rendered. */
+function measureColumn(grid: HTMLElement, colId: string): number {
+  let need = 0;
+  for (const cell of grid.querySelectorAll<HTMLElement>(`[data-jdt-cell][data-col-id="${CSS.escape(colId)}"]`)) {
+    const style = getComputedStyle(cell);
+    const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+    let content = 0;
+    if (cell.dataset.header === 'true') {
+      const gap = parseFloat(style.columnGap) || 0;
+      const parts = [...cell.children].filter((c) => !c.classList.contains('jdt-resize-handle')) as HTMLElement[];
+      for (const part of parts) content += part.classList.contains('jdt-header-label') ? part.scrollWidth : part.offsetWidth;
+      content += gap * Math.max(0, parts.length - 1);
+    } else {
+      const inner = cell.firstElementChild as HTMLElement | null;
+      content = inner ? inner.scrollWidth : cell.scrollWidth - padding;
+    }
+    need = Math.max(need, Math.ceil(content + padding + 2));
+  }
+  return need;
+}
+
 /**
  * A virtualized data grid on TanStack Table: typed sorting, four kinds of
- * column filter, a quick search, and spreadsheet-style keyboard focus, styled
- * by the package's own stylesheet.
+ * column filter, a quick search, column tools, row selection and optional
+ * pagination, with spreadsheet-style keyboard focus, styled by the package's
+ * own stylesheet.
  */
 export function DataTable<TData extends RowData>(
   props: DataTableProps<TData> & { ref?: Ref<DataTableHandle<TData>> },
@@ -108,18 +181,22 @@ export function DataTable<TData extends RowData>(
     toolbar = true,
     searchPlaceholder = 'Search…',
     tableOptions,
+    selectionMode,
+    paginated = false,
+    pageSizeOptions = DEFAULT_PAGE_SIZES,
+    enableColumnResizing = true,
+    enableColumnReordering = true,
   } = props;
+  const selectionOn = selectionMode === 'single' || selectionMode === 'multiple';
 
   const gridId = useId();
   const menuId = `${gridId}-menu`;
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
+  const columnsButtonRef = useRef<HTMLButtonElement>(null);
 
-  const [sorting, setSorting] = useControllableState(
-    props.sorting,
-    props.initialSorting ?? EMPTY_SORTING,
-    props.onSortingChange,
-  );
+  const [sorting, setSorting] = useControllableState(props.sorting, props.initialSorting ?? EMPTY_SORTING, props.onSortingChange);
   const [columnFilters, setColumnFilters] = useControllableState(
     props.columnFilters,
     props.initialColumnFilters ?? EMPTY_FILTERS,
@@ -130,17 +207,61 @@ export function DataTable<TData extends RowData>(
     props.initialGlobalFilter ?? '',
     props.onGlobalFilterChange,
   );
+  const [columnSizing, setColumnSizing] = useControllableState(
+    props.columnSizing,
+    props.initialColumnSizing ?? EMPTY_SIZING,
+    props.onColumnSizingChange,
+  );
+  const [columnOrder, setColumnOrder] = useControllableState(
+    props.columnOrder,
+    props.initialColumnOrder ?? EMPTY_ORDER,
+    props.onColumnOrderChange,
+  );
+  const [columnPinning, setColumnPinning] = useControllableState(
+    props.columnPinning,
+    props.initialColumnPinning ?? EMPTY_PINNING,
+    props.onColumnPinningChange,
+  );
+  const [columnVisibility, setColumnVisibility] = useControllableState(
+    props.columnVisibility,
+    props.initialColumnVisibility ?? EMPTY_VISIBILITY,
+    props.onColumnVisibilityChange,
+  );
+  const [rowSelection, setRowSelection] = useControllableState(
+    props.rowSelection,
+    props.initialRowSelection ?? EMPTY_SELECTION,
+    props.onRowSelectionChange,
+  );
+  const [pagination, setPagination] = useControllableState(
+    props.pagination,
+    props.initialPagination ?? DEFAULT_PAGINATION,
+    props.onPaginationChange,
+  );
 
-  // Columns: detect each column's type once per data set and attach the
-  // grid's sort and filter functions. The engine works on a looser column
-  // type than the app's, whose filter and sort names are tied to the grid's
-  // feature set, hence the casts at this boundary.
+  // Columns: add the selection column when selection is on, detect each
+  // column's type once per data set, and attach the grid's sort and filter
+  // functions. The engine works on a looser column type than the app's, whose
+  // filter and sort names are tied to the grid's feature set, hence the casts
+  // at this boundary.
+  const allColumns = useMemo(
+    () => (selectionOn ? [selectionColumn(), ...(columns as any[])] : (columns as any[])),
+    [columns, selectionOn],
+  );
   const [types, typesKey] = useMemo(() => {
-    const detected = detectColumnTypes(columns as any, data);
+    const detected = detectColumnTypes(allColumns, data);
     return [detected, JSON.stringify(detected)] as const;
-  }, [columns, data]);
+  }, [allColumns, data]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const prepared = useMemo(() => prepareColumns(columns as any, types), [columns, typesKey]);
+  const prepared = useMemo(() => prepareColumns(allColumns, types), [allColumns, typesKey]);
+
+  // The selection column is always first among the start-pinned columns.
+  const userPinning = useMemo(() => withoutSelect(columnPinning), [columnPinning]);
+  const effectivePinning = useMemo<ColumnPinningState>(
+    () => (selectionOn ? { start: [SELECT_COLUMN_ID, ...userPinning.start], end: userPinning.end } : userPinning),
+    [selectionOn, userPinning],
+  );
+  const effectivePinningRef = useRef(effectivePinning);
+  effectivePinningRef.current = effectivePinning;
 
   const table = useTable<typeof dataTableFeatures, TData>({
     ...(tableOptions as object),
@@ -150,69 +271,190 @@ export function DataTable<TData extends RowData>(
     data,
     getRowId,
     defaultColumn: { cell: DEFAULT_CELL, ...(tableOptions?.defaultColumn as object) },
-    state: { sorting, columnFilters, globalFilter },
+    state: {
+      sorting,
+      columnFilters,
+      globalFilter,
+      columnSizing,
+      columnOrder,
+      columnPinning: effectivePinning,
+      columnVisibility,
+      rowSelection,
+      pagination,
+    },
+    enableRowSelection: selectionOn ? (tableOptions?.enableRowSelection ?? true) : false,
+    enableMultiRowSelection: selectionMode !== 'single',
+    manualPagination: !paginated,
+    autoResetPageIndex: false,
     onSortingChange: (u: Updater<SortingState>) =>
       startTransition(() => setSorting((prev) => functionalUpdate(u, prev) ?? [])),
     onColumnFiltersChange: (u: Updater<ColumnFiltersState>) =>
       startTransition(() => setColumnFilters((prev) => functionalUpdate(u, prev) ?? [])),
     onGlobalFilterChange: (u: Updater<string>) =>
       startTransition(() => setGlobalFilter((prev) => functionalUpdate(u, prev) ?? '')),
+    onColumnSizingChange: (u: Updater<ColumnSizingState>) => setColumnSizing((prev) => functionalUpdate(u, prev) ?? {}),
+    onColumnOrderChange: (u: Updater<ColumnOrderState>) => setColumnOrder((prev) => functionalUpdate(u, prev) ?? []),
+    onColumnPinningChange: (u: Updater<ColumnPinningState>) =>
+      setColumnPinning((prev) => withoutSelect(functionalUpdate(u, effectivePinningRef.current) ?? prev)),
+    onColumnVisibilityChange: (u: Updater<ColumnVisibilityState>) =>
+      setColumnVisibility((prev) => functionalUpdate(u, prev) ?? {}),
+    onRowSelectionChange: (u: Updater<RowSelectionState>) => setRowSelection((prev) => functionalUpdate(u, prev) ?? {}),
+    onPaginationChange: (u: Updater<PaginationState>) =>
+      setPagination((prev) => functionalUpdate(u, prev) ?? DEFAULT_PAGINATION),
   });
 
   useImperativeHandle(props.ref, () => ({ table: table as any }), [table]);
 
   // Build the quick-search text in idle time after data loads, so the first
   // search doesn't pay for it.
-  useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared]);
+  useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared, columnVisibility]);
 
-  const leafColumns = table.getAllLeafColumns();
-  const colIds = useMemo(() => leafColumns.map((c) => c.id), [leafColumns]);
-  const headers = table.getHeaderGroups().at(-1)?.headers ?? [];
-  const rowModel = table.getRowModel();
-  const rows = rowModel.rows;
+  // Columns in display order: start-pinned, then unpinned, then end-pinned.
+  const displayColumns = [
+    ...table.getPinnedVisibleLeafColumns('start'),
+    ...table.getPinnedVisibleLeafColumns('center'),
+    ...table.getPinnedVisibleLeafColumns('end'),
+  ] as unknown as AnyColumn[];
+  const displayKey = displayColumns.map((c) => `${c.id}:${c.getIsPinned() || ''}`).join('|');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const colIds = useMemo(() => displayColumns.map((c) => c.id), [displayKey]);
+
+  const headerGroups = table.getHeaderGroups();
+  const depth = headerGroups.length;
+  const leafHeaders = new Map<string, Header<any, any, unknown>>();
+  for (const h of headerGroups.at(-1)?.headers ?? []) leafHeaders.set(h.column.id, h as any);
+
+  const preRows = table.getPrePaginatedRowModel().rows;
+  const rows = table.getRowModel().rows;
   const rowIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const filteredIds = useMemo(() => preRows.map((r) => r.id), [preRows]);
+  const filteredIdsRef = useRef(filteredIds);
+  filteredIdsRef.current = filteredIds;
   const totalRows = data.length;
+  const filteredCount = preRows.length;
   const filtered = columnFilters.length > 0 || globalFilter.trim() !== '';
+  const pageCount = paginated ? Math.max(1, Math.ceil(filteredCount / pagination.pageSize)) : 1;
+  const pageStart = paginated ? pagination.pageIndex * pagination.pageSize : 0;
 
   const sizes = DENSITY_SIZES[density];
+  const headHeight = sizes.header * depth;
   const containerWidth = useElementWidth(scrollRef);
-  const baseWidths = useMemo(
+  const layout = useMemo(
     () =>
-      leafColumns.map((c) => {
-        const meta = c.columnDef.meta as DataTableColumnMeta | undefined;
-        return Math.max(meta?.minWidth ?? DEFAULT_MIN_WIDTH, meta?.width ?? DEFAULT_WIDTH);
-      }),
-    [leafColumns],
+      computeColumnLayout(
+        displayColumns.map((c) => ({
+          id: c.id,
+          meta: metaOf(c),
+          pin: (c.getIsPinned() || false) as 'start' | 'end' | false,
+          fixed: c.id === SELECT_COLUMN_ID,
+        })),
+        columnSizing,
+        containerWidth - 2,
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [displayKey, prepared, columnSizing, containerWidth],
   );
-  // When the columns are narrower than the grid, widen them to fill it.
-  const columnWidths = useMemo(() => {
-    const total = baseWidths.reduce((a, b) => a + b, 0);
-    const available = containerWidth - 2;
-    if (!total || available <= total) return baseWidths;
-    const scale = available / total;
-    const widths = baseWidths.map((w) => Math.floor(w * scale));
-    widths[widths.length - 1] += available - widths.reduce((a, b) => a + b, 0);
-    return widths;
-  }, [baseWidths, containerWidth]);
-  const totalWidth = columnWidths.reduce((a, b) => a + b, 0);
-  const template = columnWidths.map((w) => `${w}px`).join(' ');
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
 
-  const [menuColumn, setMenuColumn] = useState<string | null>(null);
-  const menuColIndex = menuColumn ? colIds.indexOf(menuColumn) : -1;
+  const [menu, setMenu] = useState<Menu>(null);
+  const menuColId = menu && menu.kind !== 'columns' ? menu.colId : null;
+  const menuColIndex = menuColId ? colIds.indexOf(menuColId) : -1;
 
   const [announcement, setAnnouncement] = useState('');
   const nameOf = useCallback(
     (id: string) => {
-      const h = headers.find((x) => x.column.id === id);
-      return h ? headerText(h as any) : id;
+      const def = table.getColumn(id)?.columnDef.header;
+      return typeof def === 'string' ? def : id;
     },
-    [headers],
+    [table],
   );
 
+  // --- Selection ---------------------------------------------------------
+  const anchorRef = useRef<string | null>(null);
+  const canSelect = useCallback(
+    (id: string) => {
+      const row = (table.getCoreRowModel().rowsById as Record<string, any>)[id];
+      return !!row && row.getCanSelect() !== false;
+    },
+    [table],
+  );
+  const toggleRow = useCallback(
+    (rowId: string, range: boolean) => {
+      if (!canSelect(rowId)) return;
+      setRowSelection((prev) => {
+        if (selectionMode === 'single') return prev[rowId] ? {} : { [rowId]: true };
+        const value = !prev[rowId];
+        const ids = range ? rangeOf(filteredIdsRef.current, anchorRef.current, rowId).filter(canSelect) : [rowId];
+        return setRows(prev, ids, value);
+      });
+      anchorRef.current = rowId;
+    },
+    [selectionMode, canSelect, setRowSelection],
+  );
+  const toggleAll = useCallback(() => {
+    const ids = filteredIdsRef.current.filter(canSelect);
+    setRowSelection((prev) => {
+      const next = setRows(prev, ids, !allSelected(prev, ids));
+      setAnnouncement(`${Object.keys(next).length.toLocaleString()} rows selected`);
+      return next;
+    });
+  }, [canSelect, setRowSelection]);
+  const allState = useMemo(() => allStateOf(rowSelection, filteredIds), [rowSelection, filteredIds]);
+  const selectionApi = useMemo<SelectionApi | null>(
+    () => (selectionOn ? { mode: selectionMode!, selection: rowSelection, toggle: toggleRow, allState, toggleAll } : null),
+    [selectionOn, selectionMode, rowSelection, toggleRow, allState, toggleAll],
+  );
+  // Rows that leave the data leave the selection.
+  useEffect(() => {
+    if (!Object.keys(rowSelection).length) return;
+    const present = new Set(table.getCoreRowModel().rows.map((r) => r.id));
+    const next = pruneSelection(rowSelection, present);
+    if (next !== rowSelection) setRowSelection(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  useEffect(() => {
+    if (selectionOn && !getRowId) {
+      console.warn(
+        '[@jxyeverfight/data-table] `selectionMode` needs `getRowId`, so the selection follows records, not positions.',
+      );
+    }
+  }, [selectionOn, getRowId]);
+
+  // --- Pagination --------------------------------------------------------
+  const setPageIndex = useCallback(
+    (pageIndex: number) => setPagination((prev) => (prev.pageIndex === pageIndex ? prev : { ...prev, pageIndex })),
+    [setPagination],
+  );
+  // A new sort, filter or search starts again on the first page.
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    if (paginated) setPageIndex(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sorting, columnFilters, globalFilter]);
+  // Fewer rows than before: stay on the last page that exists.
+  useEffect(() => {
+    if (paginated && pagination.pageIndex > pageCount - 1) setPageIndex(pageCount - 1);
+  }, [paginated, pagination.pageIndex, pageCount, setPageIndex]);
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    if (paginated) setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pagination.pageIndex]);
+
+  // --- Focus and virtualization -----------------------------------------
   const scrollHeight = typeof height === 'number' ? height : 480;
-  const pageSize = Math.max(1, Math.floor((scrollHeight - sizes.header) / sizes.row) - 1);
+  const pageSize = Math.max(1, Math.floor((scrollHeight - headHeight) / sizes.row) - 1);
   const virtualRef = useRef<ReturnType<typeof useGridVirtualizers> | null>(null);
-  const viewKey = useMemo(() => ({}), [sorting, columnFilters, globalFilter]);
+  const viewKey = useMemo(() => ({}), [sorting, columnFilters, globalFilter, pagination.pageIndex]);
   const focus = useFocusController({
     viewKey,
     gridRef,
@@ -227,18 +469,32 @@ export function DataTable<TData extends RowData>(
       column.toggleSorting(undefined, multi && column.getCanMultiSort());
     },
     onOpenFilter: (colId) => {
-      if (table.getColumn(colId)?.getCanFilter()) setMenuColumn(colId);
+      if (table.getColumn(colId)?.getCanFilter()) setMenu({ kind: 'filter', colId });
+    },
+    onOpenMenu: (colId) => {
+      if (colId !== SELECT_COLUMN_ID) setMenu({ kind: 'column', colId });
+    },
+    onSpace: (cell: ActiveCell, shift: boolean) => {
+      if (!selectionOn) return false;
+      if (cell.rowId === null) {
+        if (cell.colId !== SELECT_COLUMN_ID || selectionMode !== 'multiple') return false;
+        toggleAll();
+        return true;
+      }
+      toggleRow(cell.rowId, shift);
+      return true;
     },
   });
 
+  const pinnedIndexes = useMemo(() => layout.placements.flatMap((p, i) => (p.pin ? [i] : [])), [layout]);
   const virtual = useGridVirtualizers({
     scrollRef,
     rowCount: rows.length,
     rowHeight: sizes.row,
-    headerHeight: sizes.header,
-    columnWidths,
+    headerHeight: headHeight,
+    columnWidths: layout.widths,
     pinnedRows: focus.rowIndex >= 0 ? [focus.rowIndex] : [],
-    pinnedColumns: [focus.colIndex, menuColIndex].filter((i) => i >= 0),
+    pinnedColumns: [...pinnedIndexes, focus.colIndex, menuColIndex].filter((i) => i >= 0),
   });
   virtualRef.current = virtual;
 
@@ -257,7 +513,7 @@ export function DataTable<TData extends RowData>(
       firstFilter.current = false;
       return;
     }
-    setAnnouncement(`${rows.length.toLocaleString()} of ${totalRows.toLocaleString()} rows shown`);
+    setAnnouncement(`${filteredCount.toLocaleString()} of ${totalRows.toLocaleString()} rows shown`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnFilters, globalFilter]);
 
@@ -269,23 +525,247 @@ export function DataTable<TData extends RowData>(
     table.setGlobalFilter('');
   }, [table]);
 
+  // --- Column tools -----------------------------------------------------
+  /** User widths, or every current width when the user has set none, so nothing jumps. */
+  const frozenSizing = useCallback((prev: ColumnSizingState): ColumnSizingState => {
+    if (Object.keys(prev).length) return prev;
+    const frozen: ColumnSizingState = {};
+    for (const p of layoutRef.current.placements) if (p.id !== SELECT_COLUMN_ID) frozen[p.id] = p.width;
+    return frozen;
+  }, []);
+  const setWidth = useCallback(
+    (colId: string, width: number) => {
+      const meta = metaOf(table.getColumn(colId) as AnyColumn | undefined);
+      setColumnSizing((prev) => ({ ...frozenSizing(prev), [colId]: clampWidth(meta, width) }));
+    },
+    [table, frozenSizing, setColumnSizing],
+  );
+  const canResize = (column: AnyColumn) =>
+    enableColumnResizing && column.id !== SELECT_COLUMN_ID && metaOf(column)?.resizable !== false;
+  const canReorder = (column: AnyColumn | undefined) =>
+    !!column && enableColumnReordering && column.id !== SELECT_COLUMN_ID && metaOf(column)?.reorderable !== false;
+
+  const [resizing, setResizing] = useState<string | null>(null);
+  const startResize = (colId: string, event: ReactPointerEvent<HTMLElement>) => {
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    const startWidth = layoutRef.current.widths[colIds.indexOf(colId)] ?? 0;
+    const startX = event.clientX;
+    let lastX = startX;
+    let frame = 0;
+    setResizing(colId);
+    const apply = () => {
+      frame = 0;
+      setWidth(colId, startWidth + (lastX - startX));
+    };
+    const onMove = (e: PointerEvent) => {
+      lastX = e.clientX;
+      if (!frame) frame = requestAnimationFrame(apply);
+    };
+    const onEnd = () => {
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', onEnd);
+      handle.removeEventListener('pointercancel', onEnd);
+      if (frame) cancelAnimationFrame(frame);
+      if (lastX !== startX) apply();
+      setResizing(null);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onEnd);
+    handle.addEventListener('pointercancel', onEnd);
+  };
+  const autosize = (colId: string) => {
+    const grid = gridRef.current;
+    const need = grid ? measureColumn(grid, colId) : 0;
+    if (need > 0) setWidth(colId, need);
+  };
+
+  /** Every leaf column id in the current order, hidden ones included. */
+  const fullOrder = (): string[] => {
+    const defined = table.getAllLeafColumns().map((c) => c.id);
+    if (!columnOrder.length) return defined;
+    const known = new Set(defined);
+    const listed = columnOrder.filter((id) => known.has(id));
+    const listedSet = new Set(listed);
+    return [...listed, ...defined.filter((id) => !listedSet.has(id))];
+  };
+  /** The displayed columns that share a pin zone with `colId`, in display order. */
+  const zoneOf = (colId: string): string[] => {
+    const pin = layout.placements.find((p) => p.id === colId)?.pin ?? false;
+    return layout.placements.filter((p) => p.pin === pin && p.id !== SELECT_COLUMN_ID).map((p) => p.id);
+  };
+
+  const [drag, setDrag] = useState<{ id: string; x: number } | null>(null);
+  const suppressClick = useRef(false);
+  const startDrag = (colId: string, event: ReactPointerEvent<HTMLElement>) => {
+    if (event.button !== 0) return;
+    const startX = event.clientX;
+    const head = headRef.current;
+    const zone = zoneOf(colId);
+    let active = false;
+    // Where the column will land: before `beforeId`, or after `afterId` at the zone's end.
+    let beforeId: string | null = null;
+    let afterId: string | null = null;
+    const onMove = (e: PointerEvent) => {
+      if (!active && Math.abs(e.clientX - startX) < DRAG_THRESHOLD) return;
+      active = true;
+      const cells = zone
+        .map((id) => head?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(id)}"]`))
+        .filter((el): el is HTMLElement => !!el);
+      if (!cells.length || !head) return;
+      const headLeft = head.getBoundingClientRect().left;
+      const hit = cells.find((cell) => {
+        const r = cell.getBoundingClientRect();
+        return e.clientX < r.left + r.width / 2;
+      });
+      if (hit) {
+        beforeId = hit.dataset.colId!;
+        afterId = null;
+        setDrag({ id: colId, x: hit.getBoundingClientRect().left - headLeft });
+      } else {
+        const last = cells[cells.length - 1];
+        beforeId = null;
+        afterId = last.dataset.colId!;
+        setDrag({ id: colId, x: last.getBoundingClientRect().right - headLeft });
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      if (!active) return;
+      // The click that ends a drag must not also sort.
+      suppressClick.current = true;
+      setTimeout(() => (suppressClick.current = false), 0);
+      setDrag(null);
+      const order = fullOrder();
+      const next = beforeId ? moveColumn(order, colId, beforeId) : afterId ? moveColumnAfter(order, colId, afterId) : order;
+      if (next.join('\u0000') !== order.join('\u0000')) {
+        setColumnOrder(next);
+        setAnnouncement(`${nameOf(colId)} moved`);
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const visibleCount = displayColumns.filter((c) => c.id !== SELECT_COLUMN_ID).length;
+  const menuStateFor = (colId: string): ColumnMenuState | null => {
+    const column = table.getColumn(colId) as AnyColumn | undefined;
+    if (!column) return null;
+    const zone = zoneOf(colId);
+    const at = zone.indexOf(colId);
+    const reorder = canReorder(column);
+    const movable = (id: string | undefined) => !!id && canReorder(table.getColumn(id) as AnyColumn | undefined);
+    return {
+      canSort: column.getCanSort(),
+      sorted: column.getIsSorted(),
+      canPin: column.getCanPin(),
+      pinned: (column.getIsPinned() || false) as 'start' | 'end' | false,
+      canMoveLeft: reorder && at > 0 && movable(zone[at - 1]),
+      canMoveRight: reorder && at >= 0 && at < zone.length - 1 && movable(zone[at + 1]),
+      canResize: canResize(column),
+      canHide: column.getCanHide() && visibleCount > 1,
+    };
+  };
+
   const closeMenu = useCallback(
     (returnFocus: boolean) => {
-      const colId = menuColumn;
-      setMenuColumn(null);
-      if (returnFocus && colId) focus.focusCell({ rowId: null, colId });
+      const current = menu;
+      setMenu(null);
+      if (!returnFocus || !current) return;
+      if (current.kind === 'columns') columnsButtonRef.current?.focus();
+      else focus.focusCell({ rowId: null, colId: current.colId });
     },
-    [menuColumn, focus],
+    [menu, focus],
   );
-  const getMenuAnchor = useCallback(
-    () =>
-      menuColumn
-        ? gridRef.current?.querySelector<HTMLElement>(
-            `[data-header="true"][data-col-id="${CSS.escape(menuColumn)}"]`,
-          ) ?? null
-        : null,
-    [menuColumn],
-  );
+
+  const runColumnAction = (colId: string, action: ColumnAction) => {
+    const column = table.getColumn(colId);
+    if (!column) return;
+    const name = nameOf(colId);
+    const width = layout.widths[colIds.indexOf(colId)] ?? 0;
+    const zone = zoneOf(colId);
+    const at = zone.indexOf(colId);
+    let keepOpen = false;
+    switch (action) {
+      case 'sortAsc':
+        column.toggleSorting(false, false);
+        break;
+      case 'sortDesc':
+        column.toggleSorting(true, false);
+        break;
+      case 'clearSort':
+        column.clearSorting();
+        break;
+      case 'pinStart':
+      case 'pinEnd':
+      case 'unpin':
+        setColumnPinning((prev) => {
+          const p = withoutSelect(prev);
+          const start = p.start.filter((x) => x !== colId);
+          const end = p.end.filter((x) => x !== colId);
+          if (action === 'pinStart') start.push(colId);
+          if (action === 'pinEnd') end.unshift(colId);
+          return { start, end };
+        });
+        setAnnouncement(
+          action === 'unpin' ? `${name} unpinned` : `${name} pinned to the ${action === 'pinStart' ? 'left' : 'right'}`,
+        );
+        break;
+      case 'moveLeft':
+      case 'moveRight': {
+        keepOpen = true;
+        const order = fullOrder();
+        setColumnOrder(
+          action === 'moveLeft' ? moveColumn(order, colId, zone[at - 1]) : moveColumnAfter(order, colId, zone[at + 1]),
+        );
+        setAnnouncement(`${name} moved to position ${action === 'moveLeft' ? at : at + 2} of ${zone.length}`);
+        break;
+      }
+      case 'wider':
+      case 'narrower': {
+        keepOpen = true;
+        const target = clampWidth(metaOf(column as AnyColumn), width + (action === 'wider' ? WIDTH_STEP : -WIDTH_STEP));
+        setWidth(colId, target);
+        setAnnouncement(`${name} width ${target} pixels`);
+        break;
+      }
+      case 'autosize':
+        autosize(colId);
+        break;
+      case 'hide':
+        setColumnVisibility((prev) => ({ ...prev, [colId]: false }));
+        setAnnouncement(`${name} hidden`);
+        break;
+      case 'reset':
+        setColumnSizing({});
+        setColumnOrder([]);
+        setColumnPinning({ start: [], end: [] });
+        setColumnVisibility({});
+        setAnnouncement('Columns reset');
+        break;
+    }
+    // A hidden column's header is gone, so focus stays where the grid puts it.
+    if (!keepOpen) closeMenu(action !== 'hide');
+  };
+
+  const chooserColumns = fullOrder()
+    .filter((id) => id !== SELECT_COLUMN_ID)
+    .map((id) => {
+      const column = table.getColumn(id)!;
+      return { id, label: nameOf(id), visible: column.getIsVisible(), canHide: column.getCanHide() };
+    });
+  const columnsButton = chooserColumns.some((c) => c.canHide);
+
+  const getMenuAnchor = useCallback(() => {
+    if (!menu) return null;
+    if (menu.kind === 'columns') return columnsButtonRef.current;
+    return (
+      gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(menu.colId)}"]`) ?? null
+    );
+  }, [menu]);
 
   const rootStyle = useMemo(() => {
     const style: Record<string, string | number> = {
@@ -302,21 +782,50 @@ export function DataTable<TData extends RowData>(
 
   const virtualRows = virtual.rows.getVirtualItems();
   const virtualCols = virtual.columns.getVirtualItems();
+  const firstCol = virtualCols.length ? virtualCols[0].index : 0;
+  const lastCol = virtualCols.length ? virtualCols[virtualCols.length - 1].index : -1;
   const activeRowId = focus.active?.rowId;
   const activeColId = focus.active?.colId;
 
-  const menuCol = menuColumn ? table.getColumn(menuColumn) : undefined;
-  const menuMeta = menuCol?.columnDef.meta as DataTableColumnMeta | undefined;
+  const filterCol = menu?.kind === 'filter' ? (table.getColumn(menu.colId) as AnyColumn | undefined) : undefined;
+  const filterMeta = metaOf(filterCol);
   const menuValues = useMemo(
     () =>
-      menuCol && menuMeta?.filter === 'checklist'
-        ? distinctValues(table.getCoreRowModel().rows as any, menuCol.id, menuMeta.type ?? 'text')
+      filterCol && filterMeta?.filter === 'checklist'
+        ? distinctValues(table.getCoreRowModel().rows as any, filterCol.id, filterMeta.type ?? 'text')
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [menuCol, menuMeta, data],
+    [filterCol, filterMeta, data],
   );
+  const columnMenuState = menu?.kind === 'column' ? menuStateFor(menu.colId) : null;
 
-  const emptyKind = totalRows === 0 ? 'empty' : rows.length === 0 ? 'no-match' : null;
+  const emptyKind = totalRows === 0 ? 'empty' : filteredCount === 0 ? 'no-match' : null;
+  const selectedCount = selectionOn ? Object.keys(rowSelection).length : 0;
+
+  // Group header rows: one per level above the leaf headers. A group renders
+  // when any of its columns is rendered or it is pinned.
+  const groupRows = headerGroups.slice(0, -1).map((group) =>
+    group.headers.flatMap((h) => {
+      const leaves = (h as any).getLeafHeaders().filter((l: any) => !l.subHeaders.length);
+      const indexes: number[] = leaves.map((l: any) => colIds.indexOf(l.column.id)).filter((i: number) => i >= 0);
+      if (!indexes.length) return [];
+      const start = Math.min(...indexes);
+      const end = Math.max(...indexes);
+      const first = layout.placements[start];
+      const last = layout.placements[end];
+      const pin: 'start' | 'end' | false = first.pin && first.pin === last.pin ? first.pin : false;
+      if (!pin && (end < firstCol || start > lastCol)) return [];
+      return [
+        {
+          header: h as any,
+          start,
+          span: end - start + 1,
+          pin,
+          offset: pin === 'start' ? first.offset : pin === 'end' ? last.offset : 0,
+        },
+      ];
+    }),
+  );
 
   return (
     <div
@@ -324,6 +833,7 @@ export function DataTable<TData extends RowData>(
       data-density={density}
       data-radius={radius}
       data-color-scheme={colorScheme}
+      data-resizing={resizing ? '' : undefined}
       style={rootStyle}
     >
       {toolbar ? (
@@ -332,123 +842,210 @@ export function DataTable<TData extends RowData>(
           onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
           filtered={filtered}
-          shownRows={rows.length}
+          shownRows={filteredCount}
           totalRows={totalRows}
           onClearAll={clearAll}
           gridId={gridId}
           resetKey={clearCount}
+          columnsButton={columnsButton}
+          columnsOpen={menu?.kind === 'columns'}
+          columnsButtonRef={columnsButtonRef}
+          onToggleColumns={() => setMenu((m) => (m?.kind === 'columns' ? null : { kind: 'columns' }))}
+          selectedNote={selectedCount ? `${selectedCount.toLocaleString()} selected` : undefined}
         />
       ) : null}
-      <div ref={scrollRef} className="jdt-scroll" style={{ height }}>
-        <div
-          ref={gridRef}
-          id={gridId}
-          role="grid"
-          className="jdt-grid"
-          aria-label={props['aria-label']}
-          aria-rowcount={rows.length + 1}
-          aria-colcount={colIds.length}
-          style={{ width: totalWidth, ['--jdt-template' as any]: template }}
-          onKeyDown={focus.onKeyDown}
-          onFocus={focus.onFocus}
-          onMouseDown={focus.onMouseDown}
-        >
-          <div role="rowgroup" className="jdt-head">
-            <div role="row" className="jdt-header-row" aria-rowindex={1} style={{ width: totalWidth }}>
-              {virtualCols.map((vc) => {
-                const header = headers[vc.index];
-                if (!header) return null;
-                const column = header.column;
-                const sortIndex = column.getSortIndex();
+      <SelectionContext.Provider value={selectionApi}>
+        <div ref={scrollRef} className="jdt-scroll" style={{ height }}>
+          <div
+            ref={gridRef}
+            id={gridId}
+            role="grid"
+            className="jdt-grid"
+            aria-label={props['aria-label']}
+            aria-rowcount={filteredCount + depth}
+            aria-colcount={colIds.length}
+            aria-multiselectable={selectionMode === 'multiple' || undefined}
+            style={{ width: layout.totalWidth, ['--jdt-template' as any]: layout.template }}
+            onKeyDown={focus.onKeyDown}
+            onFocus={focus.onFocus}
+            onMouseDown={focus.onMouseDown}
+          >
+            <div ref={headRef} role="rowgroup" className="jdt-head">
+              {groupRows.map((cells, level) => (
+                <div
+                  key={`group-${level}`}
+                  role="row"
+                  className="jdt-header-row jdt-group-row"
+                  aria-rowindex={level + 1}
+                  style={{ width: layout.totalWidth }}
+                >
+                  {cells.map((c) => (
+                    <GroupHeaderCell key={c.header.id} {...c} />
+                  ))}
+                </div>
+              ))}
+              <div role="row" className="jdt-header-row" aria-rowindex={depth} style={{ width: layout.totalWidth }}>
+                {virtualCols.map((vc) => {
+                  const colId = colIds[vc.index];
+                  const header = colId ? leafHeaders.get(colId) : undefined;
+                  const placement = layout.placements[vc.index] as ColumnPlacement | undefined;
+                  if (!header || !placement) return null;
+                  const column = header.column as unknown as AnyColumn;
+                  const sortIndex = column.getSortIndex();
+                  return (
+                    <HeaderCell
+                      key={header.id}
+                      header={header}
+                      colIndex={vc.index}
+                      placement={placement}
+                      isActive={activeRowId === null && activeColId === column.id}
+                      sortDirection={column.getIsSorted()}
+                      sortPosition={sorting.length > 1 && sortIndex >= 0 ? sortIndex + 1 : 0}
+                      isFiltered={column.getIsFiltered()}
+                      filterOpen={menu?.kind === 'filter' && menu.colId === column.id}
+                      menuOpen={menu?.kind === 'column' && menu.colId === column.id}
+                      showMenu={column.id !== SELECT_COLUMN_ID}
+                      canResize={canResize(column)}
+                      canReorder={canReorder(column)}
+                      dragging={drag?.id === column.id}
+                      onSort={(multi) => {
+                        if (suppressClick.current) return;
+                        column.toggleSorting(undefined, multi && column.getCanMultiSort());
+                      }}
+                      onOpenFilter={() =>
+                        setMenu((m) =>
+                          m?.kind === 'filter' && m.colId === column.id ? null : { kind: 'filter', colId: column.id },
+                        )
+                      }
+                      onOpenMenu={() =>
+                        setMenu((m) =>
+                          m?.kind === 'column' && m.colId === column.id ? null : { kind: 'column', colId: column.id },
+                        )
+                      }
+                      onResizeStart={(e) => startResize(column.id, e)}
+                      onAutosize={() => autosize(column.id)}
+                      onDragStart={(e) => startDrag(column.id, e)}
+                    />
+                  );
+                })}
+              </div>
+              {drag ? <div className="jdt-drop-indicator" style={{ left: drag.x }} aria-hidden="true" /> : null}
+            </div>
+            <div
+              role="rowgroup"
+              className="jdt-body"
+              style={{ height: Math.max(0, virtual.rows.getTotalSize() - headHeight) }}
+            >
+              {virtualRows.map((vr) => {
+                const row = rows[vr.index];
+                if (!row) return null;
+                const cells = row.getAllCellsByColumnId() as Record<string, any>;
+                const isActiveRow = activeRowId === row.id;
+                const selected = selectionOn ? !!rowSelection[row.id] : undefined;
                 return (
-                  <HeaderCell
-                    key={header.id}
-                    header={header as any}
-                    colIndex={vc.index}
-                    isActive={activeRowId === null && activeColId === column.id}
-                    sortDirection={column.getIsSorted()}
-                    sortPosition={sorting.length > 1 && sortIndex >= 0 ? sortIndex + 1 : 0}
-                    isFiltered={column.getIsFiltered()}
-                    menuOpen={menuColumn === column.id}
-                    onSort={(multi) => column.toggleSorting(undefined, multi && column.getCanMultiSort())}
-                    onOpenFilter={() => setMenuColumn((open) => (open === column.id ? null : column.id))}
-                  />
+                  <div
+                    key={row.id}
+                    role="row"
+                    className="jdt-row"
+                    aria-rowindex={depth + pageStart + vr.index + 1}
+                    aria-selected={selected}
+                    data-selected={selected || undefined}
+                    style={{ transform: `translateY(${vr.start - headHeight}px)`, width: layout.totalWidth }}
+                  >
+                    {virtualCols.map((vc) => {
+                      const colId = colIds[vc.index];
+                      const cell = colId ? cells[colId] : undefined;
+                      const placement = layout.placements[vc.index];
+                      if (!cell || !placement) return null;
+                      return (
+                        <Cell
+                          key={cell.id}
+                          cell={cell}
+                          rowId={row.id}
+                          rowIndex={vr.index}
+                          colIndex={vc.index}
+                          placement={placement}
+                          isActive={isActiveRow && activeColId === colId}
+                          original={row.original}
+                        />
+                      );
+                    })}
+                  </div>
                 );
               })}
             </div>
+            {emptyKind ? (
+              <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
+                <EmptyState
+                  kind={emptyKind}
+                  custom={emptyKind === 'empty' ? props.emptyState : props.noMatchState}
+                  onClear={clearAll}
+                />
+              </div>
+            ) : null}
           </div>
-          <div
-            role="rowgroup"
-            className="jdt-body"
-            style={{ height: Math.max(0, virtual.rows.getTotalSize() - sizes.header) }}
-          >
-            {virtualRows.map((vr) => {
-              const row = rows[vr.index];
-              if (!row) return null;
-              const cells = row.getAllCells();
-              const isActiveRow = activeRowId === row.id;
-              return (
-                <div
-                  key={row.id}
-                  role="row"
-                  className="jdt-row"
-                  aria-rowindex={vr.index + 2}
-                  style={{ transform: `translateY(${vr.start - sizes.header}px)`, width: totalWidth }}
-                >
-                  {virtualCols.map((vc) => {
-                    const cell = cells[vc.index];
-                    if (!cell) return null;
-                    return (
-                      <Cell
-                        key={cell.id}
-                        cell={cell as any}
-                        rowId={row.id}
-                        rowIndex={vr.index}
-                        colIndex={vc.index}
-                        isActive={isActiveRow && activeColId === cell.column.id}
-                        original={row.original}
-                      />
-                    );
-                  })}
-                </div>
-              );
-            })}
-          </div>
-          {emptyKind ? (
-            <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
-              <EmptyState
-                kind={emptyKind}
-                custom={emptyKind === 'empty' ? props.emptyState : props.noMatchState}
-                onClear={clearAll}
-              />
-            </div>
-          ) : null}
         </div>
-      </div>
-      {menuCol && menuMeta?.filter ? (
+      </SelectionContext.Provider>
+      {paginated ? (
+        <Pager
+          pageIndex={pagination.pageIndex}
+          pageSize={pagination.pageSize}
+          pageCount={pageCount}
+          rowCount={filteredCount}
+          pageSizeOptions={pageSizeOptions}
+          gridId={gridId}
+          onPage={setPageIndex}
+          onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
+        />
+      ) : null}
+      {menu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
         <FilterMenu
-          key={menuCol.id}
+          key={`filter-${filterCol.id}`}
           id={menuId}
-          label={nameOf(menuCol.id)}
+          ariaLabel={`Filter ${nameOf(filterCol.id)}`}
           getAnchor={getMenuAnchor}
           onClose={closeMenu}
         >
-          {menuMeta.filter === 'checklist' ? (
+          {filterMeta.filter === 'checklist' ? (
             <ChecklistFilter
-              label={nameOf(menuCol.id)}
+              label={nameOf(filterCol.id)}
               values={menuValues}
-              value={menuCol.getFilterValue()}
+              value={filterCol.getFilterValue()}
               menuId={menuId}
-              onChange={(value) => menuCol.setFilterValue(value)}
+              onChange={(value) => filterCol.setFilterValue(value)}
             />
           ) : (
             <ConditionsFilter
-              kind={menuMeta.filter}
-              label={nameOf(menuCol.id)}
-              value={menuCol.getFilterValue()}
-              onChange={(value) => menuCol.setFilterValue(value)}
+              kind={filterMeta.filter}
+              label={nameOf(filterCol.id)}
+              value={filterCol.getFilterValue()}
+              onChange={(value) => filterCol.setFilterValue(value)}
             />
           )}
+        </FilterMenu>
+      ) : null}
+      {menu?.kind === 'column' && columnMenuState ? (
+        <FilterMenu
+          key={`column-${menu.colId}`}
+          id={menuId}
+          ariaLabel={`${nameOf(menu.colId)} column`}
+          getAnchor={getMenuAnchor}
+          onClose={closeMenu}
+        >
+          <ColumnMenu
+            label={nameOf(menu.colId)}
+            state={columnMenuState}
+            onAction={(action) => runColumnAction(menu.colId, action)}
+          />
+        </FilterMenu>
+      ) : null}
+      {menu?.kind === 'columns' ? (
+        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu}>
+          <ColumnsChooser
+            columns={chooserColumns}
+            onToggle={(id, visible) => setColumnVisibility((prev) => ({ ...prev, [id]: visible }))}
+            onShowAll={() => setColumnVisibility({})}
+          />
         </FilterMenu>
       ) : null}
       <LiveRegion message={announcement} />

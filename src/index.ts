@@ -24,4 +24,5 @@ export type {
   DataTableTheme,
   Density,
   Radius,
+  SelectionMode,
 } from './types';

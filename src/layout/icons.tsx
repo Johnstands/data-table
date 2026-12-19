@@ -27,3 +27,22 @@ export function CheckIcon() {
     </svg>
   );
 }
+
+export function MoreIcon() {
+  return (
+    <svg className="jdt-icon" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="3.5" r="1.3" fill="currentColor" />
+      <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+      <circle cx="8" cy="12.5" r="1.3" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function ColumnsIcon() {
+  return (
+    <svg className="jdt-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" strokeWidth="1.4" />
+      <path d="M6 3v10M10 3v10" stroke="currentColor" strokeWidth="1.4" />
+    </svg>
+  );
+}

@@ -21,8 +21,19 @@ export interface DataTableColumnMeta {
   searchable?: boolean;
   /** Column width in pixels. */
   width?: number;
-  /** Smallest width in pixels. */
+  /** Smallest width in pixels, for the app's layout and the user's resizing. */
   minWidth?: number;
+  /** Largest width in pixels the user can resize the column to. */
+  maxWidth?: number;
+  /** Set to `false` so the user can't resize this column. */
+  resizable?: boolean;
+  /** Set to `false` so the user can't drag or move this column to a new position. */
+  reorderable?: boolean;
+  /**
+   * Keep searching this column while it is hidden. By default the quick
+   * search skips hidden columns, so results match what's on screen.
+   */
+  searchWhenHidden?: boolean;
   /** Horizontal alignment of the cell content. Numbers default to right. */
   align?: 'start' | 'center' | 'end';
   /** Turns a value into the text shown in default cells and matched by search. */

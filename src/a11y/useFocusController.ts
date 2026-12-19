@@ -17,6 +17,10 @@ interface Options {
   scrollToColumn: (index: number) => void;
   onHeaderSort: (colId: string, multi: boolean) => void;
   onOpenFilter: (colId: string) => void;
+  /** Open the column menu for a header (Shift+F10 or the context-menu key). */
+  onOpenMenu?: (colId: string) => void;
+  /** Space on a cell. Returns true when it did something (row selection). */
+  onSpace?: (cell: ActiveCell, shift: boolean) => boolean;
   /**
    * Changes identity whenever sorting, filters or the search change. The
    * focused record is then scrolled into view; a data reload alone does not
@@ -149,6 +153,12 @@ export function useFocusController(o: Options) {
       let r = rowIndex;
       let c = Math.max(0, colIndex);
       switch (event.key) {
+        case 'ContextMenu':
+        case 'F10':
+          if (!isHeader || (event.key === 'F10' && !event.shiftKey)) return;
+          event.preventDefault();
+          optionsRef.current.onOpenMenu?.(current.colId);
+          return;
         case 'ArrowRight':
           c = Math.min(lastCol, c + 1);
           break;
@@ -180,6 +190,9 @@ export function useFocusController(o: Options) {
         case 'PageUp':
           r = Math.max(isHeader ? -1 : 0, r - o.pageSize);
           break;
+        case ' ':
+          if (optionsRef.current.onSpace?.(current, event.shiftKey)) event.preventDefault();
+          return;
         case 'Enter':
         case 'F2':
           event.preventDefault();

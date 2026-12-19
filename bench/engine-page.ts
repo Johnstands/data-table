@@ -18,6 +18,8 @@ function makeTable(data: BenchRow[]) {
     columns: prepareColumns(BENCH_COLUMNS as any, types),
     data,
     getRowId: (r: BenchRow) => r.id,
+    // As in the grid without `paginated`: every row, no pages.
+    manualPagination: true,
   } as any) as any;
   table.getRowModel(); // the unsorted, unfiltered first render
   return table;

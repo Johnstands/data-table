@@ -17,6 +17,12 @@ interface Options {
   scrollToColumn: (index: number) => void;
   onHeaderSort: (colId: string, multi: boolean) => void;
   onOpenFilter: (colId: string) => void;
+  /**
+   * Changes identity whenever sorting, filters or the search change. The
+   * focused record is then scrolled into view; a data reload alone does not
+   * scroll (it keeps the record focused where it is).
+   */
+  viewKey: unknown;
 }
 
 function cellSelector(cell: ActiveCell): string {
@@ -38,7 +44,7 @@ export function useFocusController(o: Options) {
   const focusPending = useRef(false);
   const pointerDown = useRef(false);
   const lastRowIndex = useRef(0);
-  const scrollPending = useRef(false);
+  const lastViewKey = useRef(o.viewKey);
   const optionsRef = useRef(o);
   optionsRef.current = o;
 
@@ -66,12 +72,12 @@ export function useFocusController(o: Options) {
     if (next !== active) setActive(next);
   }, [active, rowIds, colIds, gridRef]);
 
-  // After a sort or filter the user started, bring the focused record into view.
+  // After a sort, filter or search, bring the focused record into view.
   useEffect(() => {
-    if (!scrollPending.current) return;
-    scrollPending.current = false;
-    if (rowIndex >= 0) optionsRef.current.scrollToRow(rowIndex);
-  }, [rowIds, rowIndex]);
+    if (Object.is(lastViewKey.current, o.viewKey)) return;
+    lastViewKey.current = o.viewKey;
+    if (active && rowIndex >= 0) optionsRef.current.scrollToRow(rowIndex);
+  }, [o.viewKey, rowIndex, active]);
 
   // Move DOM focus to the active cell after it renders.
   useLayoutEffect(() => {
@@ -235,11 +241,6 @@ export function useFocusController(o: Options) {
     [gridRef, inside, focusActive],
   );
 
-  /** Call before changing sort or filters, so the focused record is scrolled into view after. */
-  const scrollToActiveAfterChange = useCallback(() => {
-    scrollPending.current = true;
-  }, []);
-
   return {
     active: current,
     rowIndex,
@@ -250,6 +251,5 @@ export function useFocusController(o: Options) {
     onFocus,
     focusActive,
     focusCell: moveTo,
-    scrollToActiveAfterChange,
   };
 }

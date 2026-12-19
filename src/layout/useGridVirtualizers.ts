@@ -27,10 +27,14 @@ function withPinned(pinned: readonly number[]) {
  * always part of the rendered range, so focus never drops to the page.
  */
 export function useGridVirtualizers(o: Options) {
-  const pinnedRowsRef = useRef(o.pinnedRows);
-  pinnedRowsRef.current = o.pinnedRows;
-  const pinnedColumnsRef = useRef(o.pinnedColumns);
-  pinnedColumnsRef.current = o.pinnedColumns;
+  // A new extractor whenever the pinned indexes change, so the virtualizer
+  // recomputes its range even when the scroll position did not move.
+  const pinnedRowsKey = o.pinnedRows.join(',');
+  const pinnedColumnsKey = o.pinnedColumns.join(',');
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const rowExtractor = useCallback(withPinned(o.pinnedRows), [pinnedRowsKey]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const columnExtractor = useCallback(withPinned(o.pinnedColumns), [pinnedColumnsKey]);
 
   const rows = useVirtualizer({
     count: o.rowCount,
@@ -40,7 +44,7 @@ export function useGridVirtualizers(o: Options) {
     // Rows start below the sticky header.
     paddingStart: o.headerHeight,
     scrollPaddingStart: o.headerHeight,
-    rangeExtractor: useCallback((range: Range) => withPinned(pinnedRowsRef.current)(range), []),
+    rangeExtractor: rowExtractor,
   });
 
   const widths = o.columnWidths;
@@ -50,7 +54,7 @@ export function useGridVirtualizers(o: Options) {
     getScrollElement: () => o.scrollRef.current,
     estimateSize: (i) => widths[i] ?? 150,
     overscan: 2,
-    rangeExtractor: useCallback((range: Range) => withPinned(pinnedColumnsRef.current)(range), []),
+    rangeExtractor: columnExtractor,
   });
 
   // Fixed sizes: when density or widths change, drop the cached sizes.

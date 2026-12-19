@@ -206,7 +206,9 @@ export function DataTable<TData extends RowData>(
   const scrollHeight = typeof height === 'number' ? height : 480;
   const pageSize = Math.max(1, Math.floor((scrollHeight - sizes.header) / sizes.row) - 1);
   const virtualRef = useRef<ReturnType<typeof useGridVirtualizers> | null>(null);
+  const viewKey = useMemo(() => ({}), [sorting, columnFilters, globalFilter]);
   const focus = useFocusController({
+    viewKey,
     gridRef,
     rowIds,
     colIds,
@@ -216,7 +218,6 @@ export function DataTable<TData extends RowData>(
     onHeaderSort: (colId, multi) => {
       const column = table.getColumn(colId);
       if (!column?.getCanSort()) return;
-      focus.scrollToActiveAfterChange();
       column.toggleSorting(undefined, multi && column.getCanMultiSort());
     },
     onOpenFilter: (colId) => {
@@ -257,7 +258,6 @@ export function DataTable<TData extends RowData>(
   }, [columnFilters, globalFilter]);
 
   const clearAll = useCallback(() => {
-    focus.scrollToActiveAfterChange();
     table.setColumnFilters([]);
     table.setGlobalFilter('');
   }, [table, focus]);
@@ -324,8 +324,7 @@ export function DataTable<TData extends RowData>(
         <Toolbar
           search={globalFilter}
           onSearch={(value) => {
-            focus.scrollToActiveAfterChange();
-            table.setGlobalFilter(value);
+                  table.setGlobalFilter(value);
           }}
           placeholder={searchPlaceholder}
           filtered={filtered}
@@ -367,8 +366,7 @@ export function DataTable<TData extends RowData>(
                     isFiltered={column.getIsFiltered()}
                     menuOpen={menuColumn === column.id}
                     onSort={(multi) => {
-                      focus.scrollToActiveAfterChange();
-                      column.toggleSorting(undefined, multi && column.getCanMultiSort());
+                                      column.toggleSorting(undefined, multi && column.getCanMultiSort());
                     }}
                     onOpenFilter={() => setMenuColumn((open) => (open === column.id ? null : column.id))}
                   />
@@ -439,8 +437,7 @@ export function DataTable<TData extends RowData>(
               value={menuCol.getFilterValue()}
               menuId={menuId}
               onChange={(value) => {
-                focus.scrollToActiveAfterChange();
-                menuCol.setFilterValue(value);
+                          menuCol.setFilterValue(value);
               }}
             />
           ) : (
@@ -449,8 +446,7 @@ export function DataTable<TData extends RowData>(
               label={nameOf(menuCol.id)}
               value={menuCol.getFilterValue()}
               onChange={(value) => {
-                focus.scrollToActiveAfterChange();
-                menuCol.setFilterValue(value);
+                          menuCol.setFilterValue(value);
               }}
             />
           )}

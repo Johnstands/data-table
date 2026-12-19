@@ -1,6 +1,6 @@
 import { makeObjectMap, tableMemo, type Row, type RowModel } from '@tanstack/react-table';
 import type { ColumnType, DataTableColumnMeta } from './columnMeta';
-import { searchStrings, sortKeys } from './columnKeys';
+import { searchableColumns, searchStrings, sortKeys } from './columnKeys';
 import { globalSearch } from './filterFns';
 import { dataTableSortFns } from './sortFns';
 
@@ -135,9 +135,7 @@ function filterRowModel(table: AnyTable): RowModel<any, any> {
   }
   let haystack: string[] | undefined;
   if (query) {
-    const searchable = table
-      .getAllLeafColumns()
-      .filter((c: any) => c.getCanGlobalFilter?.() && (c.columnDef.meta as DataTableColumnMeta | undefined)?.searchable !== false);
+    const searchable = searchableColumns(table);
     haystack = searchable.length ? searchStrings(table.getCoreRowModel().rows, searchable) : undefined;
   }
   const kept: Row<any, any>[] = [];

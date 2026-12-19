@@ -74,29 +74,87 @@ export function sortKeys(coreRows: readonly Row<any, any>[], column: Column<any,
 
 const SEPARATOR = '\u0001';
 
-/** One folded string per row holding every searchable column's display text. */
-export function searchStrings(coreRows: readonly Row<any, any>[], columns: Column<any, any, any>[]): string[] {
-  const store = storeFor(coreRows);
-  const cacheKey = `search:${columns.map((c) => c.id).join(SEPARATOR)}`;
-  const hit = store.get(cacheKey);
-  if (hit) return hit as string[];
-  const readers = columns.map((column) => {
-    const read = reader(column);
-    const meta = column.columnDef.meta as DataTableColumnMeta | undefined;
-    const type = meta?.type ?? 'text';
-    const format = meta?.format;
-    if (format || type === 'date') return (row: Row<any, any>) => displayText(read(row), type, format);
-    return (row: Row<any, any>) => {
-      const v = read(row);
-      return v === undefined ? '' : typeof v === 'string' ? v : String(v);
-    };
-  });
-  const strings: string[] = new Array(maxIndex(coreRows)).fill('');
-  for (const row of coreRows) {
-    let text = '';
-    for (let c = 0; c < readers.length; c++) text += readers[c](row) + SEPARATOR;
-    strings[row.index] = fold(text);
+interface SearchBuild {
+  strings: string[];
+  rows: readonly Row<any, any>[];
+  readers: Array<(row: Row<any, any>) => string>;
+  /** Position in `rows` of the next row to build. */
+  next: number;
+}
+
+const searchBuilds = new WeakMap<readonly Row<any, any>[], Map<string, SearchBuild>>();
+
+function searchBuildFor(coreRows: readonly Row<any, any>[], columns: Column<any, any, any>[]): SearchBuild {
+  let builds = searchBuilds.get(coreRows);
+  if (!builds) {
+    builds = new Map();
+    searchBuilds.set(coreRows, builds);
   }
-  store.set(cacheKey, strings);
-  return strings;
+  const cacheKey = columns.map((c) => c.id).join(SEPARATOR);
+  let build = builds.get(cacheKey);
+  if (!build) {
+    const readers = columns.map((column) => {
+      const read = reader(column);
+      const meta = column.columnDef.meta as DataTableColumnMeta | undefined;
+      const type = meta?.type ?? 'text';
+      const format = meta?.format;
+      if (format || type === 'date') return (row: Row<any, any>) => displayText(read(row), type, format);
+      return (row: Row<any, any>) => {
+        const v = read(row);
+        return v === undefined ? '' : typeof v === 'string' ? v : String(v);
+      };
+    });
+    build = { strings: new Array(maxIndex(coreRows)).fill(''), rows: coreRows, readers, next: 0 };
+    builds.set(cacheKey, build);
+  }
+  return build;
+}
+
+/** Builds rows until `stop()` returns true; returns whether every row is built. */
+function advance(build: SearchBuild, stop: () => boolean): boolean {
+  const { rows, readers, strings } = build;
+  const n = readers.length;
+  let i = build.next;
+  while (i < rows.length) {
+    const end = Math.min(rows.length, i + 256);
+    for (; i < end; i++) {
+      const row = rows[i];
+      let text = '';
+      for (let c = 0; c < n; c++) text += readers[c](row) + SEPARATOR;
+      strings[row.index] = fold(text);
+    }
+    if (stop()) break;
+  }
+  build.next = i;
+  return i >= rows.length;
+}
+
+/**
+ * One folded string per row holding every searchable column's display text.
+ * Rows the background build has not reached yet are built now.
+ */
+export function searchStrings(coreRows: readonly Row<any, any>[], columns: Column<any, any, any>[]): string[] {
+  const build = searchBuildFor(coreRows, columns);
+  advance(build, () => false);
+  return build.strings;
+}
+
+/**
+ * Builds part of the search strings and returns whether they are complete.
+ * The grid calls this in idle time after data loads, so the first quick
+ * search finds them ready.
+ */
+export function buildSearchStringsStep(
+  coreRows: readonly Row<any, any>[],
+  columns: Column<any, any, any>[],
+  stop: () => boolean,
+): boolean {
+  return advance(searchBuildFor(coreRows, columns), stop);
+}
+
+/** The columns the quick search looks in. */
+export function searchableColumns(table: any): Column<any, any, any>[] {
+  return table
+    .getAllLeafColumns()
+    .filter((c: any) => c.getCanGlobalFilter?.() && (c.columnDef.meta as DataTableColumnMeta | undefined)?.searchable !== false);
 }

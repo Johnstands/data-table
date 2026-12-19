@@ -5,6 +5,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { createColumnHelper, dataTableFeatures, type DataTableFeatures } from './features';
 import { detectColumnTypes, defaultFilterType, prepareColumns } from './columns';
 import { GRID_TABLE_OPTIONS } from './tableOptions';
+import { buildSearchStringsStep, searchableColumns } from './columnKeys';
 import {
   FILTER_STATE_VERSION,
   isDataTableFilterValue,
@@ -266,5 +267,38 @@ describe('checklist values', () => {
       [{ accessorKey: 'd' }],
     );
     expect(distinctValues(t.getRowModel().rows, 'd', 'date')).toEqual(['2026-01-05', '2026-12-19']);
+  });
+});
+
+describe('background search build', () => {
+  const make = () =>
+    grid(
+      rows(Array.from({ length: 2000 }, (_, i) => ({ name: `Person ${i}`, church: i % 7 ? 'Grace Baptist' : 'Hope' }))),
+      [{ accessorKey: 'name' }, { accessorKey: 'church' }],
+    );
+
+  it('gives the same matches when a search arrives halfway through the build', () => {
+    const full = make();
+    full.setGlobalFilter('hope');
+    const expected = ids(full);
+
+    const partial = make();
+    let steps = 0;
+    const done = buildSearchStringsStep(partial.getCoreRowModel().rows, searchableColumns(partial), () => ++steps >= 2);
+    expect(done).toBe(false);
+    partial.setGlobalFilter('hope');
+    expect(ids(partial)).toEqual(expected);
+    expect(expected.length).toBe(286);
+  });
+
+  it('finishes in steps and reports when every row is built', () => {
+    const t = make();
+    const cols = searchableColumns(t);
+    const coreRows = t.getCoreRowModel().rows;
+    let calls = 0;
+    while (!buildSearchStringsStep(coreRows, cols, () => true)) calls++;
+    expect(calls).toBeGreaterThan(3);
+    t.setGlobalFilter('person 1999');
+    expect(ids(t)).toEqual(['1999']);
   });
 });

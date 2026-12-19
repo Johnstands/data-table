@@ -21,6 +21,7 @@ import {
 import { LiveRegion } from './a11y/LiveRegion';
 import { useFocusController } from './a11y/useFocusController';
 import type { DataTableColumnMeta } from './engine/columnMeta';
+import { startBackgroundSearchBuild } from './engine/backgroundSearch';
 import { detectColumnTypes, prepareColumns } from './engine/columns';
 import { distinctValues } from './engine/distinct';
 import { dataTableFeatures } from './engine/features';
@@ -154,6 +155,10 @@ export function DataTable<TData extends RowData>(
   } as any);
 
   useImperativeHandle(props.ref, () => ({ table: table as any }), [table]);
+
+  // Build the quick-search text in idle time after data loads, so the first
+  // search doesn't pay for it.
+  useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared]);
 
   const leafColumns = table.getAllLeafColumns();
   const colIds = useMemo(() => leafColumns.map((c) => c.id), [leafColumns]);

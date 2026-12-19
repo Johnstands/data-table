@@ -232,7 +232,7 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 - **Controls that render outside their cell**, such as a dropdown that portals to `document.body`, don't work with the grid's keyboard handling yet. Ordinary buttons, links and inputs inside a cell work.
 - **Browsers:** Chromium 114+, Safari/WebKit 17+, Firefox 125+, because filter menus use the native popover. For Tauri apps on macOS, that means macOS 14 or later.
 - **Column groups** (nested headers) render only their leaf columns.
-- **100,000 rows** is the tested target. See `bench/README.md` for the measured times and the actions that are still slower than the target.
+- **100,000 rows** is the tested target. Replacing all the data and then sorting at once takes slightly over a second on a slow laptop; see `bench/README.md` for all measured times.
 
 ## Developing
 

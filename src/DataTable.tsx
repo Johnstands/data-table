@@ -36,7 +36,7 @@ import { startBackgroundSearchBuild } from './engine/backgroundSearch';
 import { detectColumnTypes, prepareColumns } from './engine/columns';
 import { distinctValues } from './engine/distinct';
 import { dataTableFeatures } from './engine/features';
-import { GRID_TABLE_OPTIONS } from './engine/tableOptions';
+import { GRID_TABLE_OPTIONS, gridPrivateOptions } from './engine/tableOptions';
 import { ChecklistFilter } from './filtering/ChecklistFilter';
 import { ConditionsFilter } from './filtering/ConditionsFilter';
 import { FilterMenu } from './filtering/FilterMenu';
@@ -322,8 +322,9 @@ export function DataTable<TData extends RowData>(
     onRowSelectionChange: (u: Updater<RowSelectionState>) => setRowSelection((prev) => functionalUpdate(u, prev) ?? {}),
     onPaginationChange: (u: Updater<PaginationState>) =>
       setPagination((prev) => functionalUpdate(u, prev) ?? DEFAULT_PAGINATION),
-    _jdtGrid: editOverlay ? { reuseRows: true, overlay: editOverlay } : undefined,
-  } as any);
+    // The grid's private settings for its own row models (see tableOptions.ts).
+    ...(gridPrivateOptions(editOverlay) as object),
+  });
 
   const [announcement, setAnnouncement] = useState('');
   const nameOf = useCallback(

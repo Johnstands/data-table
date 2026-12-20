@@ -1,8 +1,10 @@
 import type { ColumnDef } from '@tanstack/react-table';
+import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { createColumnHelper, editable, type CellEditorProps, type DataTableFeatures } from '.';
-import { cell, columnText, header, people, renderGrid, wait, type Person } from '../test/helpers';
+import { render } from 'vitest-browser-react';
+import { createColumnHelper, editable, type CellEditorProps, type CellEditsState, type DataTableFeatures } from '.';
+import { cell, columnText, gridElement, header, people, renderGrid, wait, type Person } from '../test/helpers';
 
 const col = createColumnHelper<Person>();
 const editColumns: ColumnDef<DataTableFeatures, Person, any>[] = [
@@ -97,7 +99,7 @@ describe('cell editing', () => {
     expect(cell('p0', 'name')!.closest('[role="row"]')!.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('keeps a rejected value in the editor with its message', async () => {
+  it('Covers AE2: keeps a rejected value in the editor with its message', async () => {
     const onCellEdit = vi.fn();
     await renderGrid({ columns: editColumns, editMode: 'immediate', onCellEdit });
     await focusCell('p0', 'name');
@@ -161,7 +163,7 @@ describe('cell editing', () => {
     expect(onCellEdit).toHaveBeenCalledWith(expect.objectContaining({ rowId: 'p1', value: 'Ben' }));
   });
 
-  it('Covers AE3: keeps a failed edit with its message and retries it', async () => {
+  it('Covers AE4: keeps a failed edit with its message and retries it', async () => {
     let fail = true;
     const onCellEdit = vi.fn(async () => {
       if (fail) throw new Error('Network down');
@@ -200,7 +202,7 @@ describe('cell editing', () => {
     expect(text('p0', 'name')).toBe('Yan');
   });
 
-  it('Covers AE2: holds edits until Save, then saves them together', async () => {
+  it('Covers R59, R60: holds edits until Save, then saves them together', async () => {
     const onSaveEdits = vi.fn(async () => {});
     await renderGrid({ columns: editColumns, editMode: 'save-button', onSaveEdits });
     expect(toolbar()).not.toContain('unsaved');
@@ -275,7 +277,7 @@ describe('cell editing', () => {
     expect(text('p1', 'name')).toBe('Person 1');
   });
 
-  it('Covers AE4: an edited row stays in place until the next sort', async () => {
+  it('Covers AE5: an edited row stays in place until the next sort', async () => {
     await renderGrid({ columns: editColumns, editMode: 'save-button', initialSorting: [{ id: 'name', desc: false }] });
     const before = columnText('name').slice(0, 3);
     await focusCell('p0', 'name');
@@ -333,5 +335,181 @@ describe('cell editing', () => {
     expect(document.activeElement?.textContent).toBe('Open');
     await userEvent.keyboard('{Escape}{F2}');
     expect(editor()).not.toBeNull();
+  });
+
+  it('works under StrictMode: Enter saves and Escape cancels', async () => {
+    const onCellEdit = vi.fn();
+    await render(<StrictMode>{gridElement({ columns: editColumns, editMode: 'immediate', onCellEdit })}</StrictMode>);
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Ana{Enter}');
+    await wait(30);
+    expect(editor()).toBeNull();
+    expect(text('p0', 'name')).toBe('Ana');
+    await focusCell('p1', 'name');
+    await userEvent.keyboard('Bo{Escape}');
+    await wait(20);
+    expect(editor()).toBeNull();
+    expect(text('p1', 'name')).toBe('Person 1');
+  });
+
+  it('Covers AE6: a locked cell ignores double-click and F2, and Enter still reaches its controls', async () => {
+    const columns = [
+      col.accessor('name', {
+        header: 'Name',
+        cell: (c) => (
+          <span>
+            {c.getValue()} <button type="button">Open</button>
+          </span>
+        ),
+        meta: { edit: editable<Person, string>({ canEdit: (r) => r.id !== 'p1' }) },
+      }),
+    ];
+    await renderGrid({ columns, editMode: 'immediate', data: people(5) });
+    await userEvent.dblClick(cell('p1', 'name')!.querySelector('.jdt-text') ?? cell('p1', 'name')!);
+    expect(editor()).toBeNull();
+    await focusCell('p1', 'name');
+    await userEvent.keyboard('{F2}');
+    expect(editor()).toBeNull();
+    await userEvent.keyboard('{Enter}');
+    expect(document.activeElement?.textContent).toBe('Open');
+  });
+
+  it('with controlled edits, a save that throws right away ends failed', async () => {
+    let last: CellEditsState = {};
+    function Controlled() {
+      const [edits, setEdits] = useState<CellEditsState>({});
+      return gridElement({
+        columns: editColumns,
+        editMode: 'immediate',
+        cellEdits: edits,
+        onCellEditsChange: (next) => {
+          last = next;
+          setEdits(next);
+        },
+        onCellEdit: () => {
+          throw new Error('Offline');
+        },
+      });
+    }
+    await render(<Controlled />);
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Ana{Enter}');
+    await wait(30);
+    expect(last.p0?.name).toEqual({ value: 'Ana', status: 'failed', error: 'Offline' });
+    expect(cell('p0', 'name')!.dataset.editStatus).toBe('failed');
+  });
+
+  it('with controlled edits, two saves finishing together both count', async () => {
+    let last: CellEditsState = {};
+    const pending: Array<() => void> = [];
+    // Stable data: a new array would be a reload, which clears saved edits.
+    const data = people(100);
+    function Controlled() {
+      const [edits, setEdits] = useState<CellEditsState>({});
+      return gridElement({
+        columns: editColumns,
+        data,
+        editMode: 'immediate',
+        cellEdits: edits,
+        onCellEditsChange: (next) => {
+          last = next;
+          setEdits(next);
+        },
+        onCellEdit: () => new Promise<void>((resolve) => pending.push(resolve)),
+      });
+    }
+    await render(<Controlled />);
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Ana{Enter}');
+    await focusCell('p3', 'name');
+    await userEvent.keyboard('Bo{Enter}');
+    await wait(20);
+    expect(pending).toHaveLength(2);
+    pending.forEach((resolve) => resolve());
+    await wait(30);
+    expect(last.p0?.name?.status).toBe('saved');
+    expect(last.p3?.name?.status).toBe('saved');
+  });
+
+  it('drops a saved edit when the new data arrived before the save returned', async () => {
+    let last: CellEditsState = {};
+    const data = people(20);
+    const screen = await renderGrid({ columns: editColumns, data, editMode: 'immediate', onCellEditsChange: (e) => (last = e) });
+    const reloaded = data.map((p) => (p.id === 'p0' ? { ...p, name: 'Ana' } : p));
+    // The app reloads first, then its save call returns.
+    await screen.rerender(
+      gridElement({
+        columns: editColumns,
+        data,
+        editMode: 'immediate',
+        onCellEditsChange: (e) => (last = e),
+        onCellEdit: async () => {
+          await screen.rerender(gridElement({ columns: editColumns, data: reloaded, editMode: 'immediate', onCellEditsChange: (e) => (last = e) }));
+          await wait(10);
+        },
+      }),
+    );
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Ana{Enter}');
+    await wait(60);
+    expect(text('p0', 'name')).toBe('Ana');
+    expect(last.p0?.name).toBeUndefined();
+  });
+
+  it('reverting a just-saved cell is a new change, not an undo', async () => {
+    const onSaveEdits = vi.fn(async () => {});
+    await renderGrid({ columns: editColumns, editMode: 'save-button', onSaveEdits });
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Al{Enter}');
+    await userEvent.click(document.querySelector<HTMLElement>('.jdt-edit-bar [data-variant="primary"]')!);
+    await wait(30);
+    // No reload yet, so the data still says "Person 0".
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('{F2}{Control>}a{/Control}Person 0{Enter}');
+    await wait(20);
+    expect(toolbar()).toContain('1 unsaved change');
+    expect(cell('p0', 'name')!.dataset.editStatus).toBe('held');
+  });
+
+  it('Covers AE3: held edits survive sorting and a reload, and go when their row does', async () => {
+    const data = people(30);
+    const screen = await renderGrid({ columns: editColumns, data, editMode: 'save-button' });
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Al{Enter}');
+    await wait(20);
+    await userEvent.click(header('age'));
+    await wait(30);
+    expect(toolbar()).toContain('1 unsaved change');
+    // A refetch: new objects with the same values.
+    await screen.rerender(gridElement({ columns: editColumns, data: data.map((p) => ({ ...p })), editMode: 'save-button' }));
+    await wait(30);
+    expect(toolbar()).toContain('1 unsaved change');
+    expect(text('p0', 'name')).toBe('Al');
+    await screen.rerender(gridElement({ columns: editColumns, data: data.filter((p) => p.id !== 'p0'), editMode: 'save-button' }));
+    await wait(30);
+    expect(toolbar()).not.toContain('unsaved');
+  });
+
+  it('two Saves in the same tick send the changes once', async () => {
+    const onSaveEdits = vi.fn(async () => {});
+    const ref = { current: null as any };
+    await renderGrid({ columns: editColumns, editMode: 'save-button', onSaveEdits, ref } as any);
+    await focusCell('p0', 'name');
+    await userEvent.keyboard('Al{Enter}');
+    await wait(20);
+    await Promise.all([ref.current.saveEdits(), ref.current.saveEdits()]);
+    expect(onSaveEdits).toHaveBeenCalledTimes(1);
+  });
+
+  it('new column accessors show new values after a reload', async () => {
+    const data = people(10);
+    const named = (upper: boolean): ColumnDef<DataTableFeatures, Person, any>[] => [
+      col.accessor((r) => (upper ? r.name.toUpperCase() : r.name), { id: 'name', header: 'Name', meta: { edit: editable() } }),
+    ];
+    const screen = await renderGrid({ columns: named(false), data, editMode: 'immediate' });
+    expect(text('p0', 'name')).toBe('Person 0');
+    await screen.rerender(gridElement({ columns: named(true), data: data.map((p) => ({ ...p })), editMode: 'immediate' }));
+    await wait(30);
+    expect(text('p0', 'name')).toBe('PERSON 0');
   });
 });

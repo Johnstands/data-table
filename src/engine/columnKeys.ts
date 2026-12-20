@@ -1,3 +1,4 @@
+import { gridPrivate } from './tableOptions';
 import type { Column, Row } from '@tanstack/react-table';
 import type { ColumnType, DataTableColumnMeta } from './columnMeta';
 import { displayText, fold, naturalCompare, toBoolean, toNumber, toTime } from './values';
@@ -178,10 +179,17 @@ export function sortKeys(coreRows: readonly Row<any, any>[], column: Column<any,
     const key = keyOf(read(row), type);
     if (key !== undefined) keys[row.index] = key as never;
   }
-  const result: SortRanks = { ...rankKeys(keys, type), keys, column, type };
+  const ranked = rankKeys(keys, type);
+  // Only editing grids update ranks in place after a reload or an edit, so
+  // only they keep the keys and lookups that needs; other grids keep ranks only.
+  const result: SortRanks = gridPrivate(column.table).reuseRows
+    ? { ...ranked, keys, column, type }
+    : { ranks: ranked.ranks, distinct: ranked.distinct, rankOf: new Map(), ordered: [], keys: NO_KEYS, column, type };
   store.set(cacheKey, result);
   return result;
 }
+
+const NO_KEYS = new Float64Array(0);
 
 const SEPARATOR = '\u0001';
 
@@ -277,13 +285,19 @@ export function searchableColumns(table: any): Column<any, any, any>[] {
 }
 
 /**
+ * Each new value shifts every rank above it (a few milliseconds at 100,000
+ * rows), so a reload bringing more new values than this into a column drops
+ * that column's ranks, to be rebuilt in one pass on the next sort.
+ */
+const MAX_RANK_INSERTS = 16;
+
+/**
  * After a reload that kept most rows (see coreRowModel.ts), moves every key
  * built for the previous rows to the new rows' positions and computes keys
  * only for rows built fresh. `from[i]` is new row i's position in the
  * previous rows, or -1. A reloaded value the column has not held before
  * re-ranks that column from its kept keys, without reading any other row.
  */
-const MAX_RANK_INSERTS = 256;
 
 export function carryColumnKeys(previous: readonly Row<any, any>[], rows: readonly Row<any, any>[], from: Int32Array): void {
   const oldStore = stores.get(previous);
@@ -309,8 +323,6 @@ export function carryColumnKeys(previous: readonly Row<any, any>[], rows: readon
         if (rank === undefined) unknown.push(i);
         else ranks[i] = rank;
       }
-      // Each insert shifts every rank, so a reload with many new values is
-      // cheaper to rank again from scratch on the next sort.
       if (unknown.length > MAX_RANK_INSERTS) continue;
       // The previous rows' ranking moves to the new rows and is updated in place.
       const entry: SortRanks = { ranks, distinct: old.distinct, rankOf: old.rankOf, ordered: old.ordered, keys, column, type };

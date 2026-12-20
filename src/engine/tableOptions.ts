@@ -24,3 +24,8 @@ const NONE: GridPrivate = {};
 export function gridPrivate(table: any): GridPrivate {
   return (table.options._jdtGrid as GridPrivate | undefined) ?? NONE;
 }
+
+/** The `_jdtGrid` table option: row reuse and the overlay, for editing grids only. */
+export function gridPrivateOptions(overlay: EditOverlay | undefined): { _jdtGrid?: GridPrivate } {
+  return overlay ? { _jdtGrid: { reuseRows: true, overlay } } : {};
+}

@@ -159,7 +159,13 @@ export function CellEditor(p: Props) {
 
   // Unmounting without a commit (the row scrolled out of the rendered set is
   // kept rendered, so this means the grid closed the editor) changes nothing.
-  useEffect(() => () => void (done.current = true), []);
+  // Mounting resets the guard, since StrictMode mounts, unmounts and mounts again.
+  useEffect(() => {
+    done.current = false;
+    return () => {
+      done.current = true;
+    };
+  }, []);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // Keys never reach the grid's own key handling while editing.

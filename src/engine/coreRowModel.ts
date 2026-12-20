@@ -15,6 +15,7 @@ type AnyTable = any;
 export function createDataTableCoreRowModel() {
   return (table: AnyTable) => {
     let previous: RowModel<any, any> | undefined;
+    let previousAccessors: unknown[] = [];
     return tableMemo({
       feature: 'coreRowModelsFeature',
       table,
@@ -22,7 +23,12 @@ export function createDataTableCoreRowModel() {
       memoDeps: () => [table.options.data],
       fn: () => {
         const data: readonly unknown[] = table.options.data;
-        const reuse = gridPrivate(table).reuseRows && previous && !table.options.getSubRows;
+        // Rows keep values computed by the accessors they were built with, so
+        // new accessors (columns redefined) rule out reusing them.
+        const accessors = accessorsOf(table);
+        const sameAccessors = accessors.length === previousAccessors.length && accessors.every((a, i) => a === previousAccessors[i]);
+        previousAccessors = accessors;
+        const reuse = gridPrivate(table).reuseRows && previous && sameAccessors && !table.options.getSubRows;
         const next = reuse ? reuseRows(table, previous!, data) : buildRows(table, data);
         if (!reuse) {
           const overlay = gridPrivate(table).overlay;
@@ -66,9 +72,14 @@ function buildRows(table: AnyTable, data: readonly unknown[]): RowModel<any, any
 /** Above this share of changed rows, carrying keys forward costs more than rebuilding them. */
 const CARRY_LIMIT = 0.5;
 
-function reuseRows(table: AnyTable, previous: RowModel<any, any>, data: readonly unknown[]): RowModel<any, any> {
+function accessorsOf(table: AnyTable): Array<(original: any, index: number) => unknown> {
   const accessors: Array<(original: any, index: number) => unknown> = [];
   for (const column of table.getAllLeafColumns()) if (column.accessorFn) accessors.push(column.accessorFn);
+  return accessors;
+}
+
+function reuseRows(table: AnyTable, previous: RowModel<any, any>, data: readonly unknown[]): RowModel<any, any> {
+  const accessors = accessorsOf(table);
   const n = data.length;
   const before = previous.rows;
   const rows = new Array<Row<any, any>>(n);

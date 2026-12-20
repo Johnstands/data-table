@@ -83,12 +83,6 @@ function filterFnFor(filter: FilterType, type: ColumnType): string {
   return { text: 'jdtTextConditions', number: 'jdtNumberConditions', date: 'jdtDateConditions' }[filter];
 }
 
-/**
- * Turns the app's TanStack column definitions into the ones the grid runs:
- * blank values become `undefined` so they sort last in both directions, and
- * each column gets the grid's sort and filter functions for its type. Anything
- * the app set explicitly on a column wins.
- */
 const RAW_READER = 'jdtReadRaw';
 
 /** The cell's value in the data, before any edit: what a change reports as `previousValue`. */
@@ -96,6 +90,13 @@ export function rawValueOf(column: { columnDef?: unknown } | undefined, original
   const read = (column?.columnDef as Record<string, unknown> | undefined)?.[RAW_READER];
   return typeof read === 'function' ? read(original, index) : undefined;
 }
+
+/**
+ * Turns the app's TanStack column definitions into the ones the grid runs:
+ * blank values become `undefined` so they sort last in both directions, and
+ * each column gets the grid's sort and filter functions for its type. Anything
+ * the app set explicitly on a column wins.
+ */
 
 export function prepareColumns<T extends AnyColumnDef>(
   defs: readonly T[],

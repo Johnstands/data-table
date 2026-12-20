@@ -114,6 +114,8 @@ export function useEditing<TData>(o: Options<TData>) {
 
   const [open, setOpen] = useState<OpenEditor | null>(null);
   const [saving, setSaving] = useState(false);
+  // Set synchronously, so a second Save in the same tick sends nothing.
+  const savingRef = useRef(false);
 
   // Keep the overlay pointed at the current edits before the row models run.
   // Idempotent: the same edits object does nothing.
@@ -161,6 +163,20 @@ export function useEditing<TData>(o: Options<TData>) {
 
   const cancelEdit = useCallback(() => setOpen(null), []);
 
+  /**
+   * A just-saved edit whose value the data already holds (the app reloaded
+   * before its save call returned) is finished: no later reload will prune it.
+   */
+  const dropIfInData = useCallback(
+    (state: CellEditsState, rowId: string, colId: string, value: unknown): CellEditsState => {
+      if (getEdit(state, rowId, colId)?.status !== 'saved') return state;
+      const row = rowOf(rowId);
+      if (!row || !sameEditValue(rawValueOf(table.getColumn(colId), row.original, row.index), value)) return state;
+      return clearEdit(state, rowId, colId);
+    },
+    [table, rowOf],
+  );
+
   const changeOf = useCallback(
     (rowId: string, colId: string, value: unknown): CellChange<TData> | null => {
       const row = rowOf(rowId);
@@ -177,7 +193,7 @@ export function useEditing<TData>(o: Options<TData>) {
       const { rowId, columnId, value } = change;
       try {
         await onCellEdit?.(change);
-        setEdits((prev) => settleSave(prev, rowId, columnId, value, { value, status: 'saved' }));
+        setEdits((prev) => dropIfInData(settleSave(prev, rowId, columnId, value, { value, status: 'saved' }), rowId, columnId, value));
         announce(`${nameOf(columnId)} saved`);
       } catch (error) {
         const message = messageOf(error);
@@ -185,7 +201,7 @@ export function useEditing<TData>(o: Options<TData>) {
         announce(`${nameOf(columnId)} not saved: ${message}`);
       }
     },
-    [setEdits],
+    [setEdits, dropIfInData],
   );
 
   /**
@@ -209,7 +225,9 @@ export function useEditing<TData>(o: Options<TData>) {
       if (sameEditValue(current, value) && existing?.status !== 'failed') return null;
       const change = changeOf(rowId, colId, value);
       if (!change) return null;
-      const backToSaved = !!existing && existing.status !== 'failed' && sameEditValue(change.previousValue, value);
+      // Only a held edit can be undone by typing the old value back: a saved
+      // one has already reached the app, so reverting it is a new change.
+      const backToSaved = existing?.status === 'held' && sameEditValue(change.previousValue, value);
       if (backToSaved && editMode === 'save-button') {
         setEdits((prev) => clearEdit(prev, rowId, colId));
         return null;
@@ -231,7 +249,7 @@ export function useEditing<TData>(o: Options<TData>) {
   const saveEdits = useCallback(async () => {
     const { onSaveEdits, announce } = optionsRef.current;
     const pending = listEdits(editsRef.current).filter(({ edit }) => isUnsaved(edit));
-    if (!pending.length || saving) return;
+    if (!pending.length || savingRef.current) return;
     const changes = pending.map(({ rowId, columnId, edit }) => changeOf(rowId, columnId, edit.value)).filter(Boolean) as CellChange<TData>[];
     const key = (rowId: string, columnId: string) => `${rowId}\u0000${columnId}`;
     const markSaving = () =>
@@ -248,9 +266,11 @@ export function useEditing<TData>(o: Options<TData>) {
         for (const { rowId, columnId, value } of changes) {
           const error = errorOf(key(rowId, columnId));
           next = settleSave(next, rowId, columnId, value, error ? { value, status: 'failed', error } : { value, status: 'saved' });
+          if (!error) next = dropIfInData(next, rowId, columnId, value);
         }
         return next;
       });
+    savingRef.current = true;
     setSaving(true);
     markSaving();
     try {
@@ -268,9 +288,10 @@ export function useEditing<TData>(o: Options<TData>) {
       settle(() => message);
       announce(`Changes not saved: ${message}`);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
-  }, [saving, changeOf, setEdits]);
+  }, [changeOf, setEdits, dropIfInData]);
 
   const discardEdits = useCallback(() => {
     setOpen(null);

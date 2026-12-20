@@ -164,6 +164,14 @@ See [Cell editing](../../guides/editing/).
 | `editToolbar` | `boolean` | `true` | Show the unsaved count, Save and Discard in the toolbar in Save-button mode. |
 | `cellEdits` / `onCellEditsChange` / `initialCellEdits` | [`CellEditsState`](../types/#cell-editing) | `{}` | Unsaved, saving and failed edits by row id, then column id: `{ d12: { name: { value: 'Ana', status: 'held' } } }`. |
 
+## Export
+
+See [CSV export](../../guides/export/).
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `exportButton` | `boolean` | `false` | Show an **Export CSV** button in the toolbar. With rows selected it offers the visible rows or the selected ones. The ref's `exportCsv()` works either way. |
+
 `ColumnSizingState`, `ColumnOrderState`, `ColumnPinningState`, `ColumnVisibilityState`, `RowSelectionState` and `PaginationState` are TanStack's types; import them from `@tanstack/react-table`. All of them are plain JSON.
 
 ## TanStack options
@@ -193,7 +201,16 @@ interface DataTableHandle<TData> {
   table: DataTableInstance<TData>;
   saveEdits: () => Promise<void>;  // Save every unsaved edit, as the toolbar's Save does
   discardEdits: () => void;        // Drop every unsaved edit without asking
+  exportCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;  // Download a CSV file
+  getCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;     // Build the CSV text only
 }
+```
+
+`exportCsv()` and `getCsv()` take the same [`ExportCsvOptions`](../types/#csv-export) and resolve with a [`CsvResult`](../types/#csv-export): the text, the number of rows written, and how many unsaved edits went into it. `getCsv()` doesn't download, ignores `fileName`, and its text has no byte-order mark.
+
+```tsx
+await ref.current.exportCsv({ rows: 'selected', values: 'formatted' });
+const { csv } = await ref.current.getCsv({ columns: ['name', 'email'] });
 ```
 
 ```tsx

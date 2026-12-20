@@ -30,6 +30,7 @@ flowchart LR
 | `src/state/` | `useControllableState`: one state slice that is either the app's or the grid's. |
 | `src/layout/` | Header and body cells, the toolbar, empty states, the overflow tooltip, and the virtualizers. |
 | `src/filtering/` | The filter menu host and its two bodies: conditions (text, number, date) and the checklist. |
+| `src/export/` | CSV export: `collect.ts` picks the rows, columns and values; `csv.ts` builds the text; `download.ts` saves the file. |
 | `src/a11y/` | The focus controller, Tab-stop helpers and the live region for announcements. |
 | `src/styles/styles.css` | The whole stylesheet. Copied to `dist/styles.css` on build. |
 | `src/types.ts`, `src/index.ts` | The public types and the export list. Anything not exported from `index.ts` is private. |
@@ -91,6 +92,16 @@ Editing grids are the exception. With `editMode` set, `engine/coreRowModel.ts` k
 - **Rows held in place.** Before the first edit under an active sort, filter or search, `freezeOrder` records the order on screen. The sorted model returns that order, and the filtered model keeps those rows, until the sort, filters or search atoms change. A page change doesn't release it. While frozen, edit status changes don't re-run the row models at all.
 
 Grids without `editMode` get no overlay and no row reuse, so they run exactly the 0.2 code.
+
+### Export
+
+`DataTable.tsx` gives the ref's `exportCsv()` and `getCsv()` and the toolbar's Export CSV button. Each export has three steps in `src/export/`:
+
+- **`collect.ts`** picks the rows (the pre-pagination row model for the view, then the selected, page or all rows), the columns (on-screen order, minus the checkbox, columns marked `exportable: false`, and columns with neither an accessor nor `exportValue`), and a value function per column. Values are read from the data plus the edit state captured when the export starts, not the live overlay, so a save, refetch or filter change while the file is built can't mix two states in one file.
+- **`csv.ts`** turns them into text: quoting, CRLF, formula protection by the underlying value, dates as the local day, and the optional column-group row. It has no React or TanStack dependency and is unit-tested in Node (`csv.test.ts`). It works in time slices of about 25 ms, so a frame stays under 50 ms on a slow laptop, and yields with a macrotask (`MessageChannel`, else `setTimeout`), not idle callbacks: idle-time slicing, as the background search uses, takes seconds for a pass this size.
+- **`download.ts`** saves the text as a UTF-8 file with a byte-order mark, so Excel reads ₱ and accents correctly.
+
+Grids that never export run none of this code.
 
 ## State
 
@@ -165,6 +176,7 @@ CI runs everything except the benchmarks, whose timings on shared runners aren't
 | The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |
 | Keyboard behavior | Run the keyboard and axe browser tests, and update the key table in `website/src/content/docs/guides/keyboard.mdx`. |
 | Editing, the overlay or row reuse | Run `src/editing.browser.test.tsx`, the engine tests and `bench/editing.bench.ts`. Any cache added to the engine must be cleared for an edited cell in `applyEdits`. |
+| CSV export in `src/export/` | Run `src/export/csv.test.ts`, `src/export.browser.test.tsx` and `bench/export.bench.ts`. Keep `csv.ts` free of React and TanStack, and read values from the edit state captured at the start. |
 | Column layout, pinning or resizing | Run `src/columns.browser.test.tsx` and the `columns.bench.ts` benchmark. Keep re-measuring split by axis. |
 | The row render loop in `DataTable.tsx` | Don't allocate per row per frame (no `getAllCellsByColumnId()`, no new objects for memoized cells). Re-run the scroll benchmarks. |
 

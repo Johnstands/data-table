@@ -1,0 +1,122 @@
+---
+title: CSV export
+description: Download what the grid shows as a CSV file, from the toolbar or your own button.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Export from '../../../examples/Export.tsx';
+import source from '../../../examples/Export.tsx?raw';
+
+Set `exportButton` to add an **Export CSV** button to the toolbar. Or export from your own button through the grid's ref, with `ref.current.exportCsv()`. Both work the same way. The file matches the view: the rows the filters and search show, in their sort order, and the columns on screen, in their order.
+
+Try it below. Filter or sort first, then export. Select a few rows and the button asks which rows you want. **Download formatted** writes the fees as they're shown, with the peso sign:
+
+<Demo>
+  <Export client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Export.tsx" />
+
+## The Export CSV button
+
+With no rows selected, the button downloads the view straight away. With rows selected, it opens a menu:
+
+- **Visible rows (N)**: every row the filters and search show.
+- **Selected rows (M)**: the selected rows among those. A selected row that a filter hides isn't counted or exported.
+
+While the file is being built, the button is busy and ignores clicks. Afterwards screen readers hear "Exported 1,000 rows", plus ", including 2 unsaved changes" when unsaved edits went into the file, or "Export failed". If every row is filtered out, the file holds only the header row.
+
+The file is named after the grid's `aria-label` and today's date, such as `Delegates-2026-12-21.csv`. Without a label it's `export-2026-12-21.csv`.
+
+## Rows
+
+| `rows` | What's exported |
+|---|---|
+| `'view'` (default) | Every row the filters and search show, in sort order, across all pages. |
+| `'selected'` | The selected rows the view shows, in view order. |
+| `'page'` | The rows on the current page. |
+| `'all'` | Every row in `data`, in data order, ignoring filters and sorting. |
+
+```tsx
+ref.current.exportCsv({ rows: 'selected' });
+```
+
+## Columns
+
+By default the file has the visible columns in on-screen order, pinned columns included. It leaves out:
+
+- hidden columns,
+- the selection checkbox,
+- columns with no value, such as `col.display` columns for buttons, unless they have `exportValue`,
+- columns with `meta.exportable: false`.
+
+Pass `columns` to choose the columns and their order yourself. This can include hidden columns:
+
+```tsx
+ref.current.exportCsv({ columns: ['name', 'email', 'church'] });
+```
+
+Each header is the column's `header` text. A column whose header is a function uses its id instead. Set `columnGroups: true` to add a first row with the [column group](../column-tools/) names above the headers.
+
+## Values
+
+By default the file holds the data, ready for a spreadsheet to sum and sort:
+
+- numbers as plain numbers, without `format`: `1200`, not `₱1,200`,
+- dates as `YYYY-MM-DD`, the day in the user's time zone,
+- booleans as `true` and `false`,
+- blanks as empty cells.
+
+`values: 'formatted'` writes the text the cells show instead, using each column's `format`. A custom `cell` isn't used, since it can render anything. To control what a column writes in either mode, give it `exportValue`. It gets the row's record:
+
+```tsx
+col.accessor('paid', {
+  meta: { exportValue: (row) => (row.paid ? 'Yes' : 'No') },
+  cell: (info) => (info.getValue() ? 'Yes' : 'No'),
+});
+```
+
+### Unsaved edits
+
+The file holds the values on screen, so [edited cells](../editing/) export their new values, even before they're saved. This matches sorting and filtering, which use edited values too. The result says how many unsaved edits went in. Values are read as they were when the export started, so a save or a new `data` array arriving midway can't mix the two in one file. `exportValue` reads your record, so it doesn't see unsaved edits.
+
+### Formulas
+
+Text that starts with `=`, `+`, `-` or `@` could run as a formula when the file is opened in a spreadsheet. The grid puts an apostrophe in front, so it opens as plain text. Real numbers, such as `-50`, aren't changed. Set `protectFormulas: false` to turn this off.
+
+## The file
+
+The file is UTF-8 with a byte-order mark, so Excel shows ₱ and accented names correctly. Lines end with CRLF. A field is quoted only when it holds a comma, a quote or a line break.
+
+## Getting the text
+
+`getCsv()` builds the same CSV without downloading it, to send to a server or show in a preview. It takes the same options except `fileName`, and its text has no byte-order mark. Both return the same result:
+
+```ts
+const { csv, rowCount, unsavedEdits } = await ref.current.getCsv({ rows: 'all' });
+```
+
+| Field | Meaning |
+|---|---|
+| `csv` | The CSV text. |
+| `rowCount` | Data rows written, not counting header rows. |
+| `unsavedEdits` | Unsaved, saving or failed edits whose values went into the file. |
+
+A large export is built in short steps, so the page stays responsive while it runs.
+
+## Options
+
+| Option | Where | Effect |
+|---|---|---|
+| `exportButton` | `<DataTable>` | Show **Export CSV** in the toolbar. Off by default; the ref works either way. |
+| `exportCsv(options)` / `getCsv(options)` | ref | Download the file, or get its text. |
+| `rows` | options | `'view'` (default), `'selected'`, `'page'` or `'all'`. |
+| `columns` | options | Column ids, in order. Defaults to the visible columns. |
+| `values` | options | `'data'` (default) or `'formatted'`. |
+| `fileName` | options | The downloaded file's name. |
+| `columnGroups` | options | Add a row of column-group names. Off by default. |
+| `protectFormulas` | options | Keep text from running as a formula. On by default. |
+| `meta.exportable` | column | `false` leaves the column out. |
+| `meta.exportValue` | column | `(row) => value`: what the column writes, in both modes. |

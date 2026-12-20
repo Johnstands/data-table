@@ -1,6 +1,8 @@
 import { changesText } from '../editing/editState';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
-import { ColumnsIcon } from './icons';
+import type { ExportRows } from '../export/types';
+import { onMenuKeys } from './ColumnMenu';
+import { ColumnsIcon, DownloadIcon } from './icons';
 
 interface ToolbarProps {
   search: string;
@@ -28,6 +30,15 @@ interface ToolbarProps {
     onDiscard: () => void;
     discardOpen: boolean;
     discardButtonRef: { current: HTMLButtonElement | null };
+  };
+  /** The Export CSV button, when the grid's `exportButton` is on. */
+  exporter?: {
+    busy: boolean;
+    /** With rows selected the button opens a menu; otherwise it exports the view. */
+    hasMenu: boolean;
+    open: boolean;
+    buttonRef: { current: HTMLButtonElement | null };
+    onClick: () => void;
   };
 }
 
@@ -104,7 +115,55 @@ export function Toolbar(p: ToolbarProps) {
             Columns
           </button>
         ) : null}
+        {p.exporter ? (
+          <button
+            ref={p.exporter.buttonRef}
+            type="button"
+            className="jdt-button"
+            data-menu-toggle=""
+            aria-haspopup={p.exporter.hasMenu ? 'menu' : undefined}
+            aria-expanded={p.exporter.hasMenu ? p.exporter.open : undefined}
+            aria-busy={p.exporter.busy || undefined}
+            disabled={p.exporter.busy}
+            onClick={p.exporter.onClick}
+          >
+            <DownloadIcon />
+            Export CSV
+          </button>
+        ) : null}
       </div>
+    </div>
+  );
+}
+
+/** "Visible rows (N)" or "Selected rows (M)": what the Export CSV button offers when rows are selected. */
+export function ExportMenu(p: {
+  viewCount: number;
+  selectedCount: number;
+  onPick: (rows: ExportRows) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      role="menu"
+      aria-label="Export CSV"
+      className="jdt-menu"
+      onKeyDown={(event) => {
+        if (event.key === 'Tab') {
+          event.preventDefault();
+          event.stopPropagation();
+          p.onClose();
+          return;
+        }
+        onMenuKeys(event);
+      }}
+    >
+      <button type="button" role="menuitem" className="jdt-menu-item" tabIndex={-1} onClick={() => p.onPick('view')}>
+        Visible rows ({p.viewCount.toLocaleString()})
+      </button>
+      <button type="button" role="menuitem" className="jdt-menu-item" tabIndex={-1} onClick={() => p.onPick('selected')}>
+        Selected rows ({p.selectedCount.toLocaleString()})
+      </button>
     </div>
   );
 }

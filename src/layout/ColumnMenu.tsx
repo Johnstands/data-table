@@ -61,7 +61,8 @@ function groupsFor(s: ColumnMenuState): Item[][] {
   return [sort, pin, move, size, rest].filter((g) => g.length);
 }
 
-function onMenuKeys(event: KeyboardEvent<HTMLDivElement>) {
+/** Arrow keys, Home and End move between a menu's items. */
+export function onMenuKeys(event: KeyboardEvent<HTMLDivElement>) {
   const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
   const at = items.indexOf(document.activeElement as HTMLElement);
   let next = -1;

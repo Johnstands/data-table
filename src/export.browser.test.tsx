@@ -1,5 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { createRef } from 'react';
+import { userEvent } from 'vitest/browser';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   FILTER_STATE_VERSION,
@@ -165,5 +166,135 @@ describe('CSV export', () => {
     expect(blobs[0].type).toBe('text/csv;charset=utf-8');
     await ref.current!.exportCsv({ fileName: 'delegates.csv' });
     expect(names[1]).toBe('delegates.csv');
+  });
+});
+
+describe('Export CSV button', () => {
+  const button = () => [...document.querySelectorAll<HTMLButtonElement>('.jdt-toolbar button')].find((b) => b.textContent?.includes('Export CSV'));
+  const status = () => document.querySelector('[role="status"]')?.textContent ?? '';
+  const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menu"][aria-label="Export CSV"] [role="menuitem"]')];
+  function captureDownloads() {
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {
+      blobs.push(b as Blob);
+      return 'blob:test';
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    return blobs;
+  }
+  const rowsIn = async (blob: Blob) => (await blob.text()).split('\r\n').length - 1;
+
+  it('is absent unless exportButton is set', async () => {
+    await renderGrid();
+    expect(button()).toBeUndefined();
+  });
+
+  it('with no selection, exports the view and announces how many rows', async () => {
+    const blobs = captureDownloads();
+    await renderGrid({ exportButton: true, initialColumnFilters: graceOnly as any });
+    expect(button()!.getAttribute('aria-haspopup')).toBeNull();
+    await userEvent.click(button()!);
+    await vi.waitFor(() => expect(status()).toBe('Exported 20 rows'));
+    expect(blobs).toHaveLength(1);
+    expect(await rowsIn(blobs[0])).toBe(20);
+  });
+
+  it('AE8: with rows selected, offers the view or the selected rows the view shows', async () => {
+    const blobs = captureDownloads();
+    const selection = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, true as const]));
+    await renderGrid({ exportButton: true, selectionMode: 'multiple', initialRowSelection: selection });
+    expect(button()!.getAttribute('aria-haspopup')).toBe('menu');
+    await userEvent.click(button()!);
+    expect(button()!.getAttribute('aria-expanded')).toBe('true');
+    expect(menuItems().map((m) => m.textContent)).toEqual(['Visible rows (100)', 'Selected rows (12)']);
+    expect(document.activeElement).toBe(menuItems()[0]);
+    await userEvent.click(menuItems()[1]);
+    await vi.waitFor(() => expect(status()).toBe('Exported 12 rows'));
+    expect(await rowsIn(blobs[0])).toBe(12);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('counts only selected rows the filters show', async () => {
+    const selection = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`p${i}`, true as const]));
+    await renderGrid({ exportButton: true, selectionMode: 'multiple', initialRowSelection: selection, initialColumnFilters: graceOnly as any });
+    await userEvent.click(button()!);
+    expect(menuItems().map((m) => m.textContent)).toEqual(['Visible rows (20)', 'Selected rows (3)']);
+  });
+
+  it('works from the keyboard: arrows move, Escape and Tab close and return focus', async () => {
+    const selection = { p0: true as const };
+    await renderGrid({ exportButton: true, selectionMode: 'multiple', initialRowSelection: selection });
+    button()!.focus();
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(document.activeElement).toBe(menuItems()[0]));
+    await userEvent.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(menuItems()[1]);
+    await userEvent.keyboard('{Escape}');
+    expect(menuItems()).toHaveLength(0);
+    expect(document.activeElement).toBe(button());
+    await userEvent.keyboard('{Enter}');
+    await vi.waitFor(() => expect(menuItems()).toHaveLength(2));
+    await userEvent.keyboard('{Tab}');
+    expect(menuItems()).toHaveLength(0);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it('mentions unsaved edits that went into the file', async () => {
+    captureDownloads();
+    const col = createColumnHelper<Person>();
+    const columns: ColumnDef<DataTableFeatures, Person, any>[] = [col.accessor('name', { header: 'Name', meta: { edit: editable() } })];
+    await renderGrid({
+      exportButton: true,
+      columns,
+      editMode: 'save-button',
+      onSaveEdits: () => {},
+      initialCellEdits: { p0: { name: { value: 'Zara', status: 'held' } }, p1: { name: { value: 'Yuri', status: 'held' } } },
+    });
+    await userEvent.click(button()!);
+    await vi.waitFor(() => expect(status()).toBe('Exported 100 rows, including 2 unsaved changes'));
+  });
+
+  it('ignores clicks while exporting, and announces a failure then re-enables', async () => {
+    let downloads = 0;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => {
+      downloads++;
+      return 'blob:test';
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const col = createColumnHelper<Person>();
+    let fail = false;
+    const columns: ColumnDef<DataTableFeatures, Person, any>[] = [
+      col.accessor('name', {
+        header: 'Name',
+        meta: {
+          exportValue: (row: Person) => {
+            if (fail) throw new Error('boom');
+            // Slow on purpose, so the export is still running when the test looks.
+            const until = performance.now() + 0.02;
+            while (performance.now() < until);
+            return row.name;
+          },
+        },
+      }),
+    ];
+    await renderGrid({ exportButton: true, columns, data: people(30_000) });
+    await userEvent.click(button()!);
+    expect(button()!.disabled).toBe(true);
+    expect(button()!.getAttribute('aria-busy')).toBe('true');
+    button()!.click();
+    await vi.waitFor(() => expect(status()).toBe('Exported 30,000 rows'), { timeout: 5000 });
+    expect(downloads).toBe(1);
+    fail = true;
+    await userEvent.click(button()!);
+    await vi.waitFor(() => expect(status()).toBe('Export failed'));
+    expect(button()!.disabled).toBe(false);
+  });
+
+  it('with every row filtered out, downloads a header-only file and says so', async () => {
+    const blobs = captureDownloads();
+    await renderGrid({ exportButton: true, initialGlobalFilter: 'no such person' });
+    await userEvent.click(button()!);
+    await vi.waitFor(() => expect(status()).toBe('Exported 0 rows'));
+    expect(await rowsIn(blobs[0])).toBe(0);
   });
 });

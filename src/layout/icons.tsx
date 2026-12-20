@@ -46,3 +46,11 @@ export function ColumnsIcon() {
     </svg>
   );
 }
+
+export function DownloadIcon() {
+  return (
+    <svg className="jdt-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13h10" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

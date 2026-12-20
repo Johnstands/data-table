@@ -6,7 +6,6 @@ import { SELECT_COLUMN_ID } from '../selection/selection';
 import type { CsvColumn } from './csv';
 import type { ExportCsvOptions } from './types';
 
-/** One exported row: the TanStack row's id, record and index. */
 interface ExportRow {
   id: string;
   original: unknown;
@@ -17,7 +16,6 @@ export interface CollectInput {
   table: any;
   /** Visible column ids in on-screen order (start-pinned, middle, end-pinned). */
   displayIds: readonly string[];
-  /** The edit state at the moment the export starts. */
   edits: CellEditsState;
   rowSelection: Readonly<Record<string, boolean>>;
   nameOf: (columnId: string) => string;

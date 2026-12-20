@@ -427,13 +427,15 @@ export function DataTable<TData extends RowData>(
 
   const rowSelectionRef = useRef(rowSelection);
   rowSelectionRef.current = rowSelection;
+  const editsRef = useRef(editOverlay?.edits ?? NO_EDITS);
+  editsRef.current = editOverlay?.edits ?? NO_EDITS;
   const getCsv = useCallback(
     async (options?: ExportCsvOptions): Promise<CsvResult> => {
       const collected = collectExport(
         {
           table,
           displayIds: layoutRef.current.placements.map((p) => p.id),
-          edits: editOverlay?.edits ?? NO_EDITS,
+          edits: editsRef.current,
           rowSelection: rowSelectionRef.current,
           nameOf,
         },
@@ -443,11 +445,11 @@ export function DataTable<TData extends RowData>(
         rows: collected.rows,
         columns: collected.columns,
         groupRow: collected.groupRow,
-        protectFormulas: options?.protectFormulas ?? true,
+        protectFormulas: options?.protectFormulas,
       });
       return { csv, rowCount: collected.rows.length, unsavedEdits: collected.unsavedEdits };
     },
-    [table, editOverlay, nameOf],
+    [table, nameOf],
   );
   const ariaLabel = props['aria-label'];
   const exportCsv = useCallback(
@@ -459,7 +461,6 @@ export function DataTable<TData extends RowData>(
     [getCsv, ariaLabel],
   );
 
-  // The toolbar's Export CSV button: one export at a time, the result announced.
   const [exporting, setExporting] = useState(false);
   const exportingRef = useRef(false);
   const runExport = useCallback(
@@ -486,7 +487,6 @@ export function DataTable<TData extends RowData>(
     () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits, exportCsv, getCsv }),
     [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv],
   );
-
 
   const [menu, setMenu] = useState<Menu>(null);
   const menuColId = menu && 'colId' in menu ? menu.colId : null;

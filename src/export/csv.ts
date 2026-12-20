@@ -1,19 +1,10 @@
-/**
- * CSV text from rows and columns (KTD1). No React, no TanStack table: the grid
- * picks the rows, columns and values; this module turns them into
- * spreadsheet-safe text, in time slices so a large export doesn't freeze the
- * page (KTD2).
- */
 import { dayString, isBlank, localDayOf } from '../engine/values';
 
 export type CsvValueKind = 'text' | 'number' | 'date' | 'boolean';
 
 export interface CsvColumn<R> {
-  /** Header cell text. */
   header: string;
-  /** How data values are written. */
   kind: CsvValueKind;
-  /** The cell's value for this row. */
   value: (row: R) => unknown;
   /** true when `value` already returns shown text (formatted mode); written as-is apart from quoting/protection */
   text?: boolean;
@@ -22,9 +13,8 @@ export interface CsvColumn<R> {
 export interface BuildCsvOptions<R> {
   rows: readonly R[];
   columns: readonly CsvColumn<R>[];
-  /** optional extra first header row: one entry per group, spanning `span` columns (KTD6) */
+  /** optional extra first header row: one entry per group, spanning `span` columns */
   groupRow?: readonly { label: string; span: number }[];
-  /** Default true. */
   protectFormulas?: boolean;
   /** Stop early; the promise rejects with the signal's reason. */
   signal?: AbortSignal;
@@ -35,7 +25,7 @@ export interface BuildCsvOptions<R> {
 const NEEDS_QUOTES = /[",\r\n]/;
 const QUOTE = /"/g;
 
-/** RFC 4180: quote only when the field holds a comma, quote, CR or LF (KTD10). */
+/** RFC 4180: quote only when the field holds a comma, quote, CR or LF. */
 function quote(s: string): string {
   return NEEDS_QUOTES.test(s) ? '"' + s.replace(QUOTE, '""') + '"' : s;
 }
@@ -50,11 +40,14 @@ function startsLikeFormula(s: string): boolean {
  * Text written from a text source: protected with a leading apostrophe when it
  * starts like a formula, then quoted.
  */
-function textField(s: string, protect: boolean): string {
-  // Only text starting with a space or a non-ASCII character can be all
-  // whitespace; that blank text is written as an empty field, as the grid shows it.
+/** Only text starting with a space or a non-ASCII character can be all whitespace. */
+function mayBeAllWhitespace(s: string): boolean {
   const c = s.charCodeAt(0);
-  if ((c <= 32 || c >= 127) && isBlank(s)) return '';
+  return c <= 32 || c >= 127;
+}
+
+function textField(s: string, protect: boolean): string {
+  if (mayBeAllWhitespace(s) && isBlank(s)) return '';
   return quote(protect && startsLikeFormula(s) ? "'" + s : s);
 }
 
@@ -64,7 +57,7 @@ type Writer = (value: unknown) => string;
  * One column's value-to-field function, resolved once per column so the hot
  * loop does no per-cell dispatch on kind or options.
  *
- * Formula protection follows the underlying value (KTD5): real numbers,
+ * Formula protection follows the underlying value: real numbers,
  * booleans and date days are never prefixed. Values that fall back to text
  * (a non-number in a number column, an unparseable date) are protected. In
  * shown-text mode (`isText`) the value is already display text, so only text
@@ -110,12 +103,11 @@ function writerFor(kind: CsvValueKind, protect: boolean, isText: boolean): Write
   }
 }
 
-/** One escaped CSV field for a value of the given kind. */
 export function csvCell(value: unknown, kind: CsvValueKind, protectFormulas: boolean, isText = false): string {
   return writerFor(kind, protectFormulas, isText)(value);
 }
 
-/** A macrotask yield: MessageChannel when available, else setTimeout(0). Not idle callbacks (KTD2). */
+/** A macrotask yield: MessageChannel when available, else setTimeout(0). Idle callbacks would take seconds at this size. */
 function makeYielder(): { next: () => Promise<void>; close: () => void } {
   if (typeof MessageChannel !== 'undefined') {
     const channel = new MessageChannel();
@@ -140,7 +132,6 @@ function makeYielder(): { next: () => Promise<void>; close: () => void } {
   return { next: () => new Promise<void>((r) => setTimeout(r, 0)), close: () => {} };
 }
 
-/** Rows between clock checks. */
 const CHECK_EVERY = 64;
 
 /**

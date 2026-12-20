@@ -191,10 +191,8 @@ export function dayString(days: number): string {
 
 /** `YYYY-MM-DD` for a value's local calendar day; undefined when not a date. */
 export function dayStringOf(value: unknown): string | undefined {
-  const ms = toTime(value);
-  if (Number.isNaN(ms)) return undefined;
-  const [y, m, d] = civil(localDaysSinceEpoch(ms));
-  return y + (m < 10 ? '-0' : '-') + m + (d < 10 ? '-0' : '-') + d;
+  const days = localDayOf(value);
+  return Number.isNaN(days) ? undefined : dayString(days);
 }
 
 /** The text a value shows and is searched by, for its column type. */

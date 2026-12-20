@@ -1,7 +1,7 @@
 import { changesText } from '../editing/editState';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
 import type { ExportRows } from '../export/types';
-import { onMenuKeys } from './ColumnMenu';
+import { onMenuKeys } from './menuKeys';
 import { ColumnsIcon, DownloadIcon } from './icons';
 
 interface ToolbarProps {

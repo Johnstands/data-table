@@ -208,6 +208,29 @@ Each header has a **⋮** menu to sort, pin, move, resize, autosize or hide the 
 
 **Select all** selects every row that passes the current filters and search. Turn off resizing or moving for the whole grid with `enableColumnResizing={false}` or `enableColumnReordering={false}`. See the [column tools](https://johnstands.github.io/data-table/guides/column-tools/), [row selection](https://johnstands.github.io/data-table/guides/selection/) and [pagination](https://johnstands.github.io/data-table/guides/pagination/) guides.
 
+## Editing
+
+Editing is off unless you set `editMode`, and only columns with `meta.edit` can be edited. Double-click a cell, press Enter or F2, or just type. Enter saves and moves down, Tab saves and moves right, Escape cancels.
+
+```tsx
+import { editable } from '@jxyeverfight/data-table';
+
+const columns = [
+  col.accessor('name', { meta: { edit: editable<Delegate, string>({ validate: (v) => (v.trim() ? undefined : 'Required') }) } }),
+  col.accessor('church', { meta: { edit: editable({ options: churches }) } }),
+  col.accessor('amount', { meta: { edit: editable<Delegate, number>({ canEdit: (row) => !row.paid }) } }),
+];
+
+<DataTable
+  editMode="immediate"                      // or 'save-button': held until Save
+  onCellEdit={async (change) => save(change)} // reject to mark the cell failed
+  getRowId={(row) => row.id}
+  …
+/>
+```
+
+In `'save-button'` mode the toolbar shows the unsaved count with Save and Discard, and `onSaveEdits(changes)` saves them together. A failed save keeps the typed value and shows your error message on the cell. Edited rows stay in place until the next sort, filter or search. See the [cell editing guide](https://johnstands.github.io/data-table/guides/editing/).
+
 ## Controlling state
 
 Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server. Column widths, order, pinning and visibility, the row selection and the page work the same way: `columnSizing`, `columnOrder`, `columnPinning`, `columnVisibility`, `rowSelection` and `pagination`, each with its `on…Change` and `initial…` prop.
@@ -252,7 +275,7 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 
 ## Known limits
 
-- **No cell editing, export, row details or server mode yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
+- **No export, row details or server mode yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
 - **Autosize** fits a column to the rows on screen, not every row, since only those are rendered.
 - **Controls that render outside their cell**, such as a dropdown that portals to `document.body`, don't work with the grid's keyboard handling yet. Ordinary buttons, links and inputs inside a cell work.
 - **Browsers:** Chromium 114+, Safari/WebKit 17+, Firefox 125+, because filter menus use the native popover. For Tauri apps on macOS, that means macOS 14 or later.

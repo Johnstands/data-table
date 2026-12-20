@@ -60,6 +60,8 @@ The engine never re-parses or re-lowercases a value during a sort or filter. It 
 
 A new `data` array creates new rows, which drops both caches. That is why the docs insist on keeping `data` stable.
 
+Editing grids are the exception. With `editMode` set, `engine/coreRowModel.ts` keeps the row objects of records that didn't change (matched by `getRowId`, then by value), and `carryColumnKeys` carries both caches over, so the reload after a save rebuilds only the changed rows. Above half the rows changed, it builds from scratch.
+
 ### Sorting
 
 `engine/rowModels.ts` has the sorted row model. For each sorted column it takes the column's rank array from `sortKeys`: the row's rank among the column's distinct values, natural order for text, numeric for numbers, dates and booleans, `NaN` for blanks.
@@ -79,6 +81,16 @@ A new `data` array creates new rows, which drops both caches. That is why the do
 ### The feature set
 
 `engine/features.ts` builds `dataTableFeatures` once: TanStack's filtering, global filtering, sorting and faceting features, plus the grid's row models, filter and sort functions, and the typed `meta` helper. TanStack v9 reads features when the table is created, and order matters: each feature must come before the slots that need it. `createColumnHelper` is TanStack's helper typed for this feature set.
+
+### Editing
+
+`editing/useEditing.ts` holds the edits (`cellEdits`, keyed by row id then column id) and runs the saves. Edited values reach the engine through one object, the overlay in `engine/editOverlay.ts`:
+
+- **The prepared accessors read it.** `prepareColumns` wraps each column's accessor so it returns the edited value when there is one. Sorting, filters, search and cells then all see the value on screen, with no separate code path. The overlay finds edits by row record (a `WeakMap`), not by working out each row's id on every read.
+- **Applying an edit clears only that cell's caches**: TanStack's value cache, the filter keys, and the column's sort rank and search string for that row (`refreshCellKeys`). A new text value gets a rank between its neighbours (`insertRank`), so the rest of the column keeps its ranks.
+- **Rows held in place.** Before the first edit under an active sort, filter or search, `freezeOrder` records the order on screen. The sorted model returns that order, and the filtered model keeps those rows, until the sort, filters or search atoms change. A page change doesn't release it. While frozen, edit status changes don't re-run the row models at all.
+
+Grids without `editMode` get no overlay and no row reuse, so they run exactly the 0.2 code.
 
 ## State
 
@@ -152,6 +164,7 @@ CI runs everything except the benchmarks, whose timings on shared runners aren't
 | A public prop, option or export | Update `src/types.ts`/`src/index.ts`, `test/types.test-d.ts`, and the reference pages in `website/src/content/docs/reference/`. Add or update a guide example if users will reach for it. |
 | The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |
 | Keyboard behavior | Run the keyboard and axe browser tests, and update the key table in `website/src/content/docs/guides/keyboard.mdx`. |
+| Editing, the overlay or row reuse | Run `src/editing.browser.test.tsx`, the engine tests and `bench/editing.bench.ts`. Any cache added to the engine must be cleared for an edited cell in `applyEdits`. |
 | Column layout, pinning or resizing | Run `src/columns.browser.test.tsx` and the `columns.bench.ts` benchmark. Keep re-measuring split by axis. |
 | The row render loop in `DataTable.tsx` | Don't allocate per row per frame (no `getAllCellsByColumnId()`, no new objects for memoized cells). Re-run the scroll benchmarks. |
 

@@ -8,6 +8,7 @@ stand-in for "an ordinary laptop". There are three benchmarks:
 - `grid.bench.ts` times the same actions through a mounted `<DataTable>`.
 - `scroll.bench.ts` scrolls the mounted grid with the mouse wheel, down and sideways.
 - `columns.bench.ts` times selecting all rows, dragging a column edge, and scrolling sideways past pinned columns.
+- `editing.bench.ts` times opening an editor, saving and moving down, a save that reloads one row, and a full refetch, on a sorted, editable grid.
 
 Every gated action must finish in under 1,000 ms, and scrolling must never
 paint a blank row or take a frame over 50 ms. A production build matters: React's development build alone pushes
@@ -158,3 +159,28 @@ alternately with 0.1.2 on the same machine, both versions showed the same
 pattern: 0.1.2 had a slow frame in two of three runs, and 0.2 in one of three.
 It looks like machine noise at this load rather than a 0.2 regression, but
 it means the "no frame over 50 ms" check is flaky here.
+
+## Editing (0.3)
+
+`editing.bench.ts` uses its own page: 100,000 rows sorted by name, with Name
+and Amount editable in immediate mode. Its save waits 50 ms, standing in for
+the network, then replaces the edited row in `data`; the 50 ms is left out
+of the save time. Same machine and slowdown; measured 2026-12-20.
+
+| Check | Result | Limit |
+|---|---|---|
+| Open the editor with F2 (median of 5) | 33 ms | 100 ms |
+| Save and move down with Enter (median of 5) | 34 ms | 100 ms |
+| Save, app replaces the row, new value shown (median of 5) | 190 ms | 300 ms |
+| App refetches all 100,000 rows as new objects, change shown (median of 3) | 834 ms | 1,000 ms |
+
+Before two fixes the save took 546 ms. Every value read worked out its
+row's id to look for an edit, and every status change (saving, saved)
+rebuilt the held-in-place row order over all 100,000 rows. Edits are now
+found by row record, and while rows are held in place status changes don't
+redo the order or the filtering.
+
+Grids without `editMode` run the same code as 0.2. The mounted-grid "replace
+all data, then sort" measured 926–1,207 ms on this branch and 1,009–1,033 ms
+on 0.2 the same afternoon: the same borderline result as before, not a
+change.

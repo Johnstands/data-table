@@ -6,7 +6,7 @@ description: Every exported type, the theme colors and the pass-through options.
 | Type | Definition |
 |---|---|
 | `DataTableProps<TData>` | The props above. |
-| `DataTableHandle<TData>` | `{ table: DataTableInstance<TData> }` |
+| `DataTableHandle<TData>` | `{ table, saveEdits, discardEdits }`; see [the ref](../datatable/#ref-datatablehandle). |
 | `DataTableInstance<TData>` | TanStack's `ReactTable` for `DataTableFeatures`. |
 | `DataTableFeatures` | `typeof dataTableFeatures` |
 | `DataTableColumnMeta` | The [column `meta`](../column-meta/) options. |
@@ -16,6 +16,8 @@ description: Every exported type, the theme colors and the pass-through options.
 | `Radius` | `'none' \| 'sm' \| 'md' \| 'lg' \| 'full'` |
 | `ColorScheme` | `'light' \| 'dark' \| 'auto'` |
 | `SelectionMode` | `'single' \| 'multiple'` |
+| `EditMode` | `'immediate' \| 'save-button'` |
+| `CellChange`, `CellEditsState`, `CellEditorProps`, `ColumnEditConfig` | See [Cell editing](#cell-editing) below. |
 | `DataTableTheme` | See below. |
 | `DataTablePassThroughOptions<TData>` | See below. |
 | `DataTableFilterValue` | `ConditionsFilterValue \| SetFilterValue` |
@@ -43,6 +45,52 @@ All values are CSS colors. Each sets one [custom property](../css-variables/).
 | `surface` | `--jdt-surface` | `#ffffff` | `#1c1f25` | menus, tooltip, buttons |
 | `inputBackground` | `--jdt-input-bg` | `#ffffff` | `#121418` | search box and menu fields |
 | `inputBorder` | `--jdt-input-border` | `#d5d9df` | `#343944` | search box and menu fields |
+| `warning` | `--jdt-warning` | `#c77418` | `#f0a04b` | unsaved edits |
+| `danger` | `--jdt-danger` | `#cf3f3f` | `#f07272` | failed saves and rejected values |
+
+## Cell editing
+
+```ts
+type EditMode = 'immediate' | 'save-button';
+type BuiltInEditor = 'text' | 'number' | 'date' | 'select';
+type EditOption = string | number | boolean | { value: unknown; label: string };
+
+interface ColumnEditConfig<TData, TValue> {
+  editor?: BuiltInEditor | ((props: CellEditorProps<TData, TValue>) => ReactNode);
+  options?: readonly EditOption[] | ((row: TData) => readonly EditOption[]);
+  validate?: (value: TValue, row: TData) => string | null | undefined | void;
+  canEdit?: (row: TData) => boolean;
+}
+
+interface CellEditorProps<TData, TValue> {
+  value: TValue;                       // the value being edited
+  row: TData;
+  columnId: string;
+  onChange: (value: TValue) => void;   // update without saving
+  commit: (value?: TValue) => void;    // save and close
+  cancel: () => void;                  // close without saving
+  error?: string;                      // the validation message, if rejected
+  options: { value: unknown; label: string }[];
+}
+
+interface CellChange<TData> {
+  rowId: string;
+  columnId: string;
+  row: TData;              // the record before the change
+  value: unknown;
+  previousValue: unknown;  // the value in your data before the change
+}
+
+type SaveEditsResult = void | { failed?: { rowId: string; columnId: string; error: string }[] };
+
+// Unsaved, saving and failed edits, by row id then column id. Plain JSON.
+type CellEditsState = Record<string, Record<string, CellEdit>>;
+interface CellEdit {
+  value: unknown;
+  status: 'held' | 'saving' | 'failed' | 'saved';  // held = waiting for Save
+  error?: string;
+}
+```
 
 ## `DataTablePassThroughOptions`
 

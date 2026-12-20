@@ -20,6 +20,20 @@ col.accessor('age', { meta: { filter: 'range' } });                // type error
 `col.accessor`, `col.display` and `col.group` work as in TanStack. Groups render only their leaf columns in this release.
 
 
+## `editable`
+
+```ts
+function editable<TData, TValue>(config?: ColumnEditConfig<TData, TValue>): ColumnEditConfig;
+```
+
+Builds a column's [`meta.edit`](../column-meta/#editing) with typed callbacks: `validate` and `canEdit` get your row type and the column's value type. It returns the settings unchanged.
+
+```tsx
+col.accessor('amount', {
+  meta: { edit: editable<Delegate, number>({ canEdit: (row) => !row.paid }) },
+});
+```
+
 ## `dataTableFeatures`
 
 ```ts

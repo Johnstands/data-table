@@ -145,22 +145,29 @@ Numbering continues from the 0.2 plan's R26–R46.
 
 ## Planning Contract
 
-Product Contract preservation: Product Contract unchanged, except that the Outstanding Question on R68's measured limits is now answered by U8's gates. The planning-time refinements the user confirmed in the scoping synthesis are KTD6–KTD10.
+Product Contract preservation: Product Contract unchanged; R68's measured limits are set by U8's gates. The planning-time refinements the user confirmed in the scoping synthesis are KTD6–KTD10.
 
 ### Key Technical Decisions
 
 - KTD1. **Editing is turned on by choosing a save mode.** `editMode: 'immediate' | 'save-button'` on `<DataTable>`; leaving it unset means no editing at all, so no edit code runs and no cell is editable (R47, R57). Immediate mode calls `onCellEdit(change)`; Save-button mode calls `onSaveEdits(changes)`. Both may return a promise, and a rejection (or a returned failure list in Save-button mode) marks the affected cells as failed with the error's message (R63). Implements the Key Decisions governing R47, R57–R63.
 - KTD2. **Per-column editing lives in `meta.edit`, built with a typed helper.** v9's `columnMeta: metaHelper<DataTableColumnMeta>()` fixes the meta type, so row-typed callbacks in plain meta would be `any`. The package exports `editable<TData, TValue>({ editor, options, validate, canEdit })`, which returns the `meta.edit` fragment with `row` and `value` typed, and `meta.edit` itself accepts the loose shape for apps that skip the helper. Rejected: merging into TanStack's global `ColumnMeta` declaration, which leaks into the app's other TanStack tables. Governs R48, R53–R56.
 - KTD3. **Edits are one controllable state slice, keyed by row id then column id.** `cellEdits` / `onCellEditsChange` / `initialCellEdits`, following `useControllableState` with updaters and no `startTransition` (R67). Each entry holds the edited value and a status: `held`, `saving` or `failed` with a message. Entries for row ids that leave `data` are pruned the way selection prunes, returning the same object when nothing changed (R62). Editing requires `getRowId` and warns once without it, as selection does.
-- KTD4. **Replacing `data` reuses unchanged rows.** Immediate saves end with the app passing a new `data` array, and today that rebuilds all 100,000 TanStack rows and every sort and search key (about 1 s sorted, 4× slowdown). A grid-owned core row model keeps row objects, and their cached sort ranks and search text, for every row whose `original` object is the same reference and whose `getRowId` id is unchanged; only new or changed originals are rebuilt and re-keyed. Ranks for a changed text value are updated by inserting into the column's sorted distinct values instead of re-ranking the column. This is the speed fix for R58 and R68, and it applies to every reload, not just edits.
-- KTD5. **Edited values feed the engine through an overlay, invalidated per column.** The grid's value reader returns a `cellEdits` value when one exists, so sorting, filtering, search and custom cells all see the value on screen. When edits change for a column, only that column's cached keys are refreshed for the edited rows (KTD4's incremental path), never the whole store.
+- KTD4. **When editing is on, replacing `data` reuses unchanged rows.** Immediate saves end with the app passing a new `data` array, and today that rebuilds all 100,000 TanStack rows and every sort and search key (about 1 s sorted, 4× slowdown). With `editMode` set, a grid-owned core row model matches new records to previous rows by `getRowId`:
+  - Same id and same `original` reference: the row object is reused.
+  - Same id, new object (a refetch): every cell's accessor value is compared, and the row is rebuilt only if a value differs.
+  - Each reused row's `index` is set to its new position, and the carried rank and search arrays are rebuilt in one O(n) copy from old index to new; only new or changed rows are computed fresh.
+  - Above a set share of changed rows it falls back to the full rebuild, so a reload is never slower than today.
+  Grids without `editMode` keep TanStack's full rebuild, because an app that mutates a row object in place and passes a copied array relies on it (R47, R67). This is the speed fix for R58 and R68.
+- KTD5. **Edited values feed the engine through an overlay in the prepared accessor.** The accessor `src/engine/columns.ts` prepares reads `cellEdits` through a ref, keyed by `getRowId(original, index)`, so `getValue`, the column key store and custom cells all see the edited value without re-preparing columns per edit. When an edit for a (row, column) changes, the grid clears that row's `_valuesCache` and `_uniqueValuesCache` entries and its `keys.ts` cache for the column, and recomputes that row's entries in the column's rank and search arrays. An edits version passed through the grid-private table option joins the filtered and sorted models' memo dependencies, and the cell's memo comparison includes the edited value and status.
 - KTD6. **Unsaved edits count for sort, filter and search.** (session-settled: user-approved — chosen over ignoring unsaved edits until Save: rows would sort by values nobody can see) Governs R59, R64.
-- KTD7. **Space never starts an edit.** It keeps selecting rows as in 0.2; any other printable character starts an edit with that character (R49). (session-settled: user-approved — chosen over Space starting an edit when selection is off: one rule for Space everywhere)
-- KTD8. **Held rows count as shown.** While R64 holds rows in place, they count in the "N of M rows" note, `aria-rowcount`, the page count and Select all, so the counts match the screen. (session-settled: user-approved — chosen over counting only rows that match the filters)
+- KTD7. **Space never starts an edit.** It keeps selecting rows as in 0.2; any other printable character starts an edit with that character. This narrows R49's "a printable character" to exclude Space. (session-settled: user-approved — chosen over Space starting an edit when selection is off: one rule for Space everywhere)
+- KTD8. **Frozen rows count as shown.** While R64 keeps rows in place (the frozen order, KTD11), they count in the "N of M rows" note, `aria-rowcount`, the page count and Select all, so the counts match the screen. (session-settled: user-approved — chosen over counting only rows that match the filters)
 - KTD9. **Custom cells receive the edited value.** A column with its own `cell` gets a cell context whose `getValue()` returns the `cellEdits` value while an edit is held, saving or failed. (session-settled: user-approved — confirmed in the scoping synthesis)
 - KTD10. **Two new theme colors: `warning` and `danger`.** Added to `DataTableTheme`, the light, dark and auto blocks in `styles.css`, and the CSS custom properties reference, for the saving/unsaved and failed marks. (session-settled: user-approved — confirmed in the scoping synthesis)
-- KTD11. **R64's hold lives in the sorted row model, not in `DataTable`.** While a hold is on, the sorted model returns the frozen order of row ids captured at the first edit, looking each id up in the current core rows; held rows bypass the filtered model. The hold is released when `sorting`, `columnFilters` or `globalFilter` change, the same set the page-reset effect uses, and never by a page change. Rows that arrive during a hold go to the end of the frozen order. The hold reaches the shared row models through a grid-private table option. Holding in `DataTable` would break with pagination.
-- KTD12. **One editor at a time, rendered inside the active cell.** The open editor is an absolutely positioned layer filling the cell, so row heights stay fixed (R25). The editor's own keydown handler stops propagation for every key it handles, so the focus controller only sees Enter, Tab and Escape after the editor has decided to commit or cancel. The editing row joins the always-rendered rows alongside the focused row (R65). The select editor opens its list in the grid's popover host, reusing the checklist's virtualized list for long option lists; a click outside the editor and its list commits (R51).
+- KTD11. **R64's frozen order lives in the sorted row model, not in `DataTable`.** While frozen, the sorted model returns the order of row ids captured at the first edit, looking each id up in the current core rows; frozen rows bypass the filtered model. The freeze is released when `sorting`, `columnFilters` or `globalFilter` change, the same set the page-reset effect uses, and never by a page change. Releasing it bumps the edits version (KTD5), so the filtered model re-runs with edited values. Rows that arrive while frozen go to the end only if they pass the current filters and search. The freeze reaches the shared row models through the grid-private table option. Freezing in `DataTable` would break with pagination.
+- KTD12. **One editor at a time, rendered inside the active cell.** The open editor is an absolutely positioned layer filling the cell, so row heights stay fixed (R25). The editor's own keydown handler stops propagation for every key it handles, so the focus controller only sees Enter, Tab and Escape after the editor has decided to commit or cancel. The editing row joins the always-rendered rows alongside the focused row (R65). The select editor opens its list in the grid's popover host, reusing the checklist's virtualized list for long option lists; a click outside the editor and its list commits (R51). A validation message shows in the same popover host, anchored to the editor, which gets `aria-describedby` pointing at it, so it stays readable in narrow columns and at the last visible row (R56).
+- KTD14. **Edge rules for committing.** A commit whose value equals the cell's shown value ends the edit and creates no entry, except on a failed cell, where it retries. A cell whose save is in flight can't open an editor. While validation rejects the value, Enter, Tab and a click outside all keep the editor open. At the last row or column, Enter or Tab commits and focus stays on the cell. A typed starting character opens an editor only if that editor accepts it: digits, minus and the decimal point for numbers; digits for dates; for a select, the list opens on the first option starting with the character.
+- KTD15. **Marks never rely on color alone.** Saving, unsaved and failed each carry their own shape as well as a color (for example a spinner, a corner mark and an icon), within the Minimal style (KTD10). The Save-button toolbar is hidden with no unsaved edits, disables Save and Discard while a Save is pending, and counts failed cells as unsaved.
 - KTD13. **Custom editors get one small contract.** `editor: (props) => ReactNode` where props are `{ value, row, column, onChange, commit, cancel, error }`. The grid handles keys, validation, saving and marks around it (R55). The built-in editors are written against the same contract, so it is exercised by the grid's own tests.
 
 ### High-Level Technical Design
@@ -179,22 +186,22 @@ Directional, not a specification.
              ┌───────────────────┴────────────────────┐
      editMode: immediate                       editMode: save-button
      status = saving                            status = held
-     onCellEdit(change) ─► resolve: drop entry  toolbar: "N unsaved · Save · Discard"
+     onCellEdit(change) ─► resolve: clear mark  toolbar: "N unsaved · Save · Discard"
                         └► reject: failed+msg   Save ─► onSaveEdits(all) ─► per-cell result
                                  │
                  app replaces `data` (KTD4 reuses unchanged rows)
                                  │
-     engine value reader = cellEdits value ?? original (KTD5); hold layer keeps order (KTD11)
+     engine value reader = cellEdits value ?? original (KTD5); frozen order keeps rows in place (KTD11)
 ```
 
 ### Assumptions
 
 - The first real screen to use editing is not chosen yet; the plan does not depend on it.
-- Apps that save immediately replace one or a few row objects per save and keep the others by reference. KTD4's speed depends on it, and the guide says so.
+- Apps that save immediately either replace the changed row objects or refetch all rows; KTD4 is fastest for the first, and the guide says so.
 
 ### Implementation Constraints
 
-- Grids without `editMode` must render, scroll and benchmark exactly as 0.2 (R47, R67).
+- Grids without `editMode` must render, scroll, rebuild rows and benchmark exactly as 0.2 (R47, R67).
 - Follow `docs/architecture.md`: updaters for state changes, `.jdt-` prefixed styles with no `:where()`, no per-row allocation in the row render loop, re-measuring split by axis.
 - No new runtime dependencies.
 
@@ -213,10 +220,10 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
 - **Dependencies:** None.
 - **Files:** `src/engine/rowModels.ts`, `src/engine/columnKeys.ts`, `src/engine/backgroundSearch.ts`, `src/engine/features.ts`, `src/DataTable.tsx`, `src/engine/engine.test.ts`, `bench/engine-page.ts`, `bench/engine.bench.ts`.
 - **Approach:**
-  1. Add a grid-owned core row model that, given the previous rows and the new `data`, reuses each previous row whose `original` is the same reference and whose id is unchanged, and builds only the rest.
-  2. Carry the key store and background search text forward from the previous rows instead of keying them only by the row array; rebuild entries only for new or changed rows.
-  3. Update text ranks for changed values by inserting into the column's sorted distinct values.
-  4. Fall back to a full rebuild when more than a set share of rows changed, so a full reload is never slower than today.
+  1. Add a grid-owned core row model, used only when `editMode` is set, that matches records by `getRowId` and reuses or rebuilds rows as KTD4 describes, reassigning each reused row's `index`.
+  2. Carry the key store and background search text forward with one O(n) copy from old index to new; compute entries only for new or changed rows.
+  3. Only if the benchmark shows re-ranking the changed column misses U8's gate: keep each column's sorted distinct keys beside its ranks, for every column type, and insert new values by shifting every rank at or above them by one, so ranks stay whole numbers for the packed sort.
+  4. Fall back to a full rebuild above a set share of changed rows.
 - **Execution note:** Write the engine benchmark for "one row changed in a new array, sorted" first and record the 0.2 number before changing the row model.
 - **Patterns to follow:** The existing key store and background search in `src/engine/columnKeys.ts` and `src/engine/backgroundSearch.ts`; `docs/solutions/performance-issues/tanstack-row-models-too-slow-at-100k-rows.md`.
 - **Test scenarios:**
@@ -225,30 +232,36 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   - A changed text value that sorts between two existing values gets a rank that orders correctly against both, in natural order.
   - A new row and a removed row in the same replacement are handled; the removed row's keys are gone.
   - Replacing every row object falls back to the full rebuild and gives identical results.
+  - Inserting a row at the top shifts every reused row's index, and sort order, including ties in data order, and search match a full rebuild.
+  - Refetched rows (new objects, same ids, one changed value) rebuild only the changed row.
+  - A grid without `editMode` still rebuilds every row on a new `data` array, so a row mutated in place shows its new value.
   - Same array passed again does no work.
 - **Verification:** Engine and existing browser tests pass unchanged; the new benchmark meets the U8 gate.
 
-### U2. Edit state, value overlay and the hold
+### U2. Edit state, value overlay and the frozen order
 
 - **Goal:** The grid keeps edits per cell, shows and sorts by edited values, and holds rows in place until the next sort, filter or search.
 - **Requirements:** R59, R62, R64, R67; KTD3, KTD5, KTD6, KTD8, KTD11.
 - **Dependencies:** U1.
-- **Files:** `src/editing/editState.ts` (new), `src/editing/editState.test.ts` (new), `src/engine/rowModels.ts`, `src/engine/columns.ts`, `src/engine/tableOptions.ts`, `src/DataTable.tsx`, `src/types.ts`.
+- **Files:** `src/editing/editState.ts` (new), `src/editing/editState.test.ts` (new), `src/engine/rowModels.ts`, `src/engine/columns.ts`, `src/engine/keys.ts`, `src/engine/columnKeys.ts`, `src/layout/Cell.tsx`, `src/engine/tableOptions.ts`, `src/DataTable.tsx`, `src/types.ts`.
 - **Approach:**
   1. Add the `cellEdits` slice with `useControllableState` and pure helpers to set, clear, mark saving, mark failed and prune entries.
-  2. Route the grid's value reader through the overlay so the engine sees edited values, and refresh only the edited columns' keys when edits change.
-  3. Add the hold to the sorted row model through a grid-private table option, captured on the first edit and released on sort, filter or search changes.
-  4. Make the toolbar count, `aria-rowcount`, page count and Select all read the held row set.
+  2. Put the overlay in the prepared accessor and clear the per-row and per-column caches for each changed edit (KTD5).
+  3. Add the frozen order to the sorted row model through the grid-private table option, captured on the first edit and released on sort, filter or search changes (KTD11).
+  4. Make the toolbar count, `aria-rowcount`, page count and Select all read the frozen row set.
 - **Patterns to follow:** Selection's state slice and `[data]` pruning in `src/selection/selection.tsx`; the page-reset effect's dependency set in `src/DataTable.tsx`.
 - **Test scenarios:**
   - Setting an edit for a row and column, then reading it back, returns the edited value; clearing it returns the original.
   - Pruning after `data` drops a row removes that row's edits and returns the same object when nothing changed.
   - An unsaved church edit makes the next sort place the row under the new church (KTD6).
   - Covers AE5. With a filter for unpaid delegates, editing one to paid keeps it visible; changing the filter removes it.
-  - A held row counts in the "N of M rows" note, the page count and Select all until the hold is released (KTD8).
-  - Changing the page does not release the hold; sorting does.
+  - A frozen row counts in the "N of M rows" note, the page count and Select all until the freeze is released (KTD8).
+  - Changing the page does not release the freeze; sorting does.
+  - In Save-button mode with a filter for unpaid delegates, editing one to paid and then sorting removes the row.
+  - After an unsaved edit, the default cell shows the new value and a text filter matches it; editing the same cell twice shows the second value.
+  - A row added while frozen that fails the current filter stays hidden.
   - Controlled `cellEdits` never changes unless the app passes it back.
-- **Verification:** Unit and browser tests pass; a grid without `editMode` builds no overlay and no hold.
+- **Verification:** Unit and browser tests pass; a grid without `editMode` builds no overlay and no frozen order.
 
 ### U3. Column editing API and types
 
@@ -278,7 +291,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   1. Render the open editor as a layer inside the active cell; the cell's memo comparison adds the editing flag and status as primitive props.
   2. Text and number editors are inputs; the number editor rejects non-numbers; the date editor is a date input that only commits valid days.
   3. The select editor shows its options in the grid's popover host, reusing the checklist list for long lists, with options fixed or from a per-row function.
-  4. Run `validate` on commit and keep the editor open with the message on failure.
+  4. Run `validate` on commit and keep the editor open with the message in the popover host (KTD12).
 - **Patterns to follow:** `src/filtering/ConditionsFilter.tsx` inputs; `src/filtering/ChecklistFilter.tsx` list and `src/filtering/FilterMenu.tsx` popover host.
 - **Test scenarios:**
   - Covers AE2. A fee of -50 with a negative-fee check keeps the editor open with the message and sends nothing to the app.
@@ -286,6 +299,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   - The date editor commits a picked day in the column's stored format.
   - The select editor shows the column's options, and a per-row options function gives different options on different rows.
   - A custom editor receives the value, and calling `commit` saves through the same path as a built-in editor.
+  - A validation message stays readable in a narrow column and on the last visible row.
 - **Verification:** Browser tests pass; editors render inside fixed-height rows in all three densities.
 
 ### U5. Keyboard and mouse flow
@@ -299,6 +313,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   2. While an editor is open: Enter commits and moves down, Tab and Shift+Tab commit and move right or left, Escape cancels, and a click outside commits without moving.
   3. Locked and non-editable cells keep 0.2's Enter/F2 behavior.
   4. Keep the editing row rendered while scrolling.
+  5. Apply KTD14's edge rules.
 - **Patterns to follow:** The focus controller's existing Enter/F2 branch and `focusCell`; `withPinned` in `src/layout/useGridVirtualizers.ts`.
 - **Test scenarios:**
   - Covers AE1. Typing "Ana Cruz" on a name cell and pressing Enter commits and focuses the next row's name.
@@ -309,6 +324,9 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   - Clicking another cell while editing commits the first edit.
   - Covers AE6. On a locked cell, double-click does nothing and Enter moves into the cell's controls.
   - Scrolling 200 rows away with an editor open keeps the editor mounted and its typed text.
+  - Typing "x" on a number cell opens nothing; typing "5" opens it with 5; typing "m" on a select cell opens the list at the first option starting with m.
+  - With an invalid value, Tab and a click on another cell keep the editor open.
+  - Enter on the last row commits and focus stays on the cell.
 - **Verification:** New and existing keyboard tests pass.
 
 ### U6. Saving, marks and failures
@@ -318,11 +336,11 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
 - **Dependencies:** U5.
 - **Files:** `src/editing/useSaving.ts` (new), `src/layout/Toolbar.tsx`, `src/layout/Cell.tsx`, `src/layout/OverflowTooltip.tsx`, `src/styles/styles.css`, `src/types.ts`, `src/editing.browser.test.tsx`.
 - **Approach:**
-  1. Immediate mode marks the cell `saving`, calls `onCellEdit`, and drops the entry when it resolves or marks it `failed` with the message when it rejects.
+  1. Immediate mode marks the cell `saving` and calls `onCellEdit`. On resolve the mark clears but the value stays until the next `data` change that contains the row, which prunes the entry; on reject it is marked `failed` with the message.
   2. Save-button mode marks cells `held`; the toolbar shows the count with Save and Discard unless `editToolbar={false}`; `ref.saveEdits()` and `ref.discardEdits()` do the same from the app.
   3. Failed cells show the message on hover and focus through the overflow tooltip host; committing again retries.
   4. Custom cells get the edited value through an overridden cell context (KTD9).
-  5. Add the `warning` and `danger` theme colors.
+  5. Add the `warning` and `danger` theme colors and the marks and toolbar states in KTD15.
 - **Patterns to follow:** The toolbar's filtered note and buttons in `src/layout/Toolbar.tsx`; `data-*` attributes on cells for styling.
 - **Test scenarios:**
   - Covers AE1. In immediate mode the cell shows the new value with the saving mark until the app's promise resolves.
@@ -331,6 +349,11 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   - Covers AE4. A rejected save with "Network error" keeps the value, marks the cell failed, shows the message on focus, and a second commit retries.
   - With `editToolbar={false}` there is no Save or Discard, and `ref.saveEdits()` saves.
   - A custom badge cell shows the held value, not the original.
+  - When the app's promise resolves before it passes new `data`, the cell never shows the old value.
+  - Committing an unchanged value creates no unsaved change; committing it on a failed cell retries.
+  - A cell that is saving doesn't open an editor.
+  - Save and Discard are disabled while a Save is pending, so a double-click sends the edits once.
+  - The three marks differ with color removed.
   - Reloading `data` with the saved value clears nothing the app didn't save, and a held edit for a row still in `data` survives the reload.
 - **Verification:** Browser tests pass in both modes, light and dark.
 
@@ -357,6 +380,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
 - **Approach:** A 100,000-row page sorted by a text column with editing on in each mode. Gates at 4× slowdown:
   - opening an editor, committing and moving to the next cell each paint within 100 ms;
   - an immediate save followed by the app replacing one row in a new `data` array finishes under 300 ms;
+  - the same with the app refetching every row as new objects with one value changed finishes under 1,000 ms;
   - fast scrolling with editing on has no frame over 50 ms;
   - every existing benchmark still passes with editing off.
 - **Patterns to follow:** `bench/columns.bench.ts` and `bench/columns-page.tsx`.
@@ -369,7 +393,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
 - **Requirements:** R47–R68 (documentation of each).
 - **Dependencies:** U6, U7.
 - **Files:** `website/src/content/docs/guides/editing.mdx` (new), `website/src/examples/Editing.tsx` (new), `website/src/content/docs/reference/datatable.md`, `website/src/content/docs/reference/column-meta.md`, `website/src/content/docs/reference/types.md`, `website/src/content/docs/reference/css-variables.md`, `website/src/content/docs/guides/keyboard.mdx`, `website/src/content/docs/roadmap.md`, `website/astro.config.mjs`, `README.md`, `docs/architecture.md`.
-- **Approach:** One guide with a live example that switches between the two modes and simulates a failing save; the reference gains the new props, `meta.edit`, `editable()`, the `cellEdits` shape and the two colors; the keyboard guide gains the editing keys; the guide states KTD4's assumption about replacing only changed row objects.
+- **Approach:** One guide with a live example that switches between the two modes and simulates a failing save; the reference gains the new props, `meta.edit`, `editable()`, the `cellEdits` shape and the two colors; the keyboard guide gains the editing keys; the guide says editing grids need changed rows replaced with new objects, not mutated in place, and that refetching everything is slower.
 - **Test expectation:** none -- documentation; the docs site check type-checks the example.
 - **Verification:** The docs site check and build pass, and the example works in a browser.
 
@@ -380,7 +404,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
 | Gate | Command | Proves | Units |
 |---|---|---|---|
 | Types | `npm run typecheck` | Editing props, `editable()` typing, no change to 0.2 types | U3 |
-| Unit | `npm test` | Row reuse, edit state, overlay, hold | U1, U2 |
+| Unit | `npm test` | Row reuse, edit state, overlay, frozen order | U1, U2 |
 | Browser | `npm run test:browser` | Editors, keys, both save modes, failures, marks, axe | U4–U7 |
 | Fixtures | `npm run test:fixtures` | Editing renders the same under plain, Tailwind 4 and Mantine 7 | U4, U6 |
 | Performance | `npm run bench` | U8's gates plus every existing gate | U1, U8 |

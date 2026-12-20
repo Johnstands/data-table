@@ -1,6 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import type { ColumnType, DataTableColumnMeta, FilterType } from './columnMeta';
 import { isBlank } from './values';
+import { NO_EDIT, overlayValue, type EditOverlay } from './editOverlay';
 
 type AnyColumnDef = ColumnDef<any, any, any> & {
   accessorKey?: string | number;
@@ -88,9 +89,13 @@ function filterFnFor(filter: FilterType, type: ColumnType): string {
  * each column gets the grid's sort and filter functions for its type. Anything
  * the app set explicitly on a column wins.
  */
-export function prepareColumns<T extends AnyColumnDef>(defs: readonly T[], types: Record<string, ColumnType>): T[] {
+export function prepareColumns<T extends AnyColumnDef>(
+  defs: readonly T[],
+  types: Record<string, ColumnType>,
+  overlay?: EditOverlay,
+): T[] {
   return defs.map((def) => {
-    if (def.columns) return { ...def, columns: prepareColumns(def.columns, types) };
+    if (def.columns) return { ...def, columns: prepareColumns(def.columns, types, overlay) };
     const id = columnIdOf(def);
     const read = readerOf(def);
     if (id === undefined || !read) return { ...def, enableSorting: def.enableSorting ?? false };
@@ -102,10 +107,18 @@ export function prepareColumns<T extends AnyColumnDef>(defs: readonly T[], types
       ...rest,
       id,
       meta,
-      accessorFn: (row: any, index: number) => {
-        const value = read(row, index);
-        return isBlank(value) ? undefined : value;
-      },
+      // The value in the data, before any edit: what a change's previousValue reports.
+      jdtReadRaw: read,
+      accessorFn: overlay
+        ? (row: any, index: number) => {
+            const edited = overlayValue(overlay, row, index, id);
+            const value = edited === NO_EDIT ? read(row, index) : edited;
+            return isBlank(value) ? undefined : value;
+          }
+        : (row: any, index: number) => {
+            const value = read(row, index);
+            return isBlank(value) ? undefined : value;
+          },
       sortUndefined: def.sortUndefined ?? 'last',
       sortDescFirst: def.sortDescFirst ?? false,
       sortFn: def.sortFn ?? SORT_FN[type],

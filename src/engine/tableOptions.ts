@@ -1,3 +1,5 @@
+import type { EditOverlay } from './editOverlay';
+
 /** Table options the grid always sets. Apps cannot override these. */
 export const GRID_TABLE_OPTIONS = {
   globalFilterFn: 'jdtSearch',
@@ -13,6 +15,8 @@ export const GRID_TABLE_OPTIONS = {
 export interface GridPrivate {
   /** Editing grids keep unchanged rows when `data` is replaced. */
   reuseRows?: boolean;
+  /** Edited values and the frozen row order (editing grids only). */
+  overlay?: EditOverlay;
 }
 
 const NONE: GridPrivate = {};

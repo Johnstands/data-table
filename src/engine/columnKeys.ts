@@ -330,3 +330,26 @@ export function carryColumnKeys(previous: readonly Row<any, any>[], rows: readon
     searchBuilds.set(rows, builds);
   }
 }
+
+/**
+ * Recomputes one cell's sort key and its row's search text after an edit
+ * changed the cell's value, without touching any other row.
+ */
+export function refreshCellKeys(coreRows: readonly Row<any, any>[], row: Row<any, any>, columnId: string): void {
+  const store = stores.get(coreRows);
+  if (store) {
+    for (const entry of store.values()) {
+      if (entry.column.id !== columnId) continue;
+      const key = keyOf(reader(entry.column)(row), entry.type);
+      if (key === undefined || key !== key) {
+        entry.keys[row.index] = (entry.type === 'text' ? undefined : NaN) as never;
+        entry.ranks[row.index] = NaN;
+        continue;
+      }
+      entry.keys[row.index] = key as never;
+      entry.ranks[row.index] = entry.rankOf.get(key) ?? insertRank(entry, key);
+    }
+  }
+  const builds = searchBuilds.get(coreRows);
+  if (builds) for (const build of builds.values()) if (row.index < build.next) buildRow(build, row);
+}

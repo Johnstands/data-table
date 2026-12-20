@@ -1,5 +1,6 @@
 import { flexRender, type Cell as TanStackCell } from '@tanstack/react-table';
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
+import type { CellEdit } from '../editing/editState';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { displayText } from '../engine/values';
 import { pinStyle, type ColumnPlacement } from './columnLayout';
@@ -14,7 +15,15 @@ interface CellProps {
   isActive: boolean;
   /** Changes whenever the row's data does, so memo re-renders on new data. */
   original: unknown;
+  /** The cell's unsaved, saving or failed edit, if any. */
+  edit?: CellEdit;
+  /** The column and row allow editing: shows the edit cue. */
+  editable?: boolean;
+  /** The open editor, when this cell is being edited. */
+  editor?: ReactNode;
 }
+
+const STATUS_TEXT: Record<string, string> = { held: 'unsaved', saving: 'saving', failed: 'not saved' };
 
 /**
  * Cells depend on a placement's pin side, offset and edge, not its width: the
@@ -30,6 +39,9 @@ function sameCell(a: CellProps, b: CellProps): boolean {
     a.colIndex === b.colIndex &&
     a.isActive === b.isActive &&
     a.original === b.original &&
+    a.edit === b.edit &&
+    a.editable === b.editable &&
+    a.editor === b.editor &&
     a.placement.pin === b.placement.pin &&
     a.placement.offset === b.placement.offset &&
     a.placement.edge === b.placement.edge
@@ -40,7 +52,7 @@ export function alignOf(meta: DataTableColumnMeta | undefined): 'start' | 'cente
   return meta?.align ?? (meta?.type === 'number' ? 'end' : 'start');
 }
 
-export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placement, isActive }: CellProps) {
+export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placement, isActive, edit, editable, editor }: CellProps) {
   const column = cell.column;
   const meta = column.columnDef.meta as DataTableColumnMeta | undefined;
   const isDefault = column.columnDef.cell === DEFAULT_CELL;
@@ -56,6 +68,10 @@ export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placem
       data-default={isDefault || undefined}
       data-pin={placement.pin || undefined}
       data-pin-edge={placement.edge || undefined}
+      data-editable={editable || undefined}
+      data-editing={editor ? '' : undefined}
+      data-edit-status={edit && edit.status !== 'saved' ? edit.status : undefined}
+      data-edit-error={edit?.status === 'failed' ? edit.error : undefined}
       aria-colindex={colIndex + 1}
       tabIndex={isActive ? 0 : -1}
       style={{ gridColumn: colIndex + 1, ...pinStyle(placement) }}
@@ -66,6 +82,12 @@ export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placem
       ) : (
         flexRender(column.columnDef.cell, cell.getContext())
       )}
+      {edit && STATUS_TEXT[edit.status] ? (
+        <span className="jdt-visually-hidden">
+          {`, ${STATUS_TEXT[edit.status]}${edit.status === 'failed' && edit.error ? `: ${edit.error}` : ''}`}
+        </span>
+      ) : null}
+      {editor}
     </div>
   );
 }, sameCell);

@@ -3,6 +3,8 @@ import type { ColumnType } from './columnMeta';
 import { searchableColumns, searchStrings, sortKeys } from './columnKeys';
 import { globalSearch } from './filterFns';
 import { dataTableSortFns } from './sortFns';
+import { activeFrozen } from './editOverlay';
+import { gridPrivate } from './tableOptions';
 
 const GRID_SORT_TYPES = new Map<unknown, ColumnType>([
   [dataTableSortFns.jdtText, 'text'],
@@ -24,14 +26,35 @@ export function createDataTableSortedRowModel() {
       feature: 'rowSortingFeature',
       table,
       fnName: 'table.getSortedRowModel',
-      memoDeps: () => [table.atoms.sorting?.get(), table.getPreSortedRowModel()],
-      fn: () => sortRowModel(table),
+      memoDeps: () => {
+        const overlay = gridPrivate(table).overlay;
+        return [table.atoms.sorting?.get(), table.getPreSortedRowModel(), overlay?.version, activeFrozen(table, overlay)];
+      },
+      fn: () => {
+        const frozen = activeFrozen(table, gridPrivate(table).overlay);
+        return frozen ? frozenRowModel(table, frozen) : sortRowModel(table);
+      },
     });
 }
 
 type SortKey =
   | { kind: 'keys'; keys: Float64Array; distinct: number; dir: number; undef: unknown }
   | { kind: 'fn'; id: string; fn: (a: Row<any, any>, b: Row<any, any>, id: string) => number; dir: number; undef: unknown };
+
+/**
+ * While rows are frozen (R64), the order on screen at the first edit, with
+ * rows that arrived since and pass the filters at the end.
+ */
+function frozenRowModel(table: AnyTable, frozen: { ids: string[]; set: Set<string> }): RowModel<any, any> {
+  const pre: RowModel<any, any> = table.getPreSortedRowModel();
+  const rows: Row<any, any>[] = [];
+  for (const id of frozen.ids) {
+    const row = pre.rowsById[id];
+    if (row) rows.push(row);
+  }
+  for (const row of pre.rows) if (!frozen.set.has(row.id)) rows.push(row);
+  return { rows, flatRows: rows, rowsById: pre.rowsById };
+}
 
 function sortRowModel(table: AnyTable): RowModel<any, any> {
   const pre: RowModel<any, any> = table.getPreSortedRowModel();
@@ -165,6 +188,9 @@ export function createDataTableFilteredRowModel() {
         table.atoms.globalFilter?.get(),
         // Hiding a column changes which columns the search looks in.
         table.atoms.columnVisibility?.get(),
+        gridPrivate(table).overlay?.version,
+        // A sort releases the frozen rows, which must then pass the filters again.
+        activeFrozen(table, gridPrivate(table).overlay),
       ],
       fn: () => filterRowModel(table),
     });
@@ -178,6 +204,7 @@ function filterRowModel(table: AnyTable): RowModel<any, any> {
   const globalFilter: unknown = table.atoms.globalFilter?.get();
   const query = globalFilter == null ? '' : (globalSearch.resolveFilterValue!(globalFilter) as string);
   const rows = pre.flatRows;
+  const frozen = activeFrozen(table, gridPrivate(table).overlay);
   if (!pre.rows.length || (!columnFilters?.length && !query)) {
     // With nothing filtered every row passes; one shared empty map per field
     // avoids allocating two objects per row on every data load.
@@ -217,7 +244,8 @@ function filterRowModel(table: AnyTable): RowModel<any, any> {
       flags.__global__ = found;
       if (!found) pass = false;
     }
-    if (pass) {
+    // A frozen row stays on screen until the sort, filters or search change (R64).
+    if (pass || frozen?.set.has(row.id)) {
       kept.push(row);
       byId[row.id] = row;
     }

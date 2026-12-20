@@ -1,3 +1,5 @@
+import type { CellEditsState } from './editing/editState';
+import type { CellChange, EditMode, SaveEditsResult } from './editing/types';
 import type {
   ColumnDef,
   ColumnFiltersState,
@@ -34,6 +36,10 @@ export interface DataTableTheme {
   surface: string;
   inputBackground: string;
   inputBorder: string;
+  /** Marks unsaved edits. */
+  warning: string;
+  /** Marks failed saves and rejected values. */
+  danger: string;
 }
 
 /** The TanStack table the grid runs on. */
@@ -43,6 +49,10 @@ export type DataTableInstance<TData extends RowData> = ReactTable<DataTableFeatu
 export interface DataTableHandle<TData extends RowData> {
   /** The underlying TanStack table, for anything the grid doesn't cover. */
   table: DataTableInstance<TData>;
+  /** Save every held edit (Save-button mode), as the toolbar's Save does. */
+  saveEdits: () => Promise<void>;
+  /** Drop every held edit without asking, restoring the old values. */
+  discardEdits: () => void;
 }
 
 /** Table options the grid owns. Apps set these through the grid's own props instead. */
@@ -154,6 +164,22 @@ export interface DataTableProps<TData extends RowData> {
   pagination?: PaginationState;
   onPaginationChange?: (pagination: PaginationState) => void;
   initialPagination?: PaginationState;
+
+  /**
+   * Turn on editing for columns with `meta.edit`: save each edit straight
+   * away, or hold edits until Save. Off when unset. Needs `getRowId`.
+   */
+  editMode?: EditMode;
+  /** Immediate mode: save one change. Reject (or throw) to mark the cell failed with the error's message. */
+  onCellEdit?: (change: CellChange<TData>) => void | Promise<void>;
+  /** Save-button mode: save every held change. Reject, or return the ones that failed. */
+  onSaveEdits?: (changes: CellChange<TData>[]) => SaveEditsResult | Promise<SaveEditsResult>;
+  /** Show Save and Discard in the toolbar in Save-button mode. Defaults to true; use the ref's `saveEdits()` and `discardEdits()` for your own buttons. */
+  editToolbar?: boolean;
+  /** Unsaved and saving edits, by row id then column id. */
+  cellEdits?: CellEditsState;
+  onCellEditsChange?: (edits: CellEditsState) => void;
+  initialCellEdits?: CellEditsState;
 
   /** Other TanStack table options, passed through. */
   tableOptions?: DataTablePassThroughOptions<TData>;

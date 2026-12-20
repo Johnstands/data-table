@@ -141,14 +141,14 @@ Product Contract preservation: Product Contract unchanged; R84's "stays usable" 
 ### Key Technical Decisions
 
 - KTD1. **A builder module apart from the grid.** `src/export/csv.ts` turns rows, an ordered column list and a value function into CSV text, with no React and no TanStack table. The grid's job is only to choose the rows, columns and values for the requested options. This keeps quoting, formula protection and speed testable as plain unit tests. Governs R77–R82, R84.
-- KTD2. **The build runs in time slices.** The builder processes rows in batches and yields to the browser between batches (about 8 ms each), so `exportCsv()` and `getCsv()` return promises and the grid keeps scrolling during a large export. Governs R84.
+- KTD2. **The build runs in back-to-back time slices.** The builder processes rows in batches of up to about 40 ms (under U5's 50 ms long-frame gate) and yields between them with a macrotask (`MessageChannel`, falling back to `setTimeout(0)`), not idle callbacks. Idle-time slicing, as the background search build uses, takes 5.3 s of wall clock for a pass of similar size at 4× (`bench/README.md`), far past R84's 1 s. `exportCsv()` and `getCsv()` return promises, and the grid keeps scrolling during a large export. Governs R84.
 - KTD3. **"Selected rows" means selected rows the view shows, in the view's order.** A row selected and then hidden by a filter is not exported. (session-settled: user-approved — chosen over also appending selected rows that the filters hide) Refines R73, R74; matches AE8.
 - KTD4. **"All data" keeps the app's data order.** It ignores the view, so it ignores sorting too. (session-settled: user-approved) Refines R73.
 - KTD5. **Formula protection looks at the underlying value.** Only cells whose underlying value is text, not a number, get the leading apostrophe; in shown-text mode a number formatted as "-₱50" stays as it is. (session-settled: user-approved) Refines R81; matches AE10.
 - KTD6. **The column-group header row puts each group's name over its first column** and leaves the rest of its span blank, since CSV can't merge cells. (session-settled: user-approved) Refines R76.
 - KTD7. **Date columns export the day only** (2026-12-20); a full date and time keeps its original form. (session-settled: user-approved) Refines R77.
-- KTD8. **API names.** The `exportButton` prop shows the toolbar button; `ref.exportCsv(options)` downloads; `ref.getCsv(options)` returns `{ csv, rowCount, unsavedEdits }`. Options: `rows` (`'view' | 'selected' | 'page' | 'all'`, default `'view'`), `values` (`'data' | 'formatted'`, default `'data'`), `fileName`, `columnGroups` (default false), `protectFormulas` (default true). Column meta gains `exportable?: boolean` and `exportValue?: (row) => unknown`. These follow the existing prop style (`editToolbar`, `searchable`, `format`). Resolves the deferred naming question.
-- KTD9. **Rows and columns come from what the grid already computes.** View rows are the pre-pagination row model the grid renders from, which already includes rows held in place after an edit (cell editing R64). Page rows are the current row model. Column order comes from the column layout's placements, which already put left-pinned, middle and right-pinned columns in on-screen order and include only visible columns. Values come from `row.getValue()`, which already returns edited values. No second copy of the sort, filter or column order is built. Governs R72, R75, R80.
+- KTD8. **API names.** The `exportButton` prop shows the toolbar button; `ref.exportCsv(options)` downloads; `ref.getCsv(options)` returns a promise of `{ csv, rowCount, unsavedEdits }`. Options: `columns` (column ids to export, in that order; defaults to the on-screen columns, as the Scope Boundaries promise), `rows` (`'view' | 'selected' | 'page' | 'all'`, default `'view'`), `values` (`'data' | 'formatted'`, default `'data'`), `fileName`, `columnGroups` (default false), `protectFormulas` (default true). Column meta gains `exportable?: boolean` and `exportValue?: (row) => unknown`. These follow the existing prop style (`editToolbar`, `searchable`, `format`). Resolves the deferred naming question.
+- KTD9. **Rows and columns come from what the grid already computes.** View rows are the pre-pagination row model the grid renders from, which already includes rows held in place after an edit (cell editing R64). Page rows are the current row model. Column order comes from the column layout's placements, which already put left-pinned, middle and right-pinned columns in on-screen order and include only visible columns. Values come from `row.getValue()`, which already returns edited values. No second copy of the sort, filter or column order is built. Because the build spans several slices, the export captures its row list, column list and the edit state at the start, and reads values against that captured edit state, so a save, refetch or filter change mid-export can't mix two states in one file or make `unsavedEdits` disagree with the values written. Governs R72, R75, R80.
 - KTD10. **The download is a Blob.** A Blob of the byte-order mark plus the CSV text, typed `text/csv;charset=utf-8`, downloads through a temporary link with a `download` name; the object URL is revoked afterwards. Lines end in CRLF and fields are quoted only when they hold a comma, quote, CR or LF (RFC 4180). Governs R82.
 
 ### High-Level Technical Design
@@ -201,13 +201,14 @@ U1 (builder) and U2 (API and types) first; U3 (collecting rows and columns) need
   1. A cell formatter: blank values become empty fields; numbers are written plainly without locale formatting; date-column values become the day string the grid already uses (`dayStringOf` in `src/engine/values.ts`); booleans become `true`/`false`; other values use `String()`.
   2. Quoting per RFC 4180, and formula protection for text values starting with `=`, `+`, `-`, `@`, tab or CR.
   3. Header row from column names, plus the optional group row (KTD6).
-  4. Build in batches with a yield between them, returning a promise of the text.
-- **Patterns to follow:** The idle-time background search build in `src/engine/backgroundSearch.ts` for yielding; `displayText` and `dayStringOf` in `src/engine/values.ts` for value-to-text.
+  4. Build in batches with a yield between them (KTD2), returning a promise of the text.
+  5. Keep the per-cell path free of per-cell allocation: resolve each column's type, formatter and `exportValue` once per column, and build each row with one join, so 2 million cells fit in about 1 s at 4× slowdown.
+- **Patterns to follow:** `src/engine/backgroundSearch.ts` for the cancel-and-resume shape only, not its idle-callback scheduling; `displayText` and `dayStringOf` in `src/engine/values.ts` for value-to-text.
 - **Test scenarios:**
   - A value with a comma, a quote and a line break comes out quoted, with the quote doubled.
   - Blank, `null` and `undefined` cells are empty fields; `0` and `false` are not blank.
   - The number `-5` is written as `-5`; the text `-5` and `=SUM(A1)` get the leading apostrophe; with protection off, neither changes.
-  - A date-column value `2026-12-20T00:00:00Z` (or a Date) exports as `2026-12-20`.
+  - With `TZ` pinned as in `src/engine/values.test.ts`, a date-column value `2026-12-20T12:00:00Z` (or the same Date) exports per KTD7.
   - Group row: groups spanning 2 and 3 columns put their names in columns 1 and 3, with blanks elsewhere.
   - 50,000 rows build to the same text in batches as in one pass.
 - **Verification:** `npm test` passes.
@@ -236,7 +237,7 @@ U1 (builder) and U2 (API and types) first; U3 (collecting rows and columns) need
 - **Dependencies:** U1, U2.
 - **Files:** `src/export/collect.ts` (new), `src/export/download.ts` (new), `src/DataTable.tsx`, `src/export.browser.test.tsx` (new).
 - **Approach:**
-  1. Choose rows per KTD3, KTD4 and KTD9, and columns from the layout placements without the select column and `exportable: false` columns.
+  1. Choose rows per KTD3, KTD4 and KTD9, and columns from the layout placements without the select column and `exportable: false` columns, or from the `columns` option when given (unknown ids ignored).
   2. Pick each value: `exportValue`, else the shown text (the column's `format` through `displayText`) in formatted mode, else the data value.
   3. Count unsaved edits among the exported cells.
   4. Wire `getCsv` and `exportCsv` onto the ref; `exportCsv` builds the Blob and downloads (KTD10) with the default file name from `aria-label` plus the local date.
@@ -249,6 +250,7 @@ U1 (builder) and U2 (API and types) first; U3 (collecting rows and columns) need
   - Covers AE9: in Save-button mode with 3 unsaved edits, the CSV has the edited values and `unsavedEdits` is 3.
   - Covers AE11: with `values: 'formatted'`, a fee formatted as ₱1,200 exports `₱1,200`; a column with `exportValue` exports that value in both modes.
   - A column with `exportable: false` and the selection checkbox are absent.
+  - `columns: ['name', 'church']` exports those two columns in that order, including a hidden one.
   - A header that is a function exports the column id.
   - `exportCsv()` downloads a file named `People-<today>.csv` whose content starts with the byte-order mark, and a given `fileName` is used as is.
 - **Verification:** `npm run test:browser` passes.
@@ -260,15 +262,20 @@ U1 (builder) and U2 (API and types) first; U3 (collecting rows and columns) need
 - **Dependencies:** U3.
 - **Files:** `src/layout/Toolbar.tsx`, `src/DataTable.tsx`, `src/styles/styles.css`, `src/export.browser.test.tsx`.
 - **Approach:**
-  1. With `exportButton`, an "Export CSV" button in the toolbar. With no rows selected it exports the view directly. With rows selected it opens a small menu: "Visible rows (N)" and "Selected rows (M)".
-  2. Announce the result in the live region ("Exported 1,234 rows").
+  1. With `exportButton`, an "Export CSV" button in the toolbar. With no rows selected it exports the view directly. With rows selected it opens a small menu: "Visible rows (N)" and "Selected rows (M)", where N is the view's row count and M the number of selected rows the view shows (the rows actually exported, KTD3).
+  2. The menu is a `role="menu"` with `menuitem` items; the button has `aria-haspopup="menu"` and `aria-expanded`; focus starts on the first item, and Tab or Escape closes it.
+  3. While an export runs, the button is disabled with `aria-busy="true"` and ignores repeat clicks; a failed export announces "Export failed" and re-enables it.
+  4. Announce the result in the live region: "Exported 1,234 rows", plus ", including 3 unsaved edits" when any went in (R80). An empty view still downloads a header-only file and announces "Exported 0 rows", matching `getCsv()`.
 - **Patterns to follow:** The Columns button and its popover menu in `src/layout/ColumnsChooser.tsx` and `src/layout/Toolbar.tsx`; the live-region announcements in `src/a11y/LiveRegion.tsx`.
 - **Test scenarios:**
   - Without `exportButton`, the toolbar has no export button.
   - With no selection, clicking exports the view.
   - Covers AE8 (button half): with 12 rows selected, the menu offers both choices with their counts, and Selected rows exports those 12.
   - The menu works from the keyboard: Enter opens it, arrow keys move, Escape closes it and returns focus.
-  - After an export, the live region says how many rows were exported.
+  - After an export, the live region says how many rows were exported, and mentions unsaved edits when any went in.
+  - A second click while an export runs starts no second download; a builder error announces "Export failed" and re-enables the button.
+  - With every row filtered out, the button downloads a header-only file and announces "Exported 0 rows".
+  - With 12 rows selected and 3 of them filtered out, the menu reads "Selected rows (9)".
   - The button and menu pass the axe checks the other toolbar tests run.
 - **Verification:** `npm run test:browser` and `npm run test:fixtures` pass.
 

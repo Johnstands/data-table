@@ -27,6 +27,7 @@ export {
   type SaveEditsResult,
 } from './editing/types';
 export type { CellEdit, CellEditStatus, CellEditsState } from './editing/editState';
+export type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 export type {
   ColorScheme,
   DataTableHandle,

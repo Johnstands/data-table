@@ -70,7 +70,11 @@ import {
 } from './selection/selection';
 import { useControllableState } from './state/useControllableState';
 import { CellEditor, acceptsTypedKey, editorKindOf } from './editing/CellEditor';
-import { changesText } from './editing/editState';
+import { NO_EDITS, changesText } from './editing/editState';
+import { collectExport, defaultFileName } from './export/collect';
+import { buildCsv } from './export/csv';
+import { downloadCsv } from './export/download';
+import type { CsvResult, ExportCsvOptions } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
 
@@ -350,12 +354,6 @@ export function DataTable<TData extends RowData>(
     nameOf,
   });
 
-  useImperativeHandle(
-    props.ref,
-    () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits }),
-    [table, editing.saveEdits, editing.discardEdits],
-  );
-
   // Build the quick-search text in idle time after data loads, so the first
   // search doesn't pay for it.
   useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared, columnVisibility]);
@@ -424,6 +422,47 @@ export function DataTable<TData extends RowData>(
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+
+  const rowSelectionRef = useRef(rowSelection);
+  rowSelectionRef.current = rowSelection;
+  const getCsv = useCallback(
+    async (options?: ExportCsvOptions): Promise<CsvResult> => {
+      const collected = collectExport(
+        {
+          table,
+          displayIds: layoutRef.current.placements.map((p) => p.id),
+          edits: editOverlay?.edits ?? NO_EDITS,
+          rowSelection: rowSelectionRef.current,
+          nameOf,
+        },
+        options,
+      );
+      const csv = await buildCsv({
+        rows: collected.rows,
+        columns: collected.columns,
+        groupRow: collected.groupRow,
+        protectFormulas: options?.protectFormulas ?? true,
+      });
+      return { csv, rowCount: collected.rows.length, unsavedEdits: collected.unsavedEdits };
+    },
+    [table, editOverlay, nameOf],
+  );
+  const ariaLabel = props['aria-label'];
+  const exportCsv = useCallback(
+    async (options?: ExportCsvOptions): Promise<CsvResult> => {
+      const result = await getCsv(options);
+      downloadCsv(result.csv, options?.fileName ?? defaultFileName(ariaLabel));
+      return result;
+    },
+    [getCsv, ariaLabel],
+  );
+
+  useImperativeHandle(
+    props.ref,
+    () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits, exportCsv, getCsv }),
+    [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv],
+  );
+
 
   const [menu, setMenu] = useState<Menu>(null);
   const menuColId = menu && 'colId' in menu ? menu.colId : null;

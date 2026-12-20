@@ -1,3 +1,4 @@
+import { changesText } from '../editing/editState';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
 import { ColumnsIcon } from './icons';
 
@@ -19,6 +20,15 @@ interface ToolbarProps {
   onToggleColumns: () => void;
   /** "3 selected", shown when rows are selected. */
   selectedNote?: string;
+  /** Save-button mode with unsaved edits: the count and the Save and Discard buttons. */
+  edits?: {
+    count: number;
+    saving: boolean;
+    onSave: () => void;
+    onDiscard: () => void;
+    discardOpen: boolean;
+    discardButtonRef: { current: HTMLButtonElement | null };
+  };
 }
 
 export function Toolbar(p: ToolbarProps) {
@@ -38,6 +48,37 @@ export function Toolbar(p: ToolbarProps) {
         }}
       />
       <div className="jdt-toolbar-end">
+        {p.edits ? (
+          <div className="jdt-edit-bar" role="group" aria-label="Unsaved changes">
+            <span className="jdt-edit-note" data-saving={p.edits.saving || undefined}>
+              {p.edits.saving
+                ? 'Saving…'
+                : changesText(p.edits.count, 'unsaved')}
+            </span>
+            <button
+              ref={p.edits.discardButtonRef}
+              type="button"
+              className="jdt-button"
+              data-variant="subtle"
+              data-menu-toggle=""
+              aria-haspopup="dialog"
+              aria-expanded={p.edits.discardOpen}
+              disabled={p.edits.saving}
+              onClick={p.edits.onDiscard}
+            >
+              Discard
+            </button>
+            <button
+              type="button"
+              className="jdt-button"
+              data-variant="primary"
+              disabled={p.edits.saving || p.edits.count === 0}
+              onClick={p.edits.onSave}
+            >
+              Save
+            </button>
+          </div>
+        ) : null}
         {p.selectedNote ? <span className="jdt-filtered-note">{p.selectedNote}</span> : null}
         {p.filtered ? (
           <>

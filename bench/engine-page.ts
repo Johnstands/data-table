@@ -10,7 +10,7 @@ import { BENCH_COLUMNS, generateRows, type BenchRow } from './generate';
 
 const features = tableFeatures({ ...dataTableFeatures, coreReactivityFeature: storeReactivityBindings() });
 
-function makeTable(data: BenchRow[]) {
+function makeTable(data: BenchRow[], grid?: Record<string, unknown>) {
   const types = detectColumnTypes(BENCH_COLUMNS as any, data);
   const table = constructTable({
     ...GRID_TABLE_OPTIONS,
@@ -20,6 +20,7 @@ function makeTable(data: BenchRow[]) {
     getRowId: (r: BenchRow) => r.id,
     // As in the grid without `paginated`: every row, no pages.
     manualPagination: true,
+    ...(grid ? { _jdtGrid: grid } : {}),
   } as any) as any;
   table.getRowModel(); // the unsorted, unfiltered first render
   return table;
@@ -123,6 +124,34 @@ export async function runEngineBench(): Promise<{ results: Record<string, number
   }
   results['replace all data, then sort (median of 3)'] = median(replaceRuns);
   info['replace all data, then sort, slowest of 3'] = Math.max(...replaceRuns);
+  // Editing grids (editMode set): the app saves one cell and passes a new
+  // array that keeps every other row object. Median of three, sorted by name.
+  const saveRuns: number[] = [];
+  const refetchRuns: number[] = [];
+  for (let run = 0; run < 3; run++) {
+    const editing = makeTable(data, { reuseRows: true });
+    editing.setSorting([{ id: 'name', desc: false }]);
+    editing.getRowModel();
+    const at = 500 + run;
+    const next = data.slice();
+    next[at] = { ...data[at], name: `Zed Edited ${run}` };
+    saveRuns.push(
+      time(() => {
+        editing.setOptions((prev: any) => ({ ...prev, data: next }));
+        editing.getRowModel();
+      }),
+    );
+    // The same save, but the app refetches every row as new objects.
+    const refetched = next.map((r) => ({ ...r }));
+    refetchRuns.push(
+      time(() => {
+        editing.setOptions((prev: any) => ({ ...prev, data: refetched }));
+        editing.getRowModel();
+      }),
+    );
+  }
+  results['editing: save one cell, app replaces one row, sorted (median of 3)'] = median(saveRuns);
+  results['editing: save one cell, app refetches every row, sorted (median of 3)'] = median(refetchRuns);
   // Not a Success Criteria action: a reload while a filter, a search and a
   // sort are all active, so every key is rebuilt at once. Reported, not gated.
   const second = generateRows(100_000, 11);

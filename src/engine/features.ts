@@ -18,6 +18,7 @@ import {
 import type { RowData } from '@tanstack/react-table';
 import type { DataTableColumnMeta } from './columnMeta';
 import { dataTableFilterFns } from './filterFns';
+import { createDataTableCoreRowModel } from './coreRowModel';
 import { createDataTableFilteredRowModel, createDataTableSortedRowModel } from './rowModels';
 import { dataTableSortFns } from './sortFns';
 
@@ -36,6 +37,7 @@ export const dataTableFeatures = tableFeatures({
   columnFacetingFeature,
   rowSelectionFeature,
   rowPaginationFeature,
+  coreRowModel: createDataTableCoreRowModel(),
   filteredRowModel: createDataTableFilteredRowModel(),
   sortedRowModel: createDataTableSortedRowModel(),
   facetedRowModel: createFacetedRowModel(),

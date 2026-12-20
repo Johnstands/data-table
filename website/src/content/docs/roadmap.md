@@ -25,11 +25,14 @@ This is the current plan, not a promise of dates or of order.
 - [Pagination](../guides/pagination/) as an option alongside virtual scrolling
 - All of the above as controlled or uncontrolled state, so a user's arrangement can be saved
 
+**0.3 (in progress):**
+- [Cell editing](../guides/editing/): text, number, date and select editors, or your own; saved right away or with a Save button; validation; failed saves kept with their message
+
 ## Planned
 
 | Release | What it adds |
 |---|---|
-| **0.3: editing and export** | Editing cells in place (text, number, date and select editors); CSV export |
+| **0.3: export** | CSV export, finishing release 0.3 |
 | **0.4: row details** | Expandable rows that show a nested grid or any custom panel |
 | **0.5: server mode** | Your code fetches each sort, filter or page from a database; the grid shows what it returns |
 

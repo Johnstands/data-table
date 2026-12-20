@@ -36,7 +36,7 @@ import { startBackgroundSearchBuild } from './engine/backgroundSearch';
 import { detectColumnTypes, prepareColumns } from './engine/columns';
 import { distinctValues } from './engine/distinct';
 import { dataTableFeatures } from './engine/features';
-import { GRID_TABLE_OPTIONS } from './engine/tableOptions';
+import { GRID_TABLE_OPTIONS, gridPrivateOptions } from './engine/tableOptions';
 import { ChecklistFilter } from './filtering/ChecklistFilter';
 import { ConditionsFilter } from './filtering/ConditionsFilter';
 import { FilterMenu } from './filtering/FilterMenu';
@@ -69,6 +69,9 @@ import {
   type SelectionApi,
 } from './selection/selection';
 import { useControllableState } from './state/useControllableState';
+import { CellEditor, acceptsTypedKey, editorKindOf } from './editing/CellEditor';
+import { changesText } from './editing/editState';
+import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
 
 /** Row and header heights per density, in pixels. The CSS reads them from inline variables. */
@@ -105,9 +108,11 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   surface: '--jdt-surface',
   inputBackground: '--jdt-input-bg',
   inputBorder: '--jdt-input-border',
+  warning: '--jdt-warning',
+  danger: '--jdt-danger',
 };
 
-type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | null;
+type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | null;
 type AnyColumn = Column<typeof dataTableFeatures, any, unknown>;
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
@@ -199,7 +204,10 @@ export function DataTable<TData extends RowData>(
     pageSizeOptions = DEFAULT_PAGE_SIZES,
     enableColumnResizing = true,
     enableColumnReordering = true,
+    editMode,
+    editToolbar = true,
   } = props;
+  const editOverlay = useEditOverlay(editMode, getRowId);
   const selectionOn = selectionMode === 'single' || selectionMode === 'multiple';
 
   const gridId = useId();
@@ -265,7 +273,7 @@ export function DataTable<TData extends RowData>(
     return [detected, JSON.stringify(detected)] as const;
   }, [allColumns, data]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const prepared = useMemo(() => prepareColumns(allColumns, types), [allColumns, typesKey]);
+  const prepared = useMemo(() => prepareColumns(allColumns, types, editOverlay), [allColumns, typesKey, editOverlay]);
 
   // The selection column is always first among the start-pinned columns.
   const userPinning = useMemo(() => withoutSelect(columnPinning), [columnPinning]);
@@ -314,9 +322,39 @@ export function DataTable<TData extends RowData>(
     onRowSelectionChange: (u: Updater<RowSelectionState>) => setRowSelection((prev) => functionalUpdate(u, prev) ?? {}),
     onPaginationChange: (u: Updater<PaginationState>) =>
       setPagination((prev) => functionalUpdate(u, prev) ?? DEFAULT_PAGINATION),
+    // The grid's private settings for its own row models (see tableOptions.ts).
+    ...(gridPrivateOptions(editOverlay) as object),
   });
 
-  useImperativeHandle(props.ref, () => ({ table: table as any }), [table]);
+  const [announcement, setAnnouncement] = useState('');
+  const nameOf = useCallback(
+    (id: string) => {
+      const def = table.getColumn(id)?.columnDef.header;
+      return typeof def === 'string' ? def : id;
+    },
+    [table],
+  );
+
+  const editing = useEditing<TData>({
+    table,
+    overlay: editOverlay,
+    editMode,
+    getRowId,
+    data,
+    cellEdits: props.cellEdits,
+    initialCellEdits: props.initialCellEdits,
+    onCellEditsChange: props.onCellEditsChange,
+    onCellEdit: props.onCellEdit,
+    onSaveEdits: props.onSaveEdits,
+    announce: setAnnouncement,
+    nameOf,
+  });
+
+  useImperativeHandle(
+    props.ref,
+    () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits }),
+    [table, editing.saveEdits, editing.discardEdits],
+  );
 
   // Build the quick-search text in idle time after data loads, so the first
   // search doesn't pay for it.
@@ -388,17 +426,9 @@ export function DataTable<TData extends RowData>(
   layoutRef.current = layout;
 
   const [menu, setMenu] = useState<Menu>(null);
-  const menuColId = menu && menu.kind !== 'columns' ? menu.colId : null;
+  const menuColId = menu && 'colId' in menu ? menu.colId : null;
+  const discardButtonRef = useRef<HTMLButtonElement>(null);
   const menuColIndex = menuColId ? colIds.indexOf(menuColId) : -1;
-
-  const [announcement, setAnnouncement] = useState('');
-  const nameOf = useCallback(
-    (id: string) => {
-      const def = table.getColumn(id)?.columnDef.header;
-      return typeof def === 'string' ? def : id;
-    },
-    [table],
-  );
 
   // --- Selection ---------------------------------------------------------
   const anchorRef = useRef<string | null>(null);
@@ -510,6 +540,15 @@ export function DataTable<TData extends RowData>(
     onOpenMenu: (colId) => {
       if (colId !== SELECT_COLUMN_ID) setMenu({ kind: 'column', colId });
     },
+    isEditable: (cell: ActiveCell) => cell.rowId !== null && editing.canEdit(cell.rowId, cell.colId),
+    onStartEdit: (cell: ActiveCell, typed?: string) => {
+      if (cell.rowId === null || !editing.canEdit(cell.rowId, cell.colId)) return false;
+      const column = table.getColumn(cell.colId) as AnyColumn | undefined;
+      const kind = editorKindOf(editConfigOf(column)!, metaOf(column)?.type ?? 'text');
+      if (typed !== undefined && !acceptsTypedKey(kind, typed)) return false;
+      // A date input can't start from one typed digit; it opens on the value instead.
+      return editing.startEdit(cell.rowId, cell.colId, kind === 'date' ? undefined : typed);
+    },
     onSpace: (cell: ActiveCell, shift: boolean) => {
       if (!selectionOn) return false;
       if (cell.rowId === null) {
@@ -521,6 +560,75 @@ export function DataTable<TData extends RowData>(
       return true;
     },
   });
+
+  // --- Editing ----------------------------------------------------------
+  const commitEditor = (value: unknown, move: CommitMove): string | null => {
+    const open = editing.open;
+    if (!open) return null;
+    const message = editing.commitEdit(open.rowId, open.colId, value);
+    if (message) return message;
+    if (move !== 'stay') {
+      const r = rowIds.indexOf(open.rowId);
+      const c = colIds.indexOf(open.colId);
+      const nr = move === 'down' ? Math.min(rowIds.length - 1, r + 1) : move === 'up' ? Math.max(0, r - 1) : r;
+      const nc = move === 'right' ? Math.min(colIds.length - 1, c + 1) : move === 'left' ? Math.max(0, c - 1) : c;
+      focus.focusCell({ rowId: rowIds[nr] ?? open.rowId, colId: colIds[nc] ?? open.colId });
+    }
+    return null;
+  };
+  const cancelEditor = () => {
+    editing.cancelEdit();
+    focus.focusActive();
+  };
+  const editorFor = (rowId: string, colId: string, original: unknown) => {
+    const open = editing.open;
+    if (!open || open.rowId !== rowId || open.colId !== colId) return undefined;
+    const column = table.getColumn(colId) as AnyColumn | undefined;
+    const config = editConfigOf(column);
+    if (!config) return undefined;
+    return (
+      <CellEditor
+        key={`${rowId}:${colId}`}
+        config={config}
+        type={metaOf(column)?.type ?? 'text'}
+        initial={open.initial}
+        typed={open.typed}
+        row={original}
+        columnId={colId}
+        label={`Edit ${nameOf(colId)}`}
+        onCommit={commitEditor}
+        onCancel={cancelEditor}
+      />
+    );
+  };
+  // Which displayed columns have editing settings, so cells can show the cue.
+  const editConfigs = useMemo(
+    () => (editing.on ? colIds.map((id) => editConfigOf(table.getColumn(id))) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editing.on, table, prepared, colIds],
+  );
+  // On touch, tapping the cell that already has focus edits.
+  const cellAt = (target: EventTarget): { rowId: string; colId: string } | null => {
+    const el = (target as HTMLElement).closest?.<HTMLElement>('[data-jdt-cell]');
+    if (!el || el.dataset.header === 'true' || el.hasAttribute('data-editing')) return null;
+    if ((target as HTMLElement).closest('.jdt-editor')) return null;
+    return { rowId: el.dataset.rowId ?? '', colId: el.dataset.colId ?? '' };
+  };
+  const tapOnActive = useRef(false);
+  const onGridDoubleClick = (event: React.MouseEvent) => {
+    const at = cellAt(event.target);
+    if (at && editing.startEdit(at.rowId, at.colId)) event.preventDefault();
+  };
+  const onGridPointerDown = (event: React.PointerEvent) => {
+    const el = (event.target as HTMLElement).closest?.('[data-jdt-cell]');
+    tapOnActive.current = event.pointerType === 'touch' && !!el?.hasAttribute('data-active');
+  };
+  const onGridPointerUp = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'touch' || !tapOnActive.current) return;
+    tapOnActive.current = false;
+    const at = cellAt(event.target);
+    if (at) editing.startEdit(at.rowId, at.colId);
+  };
 
   const pinnedIndexes = useMemo(() => layout.placements.flatMap((p, i) => (p.pin ? [i] : [])), [layout]);
   const virtual = useGridVirtualizers({
@@ -716,6 +824,7 @@ export function DataTable<TData extends RowData>(
       setMenu(null);
       if (!returnFocus || !current) return;
       if (current.kind === 'columns') columnsButtonRef.current?.focus();
+      else if (current.kind === 'discard') discardButtonRef.current?.focus();
       else focus.focusCell({ rowId: null, colId: current.colId });
     },
     [menu, focus],
@@ -807,6 +916,7 @@ export function DataTable<TData extends RowData>(
   const getMenuAnchor = useCallback(() => {
     if (!menu) return null;
     if (menu.kind === 'columns') return columnsButtonRef.current;
+    if (menu.kind === 'discard') return discardButtonRef.current;
     return (
       gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(menu.colId)}"]`) ?? null
     );
@@ -910,6 +1020,18 @@ export function DataTable<TData extends RowData>(
           columnsButtonRef={columnsButtonRef}
           onToggleColumns={() => setMenu((m) => (m?.kind === 'columns' ? null : { kind: 'columns' }))}
           selectedNote={selectedCount ? `${selectedCount.toLocaleString()} selected` : undefined}
+          edits={
+            editMode === 'save-button' && editToolbar && (editing.unsavedCount > 0 || editing.saving)
+              ? {
+                  count: editing.unsavedCount,
+                  saving: editing.saving,
+                  onSave: () => void editing.saveEdits(),
+                  onDiscard: () => setMenu((m) => (m?.kind === 'discard' ? null : { kind: 'discard' })),
+                  discardOpen: menu?.kind === 'discard',
+                  discardButtonRef,
+                }
+              : undefined
+          }
         />
       ) : null}
       <SelectionContext.Provider value={selectionApi}>
@@ -927,6 +1049,9 @@ export function DataTable<TData extends RowData>(
             onKeyDown={focus.onKeyDown}
             onFocus={focus.onFocus}
             onMouseDown={focus.onMouseDown}
+            onDoubleClick={editing.on ? onGridDoubleClick : undefined}
+            onPointerDown={editing.on ? onGridPointerDown : undefined}
+            onPointerUp={editing.on ? onGridPointerUp : undefined}
           >
             <div ref={headRef} role="rowgroup" className="jdt-head">
               {groupRows.map((cells, level) => (
@@ -1000,6 +1125,7 @@ export function DataTable<TData extends RowData>(
                 const cells = row.getAllCells() as any[];
                 const isActiveRow = activeRowId === row.id;
                 const selected = selectionOn ? !!rowSelection[row.id] : undefined;
+                const rowEdits = editing.on ? editing.edits[row.id] : undefined;
                 return (
                   <div
                     key={row.id}
@@ -1015,8 +1141,12 @@ export function DataTable<TData extends RowData>(
                       const cell = cells[cellIndexes[vc.index]];
                       const placement = layout.placements[vc.index];
                       if (!cell || !placement) return null;
+                      const config = editConfigs?.[vc.index];
                       return (
                         <Cell
+                          edit={rowEdits?.[colId]}
+                          editable={isCellEditable(config, row.original)}
+                          editor={editing.open ? editorFor(row.id, colId, row.original) : undefined}
                           key={cell.id}
                           cell={cell}
                           rowId={row.id}
@@ -1095,6 +1225,32 @@ export function DataTable<TData extends RowData>(
             state={columnMenuState}
             onAction={(action) => runColumnAction(menu.colId, action)}
           />
+        </FilterMenu>
+      ) : null}
+      {menu?.kind === 'discard' ? (
+        <FilterMenu key="discard" id={menuId} ariaLabel="Discard changes" getAnchor={getMenuAnchor} onClose={closeMenu}>
+          <div className="jdt-confirm">
+            <p className="jdt-confirm-text">
+              Discard {changesText(editing.unsavedCount, 'unsaved')}?
+            </p>
+            <div className="jdt-confirm-actions">
+              <button type="button" className="jdt-button" onClick={() => closeMenu(true)}>
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="jdt-button"
+                data-variant="danger"
+                onClick={() => {
+                  editing.discardEdits();
+                  closeMenu(false);
+                  focus.focusActive();
+                }}
+              >
+                Discard
+              </button>
+            </div>
+          </div>
         </FilterMenu>
       ) : null}
       {menu?.kind === 'columns' ? (

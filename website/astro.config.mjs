@@ -36,6 +36,7 @@ export default defineConfig({
             { label: 'Column tools', slug: 'guides/column-tools' },
             { label: 'Row selection', slug: 'guides/selection' },
             { label: 'Pagination', slug: 'guides/pagination' },
+            { label: 'Cell editing', slug: 'guides/editing' },
             { label: 'Keyboard and screen readers', slug: 'guides/keyboard' },
             { label: 'Theming', slug: 'guides/theming' },
             { label: 'Saved views', slug: 'guides/saved-views' },

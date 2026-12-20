@@ -15,6 +15,18 @@ export {
   type TextOperator,
 } from './engine/filterState';
 export { DataTable } from './DataTable';
+export {
+  editable,
+  type BuiltInEditor,
+  type CellChange,
+  type CellEditorProps,
+  type ColumnEditConfig,
+  type EditMode,
+  type EditOption,
+  type FailedChange,
+  type SaveEditsResult,
+} from './editing/types';
+export type { CellEdit, CellEditStatus, CellEditsState } from './editing/editState';
 export type {
   ColorScheme,
   DataTableHandle,

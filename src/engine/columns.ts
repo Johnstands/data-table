@@ -1,6 +1,7 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import type { ColumnType, DataTableColumnMeta, FilterType } from './columnMeta';
 import { isBlank } from './values';
+import { NO_EDIT, overlayValue, type EditOverlay } from './editOverlay';
 
 type AnyColumnDef = ColumnDef<any, any, any> & {
   accessorKey?: string | number;
@@ -82,15 +83,28 @@ function filterFnFor(filter: FilterType, type: ColumnType): string {
   return { text: 'jdtTextConditions', number: 'jdtNumberConditions', date: 'jdtDateConditions' }[filter];
 }
 
+const RAW_READER = 'jdtReadRaw';
+
+/** The cell's value in the data, before any edit: what a change reports as `previousValue`. */
+export function rawValueOf(column: { columnDef?: unknown } | undefined, original: unknown, index: number): unknown {
+  const read = (column?.columnDef as Record<string, unknown> | undefined)?.[RAW_READER];
+  return typeof read === 'function' ? read(original, index) : undefined;
+}
+
 /**
  * Turns the app's TanStack column definitions into the ones the grid runs:
  * blank values become `undefined` so they sort last in both directions, and
  * each column gets the grid's sort and filter functions for its type. Anything
  * the app set explicitly on a column wins.
  */
-export function prepareColumns<T extends AnyColumnDef>(defs: readonly T[], types: Record<string, ColumnType>): T[] {
+
+export function prepareColumns<T extends AnyColumnDef>(
+  defs: readonly T[],
+  types: Record<string, ColumnType>,
+  overlay?: EditOverlay,
+): T[] {
   return defs.map((def) => {
-    if (def.columns) return { ...def, columns: prepareColumns(def.columns, types) };
+    if (def.columns) return { ...def, columns: prepareColumns(def.columns, types, overlay) };
     const id = columnIdOf(def);
     const read = readerOf(def);
     if (id === undefined || !read) return { ...def, enableSorting: def.enableSorting ?? false };
@@ -102,10 +116,17 @@ export function prepareColumns<T extends AnyColumnDef>(defs: readonly T[], types
       ...rest,
       id,
       meta,
-      accessorFn: (row: any, index: number) => {
-        const value = read(row, index);
-        return isBlank(value) ? undefined : value;
-      },
+      [RAW_READER]: read,
+      accessorFn: overlay
+        ? (row: any, index: number) => {
+            const edited = overlayValue(overlay, row, index, id);
+            const value = edited === NO_EDIT ? read(row, index) : edited;
+            return isBlank(value) ? undefined : value;
+          }
+        : (row: any, index: number) => {
+            const value = read(row, index);
+            return isBlank(value) ? undefined : value;
+          },
       sortUndefined: def.sortUndefined ?? 'last',
       sortDescFirst: def.sortDescFirst ?? false,
       sortFn: def.sortFn ?? SORT_FN[type],

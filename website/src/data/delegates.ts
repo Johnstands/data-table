@@ -13,7 +13,7 @@ export interface Delegate {
 
 const FIRST = ['Ana', 'Ben', 'Carla', 'David', 'Elena', 'Felix', 'Grace', 'Hana', 'Isaac', 'Joy', 'Karl', 'Lea', 'Mark', 'Nina', 'Oscar', 'Paula', 'Ruth', 'Sam', 'Tess', 'Uriel'];
 const LAST = ['Reyes', 'Santos', 'Cruz', 'Bautista', 'Garcia', 'Mendoza', 'Torres', 'Flores', 'Ramos', 'Villanueva', 'Castro', 'Aquino', 'Navarro', 'Domingo'];
-const CHURCHES = ['Grace Bible Church', 'Hope Community Church', 'New Life Fellowship', 'Calvary Baptist', 'Living Word Church', 'Cornerstone Chapel', 'Faith Baptist Church', 'Victory Christian Center'];
+export const CHURCHES = ['Grace Bible Church', 'Hope Community Church', 'New Life Fellowship', 'Calvary Baptist', 'Living Word Church', 'Cornerstone Chapel', 'Faith Baptist Church', 'Victory Christian Center'];
 
 export function makeDelegates(count: number, seed = 1): Delegate[] {
   let state = seed;

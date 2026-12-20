@@ -152,6 +152,18 @@ See [Pagination](../../guides/pagination/).
 | `pageSizeOptions` | `number[]` | `[25, 50, 100, 500]` | Sizes offered in the footer. |
 | `pagination` / `onPaginationChange` / `initialPagination` | `PaginationState` | `{ pageIndex: 0, pageSize: 50 }` | The page, counted from 0, and the page size. A new sort, filter or search goes back to page 1. |
 
+## Editing
+
+See [Cell editing](../../guides/editing/).
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `editMode` | [`EditMode`](../types/) | off | `'immediate'` saves each edit through `onCellEdit`; `'save-button'` holds edits for `onSaveEdits`. Only columns with `meta.edit` can be edited. Needs `getRowId`. |
+| `onCellEdit` | `(change: CellChange<TData>) => void \| Promise<void>` | | Immediate mode. Reject or throw to mark the cell failed with the error's message. |
+| `onSaveEdits` | `(changes: CellChange<TData>[]) => SaveEditsResult \| Promise<SaveEditsResult>` | | Save-button mode. Reject to fail them all, or return `{ failed: [{ rowId, columnId, error }] }` to fail some. |
+| `editToolbar` | `boolean` | `true` | Show the unsaved count, Save and Discard in the toolbar in Save-button mode. |
+| `cellEdits` / `onCellEditsChange` / `initialCellEdits` | [`CellEditsState`](../types/#cell-editing) | `{}` | Unsaved, saving and failed edits by row id, then column id: `{ d12: { name: { value: 'Ana', status: 'held' } } }`. |
+
 `ColumnSizingState`, `ColumnOrderState`, `ColumnPinningState`, `ColumnVisibilityState`, `RowSelectionState` and `PaginationState` are TanStack's types; import them from `@tanstack/react-table`. All of them are plain JSON.
 
 ## TanStack options
@@ -179,6 +191,8 @@ Pass `ref` to reach `table`, the TanStack v9 table the grid runs on. React 19 pa
 ```ts
 interface DataTableHandle<TData> {
   table: DataTableInstance<TData>;
+  saveEdits: () => Promise<void>;  // Save every unsaved edit, as the toolbar's Save does
+  discardEdits: () => void;        // Drop every unsaved edit without asking
 }
 ```
 

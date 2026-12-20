@@ -1,0 +1,133 @@
+---
+title: Cell editing
+description: Let users edit cells in place, saved right away or with a Save button.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Editing from '../../../examples/Editing.tsx';
+import source from '../../../examples/Editing.tsx?raw';
+
+Editing is off unless you set `editMode`, and then only columns you mark with `meta.edit` can be edited. Choose how edits are saved:
+
+- **`'immediate'`** saves each edit as soon as it's made, through `onCellEdit`.
+- **`'save-button'`** holds edits until the user clicks **Save**, then hands them all to `onSaveEdits`. The toolbar shows how many are unsaved, with **Save** and **Discard**. Discard asks first, since there's no undo.
+
+Try both below. Saving waits a moment, as a database would, and any name containing "fail" is rejected so you can see a failed save:
+
+<Demo>
+  <Editing client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Editing.tsx" />
+
+## Editing a cell
+
+Editable cells show a faint outline under the pointer.
+
+- **Double-click** a cell, or press **Enter** or **F2** on it, to edit its value.
+- **Type** on a cell to replace its value with what you type, as in a spreadsheet. Number cells start only on a digit, minus or decimal point. Select cells jump to the first option starting with that letter. **Space** still selects the row when [selection](../selection/) is on.
+- **Enter** saves and moves down (Shift+Enter moves up). **Tab** saves and moves right. **Escape** cancels.
+- **Clicking away** saves, the same as Enter.
+- On a touch screen, tap a cell to focus it, then tap it again to edit.
+
+If a cell also holds its own buttons or links, Enter moves into those as before and **F2** edits.
+
+## Editors
+
+Each column gets the editor for its [type](../../reference/column-meta/): a text box for text, a number box for numbers, a date picker for dates, and a Yes/No list for booleans. A column with `options` gets a select list.
+
+```tsx
+import { editable } from '@jxyeverfight/data-table';
+
+col.accessor('church', {
+  meta: { edit: editable({ options: ['Grace Bible Church', 'Calvary Baptist'] }) },
+});
+col.accessor('shirt', {
+  meta: {
+    edit: editable({
+      options: [
+        { value: 's', label: 'Small' },
+        { value: 'm', label: 'Medium' },
+      ],
+    }),
+  },
+});
+```
+
+The date editor gives back the shape your data uses: a `Date` for `Date` values, and a `'YYYY-MM-DD'` string for strings. A full timestamp keeps its time of day.
+
+### Your own editor
+
+Pass a component as `editor` for anything else, such as a picker that searches your database. The grid still handles Enter, Tab and Escape, validation and saving. If your editor needs Enter itself, call `event.preventDefault()` in its key handler.
+
+```tsx
+import type { CellEditorProps } from '@jxyeverfight/data-table';
+
+function Stepper({ value, onChange, commit }: CellEditorProps<Delegate, number>) {
+  return (
+    <div>
+      <button type="button" onClick={() => onChange(value - 1)}>−</button>
+      <span>{value}</span>
+      <button type="button" onClick={() => onChange(value + 1)}>+</button>
+      <button type="button" onClick={() => commit()}>Done</button>
+    </div>
+  );
+}
+
+col.accessor('age', { meta: { edit: editable<Delegate, number>({ editor: Stepper }) } });
+```
+
+## Checking values
+
+`validate` returns a message to reject a value. The editor stays open with the message underneath, and nothing is saved.
+
+```tsx
+edit: editable<Delegate, number | null>({
+  validate: (age) => (age === null || (age >= 10 && age <= 99) ? undefined : 'Ages are 10 to 99'),
+}),
+```
+
+`canEdit` locks a cell for some rows: `canEdit: (row) => !row.paid`. A locked cell shows no outline and doesn't open an editor.
+
+## Saving
+
+Each change the grid hands you says which record and column changed, and to what:
+
+```ts
+interface CellChange<TData> {
+  rowId: string;        // from getRowId
+  columnId: string;
+  row: TData;           // the record as it was
+  value: unknown;       // the new value
+  previousValue: unknown;
+}
+```
+
+- **Immediate mode** calls `onCellEdit(change)` once per edit. While the save runs the cell shows its new value with a small pulsing mark, and it can't be edited again until the save finishes.
+- **Save-button mode** calls `onSaveEdits(changes)` with every unsaved change. Unsaved cells show a corner flag until they're saved.
+
+To report a failure, reject (or throw). The cell keeps the new value, so nothing typed is lost, and it shows a "!" with the error's message on hover or focus. Editing the cell again, or pressing Enter on it twice, retries. In Save-button mode, return `{ failed: [{ rowId, columnId, error }] }` to fail only some of the changes. The rest are saved.
+
+After a successful save, put the new value in your `data`, as the example's `apply` does. The grid keeps showing the saved value until the new `data` arrives. Only the rows that changed are rebuilt, so a reload after a save is quick even at 100,000 rows.
+
+To use your own Save and Discard buttons, set `editToolbar={false}` and call `ref.current.saveEdits()` and `ref.current.discardEdits()`. Discarding through the ref doesn't ask first.
+
+## Sorting and filtering while editing
+
+Edited values count for sorting, filters and the search, including unsaved ones. A row doesn't jump away while it's being edited, though: rows stay where they are until the user sorts, filters or searches again. Changing the page doesn't count. So marking a delegate as paid while the grid is filtered to unpaid delegates leaves the row visible until the filter next changes.
+
+## Options
+
+| Option | Where | Effect |
+|---|---|---|
+| `editMode` | `<DataTable>` | `'immediate'` or `'save-button'`. Off when unset. Needs `getRowId`. |
+| `onCellEdit` | `<DataTable>` | Immediate mode: save one change. Reject to fail it. |
+| `onSaveEdits` | `<DataTable>` | Save-button mode: save every change. Reject, or return `{ failed }`. |
+| `editToolbar` | `<DataTable>` | `false` hides the toolbar's Save and Discard. |
+| `cellEdits` / `onCellEditsChange` / `initialCellEdits` | `<DataTable>` | The unsaved and saving edits as state, to keep them in your app or warn before leaving the page. |
+| `meta.edit` | column | Make the column editable. Build it with `editable()`. |
+| `editor`, `options`, `validate`, `canEdit` | `editable({ … })` | See [Column meta](../../reference/column-meta/#editing). |
+
+The grid doesn't block leaving the page while edits are unsaved. If you want to warn, read `cellEdits` and add your own `beforeunload` handler.

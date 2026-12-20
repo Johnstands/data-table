@@ -21,6 +21,13 @@ interface Options {
   onOpenMenu?: (colId: string) => void;
   /** Space on a cell. Returns true when it did something (row selection). */
   onSpace?: (cell: ActiveCell, shift: boolean) => boolean;
+  /** Whether a body cell can be edited now. */
+  isEditable?: (cell: ActiveCell) => boolean;
+  /**
+   * Open the cell's editor: with its value (Enter, F2), or starting from a
+   * typed character. Returns true when an editor opened.
+   */
+  onStartEdit?: (cell: ActiveCell, typed?: string) => boolean;
   /**
    * Changes identity whenever sorting, filters or the search change. The
    * focused record is then scrolled into view; a data reload alone does not
@@ -200,6 +207,15 @@ export function useFocusController(o: Options) {
             if (event.key === 'Enter') optionsRef.current.onHeaderSort(current.colId, event.shiftKey);
             return;
           }
+          // On an editable cell, F2 edits; Enter edits too unless the cell has
+          // its own buttons or links, which Enter still moves into .
+          if (optionsRef.current.isEditable?.(current)) {
+            const controls = cellEl ? focusablesIn(cellEl).length > 0 : false;
+            if (event.key === 'F2' || !controls) {
+              optionsRef.current.onStartEdit?.(current);
+              return;
+            }
+          }
           if (cellEl) {
             const items = focusablesIn(cellEl);
             if (items.length) {
@@ -209,6 +225,16 @@ export function useFocusController(o: Options) {
           }
           return;
         default:
+          // Typing a character on an editable cell starts editing with it.
+          if (
+            !isHeader &&
+            event.key.length === 1 &&
+            !ctrl &&
+            !event.altKey &&
+            optionsRef.current.onStartEdit?.(current, event.key)
+          ) {
+            event.preventDefault();
+          }
           return;
       }
       event.preventDefault();

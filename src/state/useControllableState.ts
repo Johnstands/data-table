@@ -27,10 +27,10 @@ export function useControllableState<T>(
     const next =
       typeof updater === 'function' ? (updater as (previous: T) => T)(currentRef.current) : updater;
     if (Object.is(next, currentRef.current)) return;
-    if (!controlledRef.current) {
-      currentRef.current = next;
-      setOwn(next);
-    }
+    // Updated in both modes, so a second update in the same tick builds on
+    // this one. In controlled mode the next render resets it to the app's value.
+    currentRef.current = next;
+    if (!controlledRef.current) setOwn(next);
     onChangeRef.current?.(next);
   }, []);
 

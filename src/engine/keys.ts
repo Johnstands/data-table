@@ -74,3 +74,10 @@ export function setValueOf(value: unknown, type: ColumnType): ChecklistValue {
 export function setKey(row: Row<any, any>, columnId: string, type: ColumnType): ChecklistValue {
   return cached(row, columnId, `set:${type}`, (v) => setValueOf(v, type));
 }
+
+/** Drops a cell's cached filter keys after its value changed (an edit). */
+export function clearRowKeys(row: Row<any, any>, columnId: string): void {
+  const byKind = (row as unknown as CachedRow)[CACHE];
+  if (!byKind) return;
+  for (const kind in byKind) delete byKind[kind][columnId];
+}

@@ -1,3 +1,5 @@
+import type { ColumnEditConfig } from '../editing/types';
+
 /** The data type of a column. It picks the sort order, default filter and search text. */
 export type ColumnType = 'text' | 'number' | 'date' | 'boolean';
 
@@ -38,4 +40,6 @@ export interface DataTableColumnMeta {
   align?: 'start' | 'center' | 'end';
   /** Turns a value into the text shown in default cells and matched by search. */
   format?: (value: unknown) => string;
+  /** Makes the column editable when the grid's `editMode` is set. Build it with `editable()`. */
+  edit?: ColumnEditConfig<any, any>;
 }

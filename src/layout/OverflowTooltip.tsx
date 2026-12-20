@@ -7,6 +7,8 @@ interface Shown {
 }
 
 function cutOffText(target: EventTarget | null): Shown | null {
+  const failed = (target as HTMLElement | null)?.closest?.<HTMLElement>('.jdt-cell[data-edit-error]');
+  if (failed && !failed.hasAttribute('data-editing')) return { text: failed.dataset.editError ?? '', anchor: failed };
   const cell = (target as HTMLElement | null)?.closest?.<HTMLElement>('.jdt-cell[data-default]');
   const span = cell?.querySelector<HTMLElement>('.jdt-text');
   if (!cell || !span || span.scrollWidth <= span.clientWidth) return null;

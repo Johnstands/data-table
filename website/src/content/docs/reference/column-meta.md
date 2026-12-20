@@ -18,6 +18,7 @@ Grid settings go on each column definition's `meta`. They're typed as `DataTable
 | `reorderable` | `boolean` | `true` | `false` stops the column being dragged or moved from its menu. |
 | `align` | `'start' \| 'center' \| 'end'` | `'end'` for `number`, else `'start'` | Alignment of the cell and its header. |
 | `format` | `(value: unknown) => string` | | Text for default cells and the quick search. It's not used for sorting or filtering, which use the raw value. |
+| `edit` | [`ColumnEditConfig`](#editing) | | Makes the column editable when the grid's `editMode` is set. Build it with `editable()`. |
 
 ```tsx
 const col = createColumnHelper<Delegate>();
@@ -58,3 +59,18 @@ const columns = [
 | `sortUndefined` | Where blanks sort: `'first'`, `'last'` (the grid's default), or `-1`/`1` to treat blanks as the lowest or highest value so they follow the sort direction. `false` behaves like `'last'`. |
 
 Display columns (`col.display`, with no accessor) can't be sorted, filtered or searched.
+
+## Editing
+
+`meta.edit` takes these settings. Build them with `editable<TData, TValue>()` so `validate` and `canEdit` get typed values:
+
+```tsx
+meta: { edit: editable<Delegate, number>({ validate: (fee) => (fee < 0 ? 'No negative fees' : undefined) }) }
+```
+
+| Setting | Type | Description |
+|---|---|---|
+| `editor` | `'text' \| 'number' \| 'date' \| 'select'` or a component | The editor. Defaults to the one for the column's `type`; `boolean` columns and columns with `options` get `select`. A component receives [`CellEditorProps`](../types/#cell-editing). |
+| `options` | `EditOption[]` or `(row) => EditOption[]` | Choices for the select editor: plain values, or `{ value, label }`. |
+| `validate` | `(value, row) => string \| undefined` | Return a message to reject a value; the editor stays open with it. |
+| `canEdit` | `(row) => boolean` | Return `false` to lock this cell for a row. |

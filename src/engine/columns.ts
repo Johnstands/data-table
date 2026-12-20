@@ -85,10 +85,17 @@ function filterFnFor(filter: FilterType, type: ColumnType): string {
 
 const RAW_READER = 'jdtReadRaw';
 
+const NO_READER = () => undefined;
+
+/** Reads a cell's value in the data, before any edit. Look it up once per column. */
+export function rawReaderOf(column: { columnDef?: unknown } | undefined): (original: unknown, index: number) => unknown {
+  const read = (column?.columnDef as Record<string, unknown> | undefined)?.[RAW_READER];
+  return typeof read === 'function' ? (read as (original: unknown, index: number) => unknown) : NO_READER;
+}
+
 /** The cell's value in the data, before any edit: what a change reports as `previousValue`. */
 export function rawValueOf(column: { columnDef?: unknown } | undefined, original: unknown, index: number): unknown {
-  const read = (column?.columnDef as Record<string, unknown> | undefined)?.[RAW_READER];
-  return typeof read === 'function' ? read(original, index) : undefined;
+  return rawReaderOf(column)(original, index);
 }
 
 /**

@@ -177,6 +177,18 @@ export function dayNumberOf(value: unknown): number {
   return y * 10_000 + m * 100 + d;
 }
 
+/** Days since 1970-01-01 of a value's local calendar day; NaN when not a date. */
+export function localDayOf(value: unknown): number {
+  const ms = toTime(value);
+  return Number.isNaN(ms) ? NaN : localDaysSinceEpoch(ms);
+}
+
+/** `YYYY-MM-DD` for a day count from `localDayOf`. */
+export function dayString(days: number): string {
+  const [y, m, d] = civil(days);
+  return y + (m < 10 ? '-0' : '-') + m + (d < 10 ? '-0' : '-') + d;
+}
+
 /** `YYYY-MM-DD` for a value's local calendar day; undefined when not a date. */
 export function dayStringOf(value: unknown): string | undefined {
   const ms = toTime(value);

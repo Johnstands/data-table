@@ -1,6 +1,6 @@
 import type { CellEditsState } from '../editing/editState';
 import type { ColumnType, DataTableColumnMeta } from '../engine/columnMeta';
-import { rawValueOf } from '../engine/columns';
+import { rawReaderOf } from '../engine/columns';
 import { displayText, isBlank } from '../engine/values';
 import { SELECT_COLUMN_ID } from '../selection/selection';
 import type { CsvColumn } from './csv';
@@ -87,6 +87,7 @@ export function collectExport(input: CollectInput, options: ExportCsvOptions = {
     ? options.columns.filter((id) => id !== SELECT_COLUMN_ID).map((id) => table.getColumn(id)).filter(Boolean)
     : defaultColumns(table, input.displayIds);
   const formatted = options.values === 'formatted';
+  const hasEdits = Object.keys(edits).length > 0;
 
   const columns = chosen.map((column): CsvColumn<ExportRow> => {
     const id: string = column.id;
@@ -94,21 +95,23 @@ export function collectExport(input: CollectInput, options: ExportCsvOptions = {
     const type: ColumnType = meta.type ?? 'text';
     const custom = meta.exportValue;
     const format = meta.format;
-    const valueOf = (row: ExportRow): unknown => {
-      const edit = edits[row.id]?.[id];
-      const value = edit ? edit.value : rawValueOf(column, row.original, row.index);
-      return isBlank(value) ? undefined : value;
-    };
+    const read = rawReaderOf(column);
+    const valueOf = hasEdits
+      ? (row: ExportRow): unknown => {
+          const edit = edits[row.id]?.[id];
+          return edit ? edit.value : read(row.original, row.index);
+        }
+      : (row: ExportRow): unknown => read(row.original, row.index);
     if (custom) return { header: nameOf(id), kind: type, value: (row) => custom(row.original) };
     if (formatted) return { header: nameOf(id), kind: type, text: true, value: (row) => {
       const value = valueOf(row);
-      return value === undefined ? undefined : displayText(value, type, format);
+      return isBlank(value) ? undefined : displayText(value, type, format);
     } };
     return { header: nameOf(id), kind: type, value: valueOf };
   });
 
   let unsavedEdits = 0;
-  if (Object.keys(edits).length) {
+  if (hasEdits) {
     const ids = new Set<string>(chosen.map((c: any) => c.id));
     for (const row of rows) {
       const rowEdits = edits[row.id];

@@ -4,7 +4,7 @@
  * spreadsheet-safe text, in time slices so a large export doesn't freeze the
  * page (KTD2).
  */
-import { dayStringOf } from '../engine/values';
+import { dayString, isBlank, localDayOf } from '../engine/values';
 
 export type CsvValueKind = 'text' | 'number' | 'date' | 'boolean';
 
@@ -28,7 +28,7 @@ export interface BuildCsvOptions<R> {
   protectFormulas?: boolean;
   /** Stop early; the promise rejects with the signal's reason. */
   signal?: AbortSignal;
-  /** Longest stretch of work before yielding, in ms. Default 40. */
+  /** Longest stretch of work before yielding, in ms. Default 25, so a frame stays under 50 ms on a slow laptop. */
   sliceMs?: number;
 }
 
@@ -51,6 +51,10 @@ function startsLikeFormula(s: string): boolean {
  * starts like a formula, then quoted.
  */
 function textField(s: string, protect: boolean): string {
+  // Only text starting with a space or a non-ASCII character can be all
+  // whitespace; that blank text is written as an empty field, as the grid shows it.
+  const c = s.charCodeAt(0);
+  if ((c <= 32 || c >= 127) && isBlank(s)) return '';
   return quote(protect && startsLikeFormula(s) ? "'" + s : s);
 }
 
@@ -79,20 +83,14 @@ function writerFor(kind: CsvValueKind, protect: boolean, isText: boolean): Write
         return textField(String(v), protect);
       };
     case 'date': {
-      // Neighbouring rows often hold the same date; remember the last
-      // string or number written so repeats skip the parse. Date objects are
-      // mutable, so they are never remembered.
-      let lastRaw: unknown;
-      let lastField = '';
+      // Many rows share a day, so each day's text is built once per export.
+      const byDay = new Map<number, string>();
       return (v) => {
         if (v === null || v === undefined || v === '') return '';
-        if (v === lastRaw) return lastField;
-        const day = dayStringOf(v);
-        const field = day === undefined ? textField(String(v), protect) : day;
-        if (typeof v !== 'object') {
-          lastRaw = v;
-          lastField = field;
-        }
+        const days = localDayOf(v);
+        if (Number.isNaN(days)) return textField(String(v), protect);
+        let field = byDay.get(days);
+        if (field === undefined) byDay.set(days, (field = dayString(days)));
         return field;
       };
     }
@@ -143,7 +141,7 @@ function makeYielder(): { next: () => Promise<void>; close: () => void } {
 }
 
 /** Rows between clock checks. */
-const CHECK_EVERY = 256;
+const CHECK_EVERY = 64;
 
 /**
  * CSV text for the rows and columns: optional group row, header row, then one
@@ -153,11 +151,14 @@ const CHECK_EVERY = 256;
 export async function buildCsv<R>(options: BuildCsvOptions<R>): Promise<string> {
   const { rows, columns, groupRow, signal } = options;
   const protect = options.protectFormulas ?? true;
-  const sliceMs = options.sliceMs ?? 40;
+  const sliceMs = options.sliceMs ?? 25;
   signal?.throwIfAborted();
 
   const n = columns.length;
-  const lines: string[] = [];
+  // Each slice joins its own lines into one chunk, so the end is a small join
+  // of chunks rather than one pass over every line in a single frame.
+  const chunks: string[] = [];
+  let lines: string[] = [];
   if (groupRow) {
     const fields: string[] = [];
     for (const g of groupRow) {
@@ -182,6 +183,8 @@ export async function buildCsv<R>(options: BuildCsvOptions<R>): Promise<string> 
       for (let c = 0; c < n; c++) fields[c] = writers[c](getters[c](row));
       lines.push(fields.join(','));
       if ((r & (CHECK_EVERY - 1)) === CHECK_EVERY - 1 && performance.now() - sliceStart >= sliceMs) {
+        chunks.push(lines.join('\r\n'));
+        lines = [];
         await yielder.next();
         signal?.throwIfAborted();
         sliceStart = performance.now();
@@ -190,5 +193,6 @@ export async function buildCsv<R>(options: BuildCsvOptions<R>): Promise<string> 
   } finally {
     yielder.close();
   }
-  return lines.join('\r\n');
+  if (lines.length) chunks.push(lines.join('\r\n'));
+  return chunks.join('\r\n');
 }

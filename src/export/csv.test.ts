@@ -20,6 +20,12 @@ describe('csvCell', () => {
     expect(csvCell(true, 'boolean', true)).toBe('true');
   });
 
+  it('writes whitespace-only text as an empty field, as the grid shows it blank', () => {
+    expect(csvCell('   ', 'text', true)).toBe('');
+    expect(csvCell('\u00a0', 'text', true)).toBe('');
+    expect(csvCell(' Ana ', 'text', true)).toBe(' Ana ');
+  });
+
   it('writes numbers plainly, without locale grouping', () => {
     expect(csvCell(1200.5, 'number', true)).toBe('1200.5');
     expect(csvCell(1234567, 'number', true)).toBe('1234567');

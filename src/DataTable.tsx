@@ -70,7 +70,8 @@ import {
 } from './selection/selection';
 import { useControllableState } from './state/useControllableState';
 import { CellEditor, acceptsTypedKey, editorKindOf } from './editing/CellEditor';
-import { editConfigOf, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
+import { changesText } from './editing/editState';
+import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
 
 /** Row and header heights per density, in pixels. The CSS reads them from inline variables. */
@@ -605,7 +606,7 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [editing.on, table, prepared, colIds],
   );
-  // Double-click edits; on touch, tapping the cell that already has focus edits (KTD18).
+  // On touch, tapping the cell that already has focus edits.
   const cellAt = (target: EventTarget): { rowId: string; colId: string } | null => {
     const el = (target as HTMLElement).closest?.<HTMLElement>('[data-jdt-cell]');
     if (!el || el.dataset.header === 'true' || el.hasAttribute('data-editing')) return null;
@@ -1143,7 +1144,7 @@ export function DataTable<TData extends RowData>(
                       return (
                         <Cell
                           edit={rowEdits?.[colId]}
-                          editable={!!config && (!config.canEdit || config.canEdit(row.original) !== false)}
+                          editable={isCellEditable(config, row.original)}
                           editor={editing.open ? editorFor(row.id, colId, row.original) : undefined}
                           key={cell.id}
                           cell={cell}
@@ -1229,7 +1230,7 @@ export function DataTable<TData extends RowData>(
         <FilterMenu key="discard" id={menuId} ariaLabel="Discard changes" getAnchor={getMenuAnchor} onClose={closeMenu}>
           <div className="jdt-confirm">
             <p className="jdt-confirm-text">
-              Discard {editing.unsavedCount.toLocaleString()} unsaved {editing.unsavedCount === 1 ? 'change' : 'changes'}?
+              Discard {changesText(editing.unsavedCount, 'unsaved')}?
             </p>
             <div className="jdt-confirm-actions">
               <button type="button" className="jdt-button" onClick={() => closeMenu(true)}>

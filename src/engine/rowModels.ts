@@ -3,7 +3,7 @@ import type { ColumnType } from './columnMeta';
 import { searchableColumns, searchStrings, sortKeys } from './columnKeys';
 import { globalSearch } from './filterFns';
 import { dataTableSortFns } from './sortFns';
-import { activeFrozen } from './editOverlay';
+import { activeFrozen, type FrozenOrder } from './editOverlay';
 import { gridPrivate } from './tableOptions';
 
 const GRID_SORT_TYPES = new Map<unknown, ColumnType>([
@@ -45,10 +45,10 @@ type SortKey =
   | { kind: 'fn'; id: string; fn: (a: Row<any, any>, b: Row<any, any>, id: string) => number; dir: number; undef: unknown };
 
 /**
- * While rows are frozen (R64), the order on screen at the first edit, with
+ * While rows are frozen, the order on screen at the first edit, with
  * rows that arrived since and pass the filters at the end.
  */
-function frozenRowModel(table: AnyTable, frozen: { ids: string[]; set: Set<string> }): RowModel<any, any> {
+function frozenRowModel(table: AnyTable, frozen: Pick<FrozenOrder, 'ids' | 'set'>): RowModel<any, any> {
   const pre: RowModel<any, any> = table.getPreSortedRowModel();
   const rows: Row<any, any>[] = [];
   for (const id of frozen.ids) {
@@ -249,7 +249,6 @@ function filterRowModel(table: AnyTable): RowModel<any, any> {
       flags.__global__ = found;
       if (!found) pass = false;
     }
-    // A frozen row stays on screen until the sort, filters or search change (R64).
     if (pass || frozen?.set.has(row.id)) {
       kept.push(row);
       byId[row.id] = row;

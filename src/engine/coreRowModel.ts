@@ -2,6 +2,7 @@ import { constructRow, makeObjectMap, skipFirstRun, tableMemo, type Row, type Ro
 import { carryColumnKeys } from './columnKeys';
 import { gridPrivate } from './tableOptions';
 import { indexEdits } from './editOverlay';
+import { sameValue } from './values';
 
 type AnyTable = any;
 
@@ -64,11 +65,6 @@ function buildRows(table: AnyTable, data: readonly unknown[]): RowModel<any, any
 
 /** Above this share of changed rows, carrying keys forward costs more than rebuilding them. */
 const CARRY_LIMIT = 0.5;
-
-function sameValue(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
-}
 
 function reuseRows(table: AnyTable, previous: RowModel<any, any>, data: readonly unknown[]): RowModel<any, any> {
   const accessors: Array<(original: any, index: number) => unknown> = [];

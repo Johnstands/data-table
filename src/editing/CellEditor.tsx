@@ -28,7 +28,7 @@ export function editorKindOf(config: ColumnEditConfig, type: ColumnType): BuiltI
   return type;
 }
 
-/** Whether typing `key` on the cell starts this editor (KTD14). */
+/** Whether typing `key` on the cell starts this editor. */
 export function acceptsTypedKey(kind: BuiltInEditor | 'custom', key: string): boolean {
   if (kind === 'number') return /^[0-9.,-]$/.test(key);
   if (kind === 'date') return /^[0-9]$/.test(key);
@@ -68,7 +68,7 @@ function parseNumber(text: string): number | null | typeof NaN {
   return Number.isFinite(n) ? n : NaN;
 }
 
-/** The editor in a cell: one at a time, a layer over the cell's content (KTD12). */
+/** The editor in a cell: one at a time, a layer over the cell's content. */
 export function CellEditor(p: Props) {
   const kind = editorKindOf(p.config, p.type);
   const options = kind === 'select' || kind === 'custom' ? optionsOf(p.config, p.type, p.row) : [];

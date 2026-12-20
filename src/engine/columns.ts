@@ -89,6 +89,14 @@ function filterFnFor(filter: FilterType, type: ColumnType): string {
  * each column gets the grid's sort and filter functions for its type. Anything
  * the app set explicitly on a column wins.
  */
+const RAW_READER = 'jdtReadRaw';
+
+/** The cell's value in the data, before any edit: what a change reports as `previousValue`. */
+export function rawValueOf(column: { columnDef?: unknown } | undefined, original: unknown, index: number): unknown {
+  const read = (column?.columnDef as Record<string, unknown> | undefined)?.[RAW_READER];
+  return typeof read === 'function' ? read(original, index) : undefined;
+}
+
 export function prepareColumns<T extends AnyColumnDef>(
   defs: readonly T[],
   types: Record<string, ColumnType>,
@@ -107,8 +115,7 @@ export function prepareColumns<T extends AnyColumnDef>(
       ...rest,
       id,
       meta,
-      // The value in the data, before any edit: what a change's previousValue reports.
-      jdtReadRaw: read,
+      [RAW_READER]: read,
       accessorFn: overlay
         ? (row: any, index: number) => {
             const edited = overlayValue(overlay, row, index, id);

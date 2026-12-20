@@ -13,6 +13,12 @@ export function isBlank(value: unknown): boolean {
   return value.trim() === '';
 }
 
+/** The same value: `Object.is`, or two Dates at the same time. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  return a instanceof Date && b instanceof Date && a.getTime() === b.getTime();
+}
+
 const COMBINING_MARKS = /[̀-ͯ]/g;
 
 /** Lowercased and accent-free, so "Gráce" matches "grace". */

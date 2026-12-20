@@ -283,6 +283,8 @@ export function searchableColumns(table: any): Column<any, any, any>[] {
  * previous rows, or -1. A reloaded value the column has not held before
  * re-ranks that column from its kept keys, without reading any other row.
  */
+const MAX_RANK_INSERTS = 256;
+
 export function carryColumnKeys(previous: readonly Row<any, any>[], rows: readonly Row<any, any>[], from: Int32Array): void {
   const oldStore = stores.get(previous);
   if (oldStore) {
@@ -307,6 +309,9 @@ export function carryColumnKeys(previous: readonly Row<any, any>[], rows: readon
         if (rank === undefined) unknown.push(i);
         else ranks[i] = rank;
       }
+      // Each insert shifts every rank, so a reload with many new values is
+      // cheaper to rank again from scratch on the next sort.
+      if (unknown.length > MAX_RANK_INSERTS) continue;
       // The previous rows' ranking moves to the new rows and is updated in place.
       const entry: SortRanks = { ranks, distinct: old.distinct, rankOf: old.rankOf, ordered: old.ordered, keys, column, type };
       for (const i of unknown) ranks[i] = insertRank(entry, keys[i] as string | number);

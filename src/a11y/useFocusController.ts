@@ -208,7 +208,7 @@ export function useFocusController(o: Options) {
             return;
           }
           // On an editable cell, F2 edits; Enter edits too unless the cell has
-          // its own buttons or links, which Enter still moves into (KTD17).
+          // its own buttons or links, which Enter still moves into .
           if (optionsRef.current.isEditable?.(current)) {
             const controls = cellEl ? focusablesIn(cellEl).length > 0 : false;
             if (event.key === 'F2' || !controls) {

@@ -1,15 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
+import { rawValueOf } from '../engine/columns';
+import { sameValue } from '../engine/values';
 import { applyEdits, createEditOverlay, freezeOrder, type EditOverlay } from '../engine/editOverlay';
 import { useControllableState } from '../state/useControllableState';
 import {
   clearEdit,
+  changesText,
   countUnsaved,
   getEdit,
+  isUnsaved,
   listEdits,
   NO_EDITS,
   pruneEdits,
   setEdit,
+  type CellEdit,
   type CellEditsState,
 } from './editState';
 import type { CellChange, ColumnEditConfig, EditMode, SaveEditsResult } from './types';
@@ -53,9 +58,26 @@ function messageOf(error: unknown): string {
   return 'Could not save this change';
 }
 
-function sameValue(a: unknown, b: unknown): boolean {
-  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
-  return Object.is(a, b) || ((a === undefined || a === null || a === '') && (b === undefined || b === null || b === ''));
+const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
+
+/** Equal for editing: blank, null and undefined all count as the same empty value. */
+function sameEditValue(a: unknown, b: unknown): boolean {
+  return sameValue(a, b) || (isEmpty(a) && isEmpty(b));
+}
+
+/** Whether the column's edit settings allow editing this row. */
+export function isCellEditable(config: ColumnEditConfig | undefined, original: unknown): boolean {
+  return !!config && (!config.canEdit || config.canEdit(original as never) !== false);
+}
+
+/**
+ * Records a save's outcome, unless the cell was edited again while it ran:
+ * the newer edit wins.
+ */
+function settleSave(prev: CellEditsState, rowId: string, columnId: string, sentValue: unknown, outcome: CellEdit): CellEditsState {
+  const edit = getEdit(prev, rowId, columnId);
+  if (!edit || edit.status !== 'saving' || !sameEditValue(edit.value, sentValue)) return prev;
+  return setEdit(prev, rowId, columnId, outcome);
 }
 
 /**
@@ -120,11 +142,8 @@ export function useEditing<TData>(o: Options<TData>) {
   const canEdit = useCallback(
     (rowId: string, colId: string): boolean => {
       if (!on) return false;
-      const config = editConfigOf(table.getColumn(colId));
-      if (!config) return false;
       const row = rowOf(rowId);
-      if (!row) return false;
-      if (config.canEdit && config.canEdit(row.original) === false) return false;
+      if (!row || !isCellEditable(editConfigOf(table.getColumn(colId)), row.original)) return false;
       return getEdit(editsRef.current, rowId, colId)?.status !== 'saving';
     },
     [on, table, rowOf],
@@ -146,9 +165,7 @@ export function useEditing<TData>(o: Options<TData>) {
     (rowId: string, colId: string, value: unknown): CellChange<TData> | null => {
       const row = rowOf(rowId);
       if (!row) return null;
-      // The value in the data, before any edit (the accessor reads edits too).
-      const read = (table.getColumn(colId)?.columnDef as any)?.jdtReadRaw;
-      const previousValue = read ? read(row.original, row.index) : undefined;
+      const previousValue = rawValueOf(table.getColumn(colId), row.original, row.index);
       return { rowId, columnId: colId, row: row.original, value, previousValue };
     },
     [table, rowOf],
@@ -160,20 +177,11 @@ export function useEditing<TData>(o: Options<TData>) {
       const { rowId, columnId, value } = change;
       try {
         await onCellEdit?.(change);
-        setEdits((prev) => {
-          const edit = getEdit(prev, rowId, columnId);
-          // A newer edit to the same cell wins.
-          if (!edit || edit.status !== 'saving' || !sameValue(edit.value, value)) return prev;
-          return setEdit(prev, rowId, columnId, { value, status: 'saved' });
-        });
+        setEdits((prev) => settleSave(prev, rowId, columnId, value, { value, status: 'saved' }));
         announce(`${nameOf(columnId)} saved`);
       } catch (error) {
         const message = messageOf(error);
-        setEdits((prev) => {
-          const edit = getEdit(prev, rowId, columnId);
-          if (!edit || edit.status !== 'saving' || !sameValue(edit.value, value)) return prev;
-          return setEdit(prev, rowId, columnId, { value, status: 'failed', error: message });
-        });
+        setEdits((prev) => settleSave(prev, rowId, columnId, value, { value, status: 'failed', error: message }));
         announce(`${nameOf(columnId)} not saved: ${message}`);
       }
     },
@@ -198,15 +206,13 @@ export function useEditing<TData>(o: Options<TData>) {
       const existing = getEdit(editsRef.current, rowId, colId);
       const current = row.getValue(colId);
       // An unchanged value records nothing, except to retry a failed save.
-      if (sameValue(current, value) && existing?.status !== 'failed') return null;
+      if (sameEditValue(current, value) && existing?.status !== 'failed') return null;
       const change = changeOf(rowId, colId, value);
       if (!change) return null;
-      if (existing && existing.status !== 'failed' && sameValue(change.previousValue, value)) {
-        // Edited back to the saved value: nothing left to save in Save-button mode.
-        if (editMode === 'save-button') {
-          setEdits((prev) => clearEdit(prev, rowId, colId));
-          return null;
-        }
+      const backToSaved = !!existing && existing.status !== 'failed' && sameEditValue(change.previousValue, value);
+      if (backToSaved && editMode === 'save-button') {
+        setEdits((prev) => clearEdit(prev, rowId, colId));
+        return null;
       }
       freezeOrder(table, overlay!);
       if (editMode === 'save-button') {
@@ -224,39 +230,42 @@ export function useEditing<TData>(o: Options<TData>) {
 
   const saveEdits = useCallback(async () => {
     const { onSaveEdits, announce } = optionsRef.current;
-    const pending = listEdits(editsRef.current).filter(({ edit }) => edit.status === 'held' || edit.status === 'failed');
+    const pending = listEdits(editsRef.current).filter(({ edit }) => isUnsaved(edit));
     if (!pending.length || saving) return;
     const changes = pending.map(({ rowId, columnId, edit }) => changeOf(rowId, columnId, edit.value)).filter(Boolean) as CellChange<TData>[];
     const key = (rowId: string, columnId: string) => `${rowId}\u0000${columnId}`;
-    const sent = new Map(changes.map((c) => [key(c.rowId, c.columnId), c.value]));
-    const mark = (status: 'saving' | 'saved' | 'failed', failed?: Map<string, string>) =>
+    const markSaving = () =>
       setEdits((prev) => {
         let next = prev;
-        for (const [k, value] of sent) {
-          const [rowId, columnId] = k.split('\u0000');
-          const edit = getEdit(next, rowId, columnId);
-          // Skip cells edited again while the save ran.
-          if (!edit || (status !== 'saving' && (edit.status !== 'saving' || !sameValue(edit.value, value)))) continue;
-          const error = failed?.get(k);
-          next = setEdit(next, rowId, columnId, error ? { value, status: 'failed', error } : { value, status });
+        for (const { rowId, columnId, value } of changes) {
+          if (getEdit(next, rowId, columnId)) next = setEdit(next, rowId, columnId, { value, status: 'saving' });
+        }
+        return next;
+      });
+    const settle = (errorOf: (k: string) => string | undefined) =>
+      setEdits((prev) => {
+        let next = prev;
+        for (const { rowId, columnId, value } of changes) {
+          const error = errorOf(key(rowId, columnId));
+          next = settleSave(next, rowId, columnId, value, error ? { value, status: 'failed', error } : { value, status: 'saved' });
         }
         return next;
       });
     setSaving(true);
-    mark('saving');
+    markSaving();
     try {
       const result = await onSaveEdits?.(changes);
       const failed = new Map((result && result.failed ? result.failed : []).map((f) => [key(f.rowId, f.columnId), f.error || 'Could not save this change']));
-      mark('saved', failed);
+      settle((k) => failed.get(k));
       const saved = changes.length - failed.size;
       announce(
         failed.size
           ? `${saved.toLocaleString()} saved, ${failed.size.toLocaleString()} not saved`
-          : `${saved.toLocaleString()} ${saved === 1 ? 'change' : 'changes'} saved`,
+          : `${changesText(saved)} saved`,
       );
     } catch (error) {
       const message = messageOf(error);
-      mark('failed', new Map([...sent.keys()].map((k) => [k, message])));
+      settle(() => message);
       announce(`Changes not saved: ${message}`);
     } finally {
       setSaving(false);
@@ -268,7 +277,7 @@ export function useEditing<TData>(o: Options<TData>) {
     setEdits((prev) => {
       let next = prev;
       for (const { rowId, columnId, edit } of listEdits(prev)) {
-        if (edit.status === 'held' || edit.status === 'failed') next = clearEdit(next, rowId, columnId);
+        if (isUnsaved(edit)) next = clearEdit(next, rowId, columnId);
       }
       return next;
     });
@@ -277,8 +286,6 @@ export function useEditing<TData>(o: Options<TData>) {
 
   return {
     on,
-    editMode,
-    overlay,
     edits,
     open,
     saving,
@@ -291,5 +298,3 @@ export function useEditing<TData>(o: Options<TData>) {
     discardEdits,
   };
 }
-
-export type EditingApi = ReturnType<typeof useEditing>;

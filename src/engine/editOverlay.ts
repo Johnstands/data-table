@@ -4,7 +4,7 @@ import { refreshCellKeys } from './columnKeys';
 import { clearRowKeys } from './keys';
 
 /**
- * Rows held in place while edits are made (R64): the order on screen at the
+ * Rows held in place while edits are made: the order on screen at the
  * first edit, kept until the sort, filters or search change.
  */
 export interface FrozenOrder {
@@ -18,8 +18,8 @@ export interface FrozenOrder {
 /**
  * How edited values reach the engine. The grid's prepared accessors read
  * `edits` through this object, so sorting, filtering, search and cells all see
- * the value on screen. `version` changes whenever an edit does, so the row
- * models re-run.
+ * the value on screen. `version` changes whenever an edited value does, so
+ * the row models re-run.
  */
 export interface EditOverlay {
   edits: CellEditsState;
@@ -83,10 +83,10 @@ export function applyEdits(table: any, overlay: EditOverlay, next: CellEditsStat
   if (next === overlay.edits) return;
   const changed = changedCells(overlay.edits, next);
   overlay.edits = next;
-  overlay.version++;
   const core = table.getCoreRowModel();
   indexEdits(overlay, core.rowsById);
   if (!changed.length) return;
+  overlay.version++;
   for (const [rowId, columnId] of changed) {
     const row = core.rowsById[rowId];
     if (!row) continue;

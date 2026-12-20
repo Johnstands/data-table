@@ -1,6 +1,6 @@
 import { flexRender, type Cell as TanStackCell } from '@tanstack/react-table';
 import { memo, type ReactNode } from 'react';
-import type { CellEdit } from '../editing/editState';
+import type { CellEdit, CellEditStatus } from '../editing/editState';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { displayText } from '../engine/values';
 import { pinStyle, type ColumnPlacement } from './columnLayout';
@@ -23,7 +23,7 @@ interface CellProps {
   editor?: ReactNode;
 }
 
-const STATUS_TEXT: Record<string, string> = { held: 'unsaved', saving: 'saving', failed: 'not saved' };
+const STATUS_TEXT: Partial<Record<CellEditStatus, string>> = { held: 'unsaved', saving: 'saving', failed: 'not saved' };
 
 /**
  * Cells depend on a placement's pin side, offset and edge, not its width: the

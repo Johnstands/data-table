@@ -1,3 +1,4 @@
+import { changesText } from '../editing/editState';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
 import { ColumnsIcon } from './icons';
 
@@ -52,7 +53,7 @@ export function Toolbar(p: ToolbarProps) {
             <span className="jdt-edit-note" data-saving={p.edits.saving || undefined}>
               {p.edits.saving
                 ? 'Saving…'
-                : `${p.edits.count.toLocaleString()} unsaved ${p.edits.count === 1 ? 'change' : 'changes'}`}
+                : changesText(p.edits.count, 'unsaved')}
             </span>
             <button
               ref={p.edits.discardButtonRef}

@@ -80,8 +80,8 @@
     --jdt-surface: #1c1f25;
     --jdt-input-bg: #121418;
     --jdt-input-border: #343944;
-  --jdt-warning: #f0a04b;
-  --jdt-danger: #f07272;
+    --jdt-warning: #f0a04b;
+    --jdt-danger: #f07272;
     --jdt-shadow: 0 8px 24px rgb(0 0 0 / 0.45), 0 1px 3px rgb(0 0 0 / 0.35);
     color-scheme: dark;
   }

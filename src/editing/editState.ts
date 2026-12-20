@@ -45,11 +45,20 @@ export function listEdits(state: CellEditsState): Array<{ rowId: string; columnI
   return out;
 }
 
-/** Edits waiting for Save or that failed: what the toolbar counts as unsaved. */
+/** Waiting for Save, or failed: what the toolbar counts as unsaved and Discard drops. */
+export function isUnsaved(edit: CellEdit): boolean {
+  return edit.status === 'held' || edit.status === 'failed';
+}
+
 export function countUnsaved(state: CellEditsState): number {
   let n = 0;
-  for (const { edit } of listEdits(state)) if (edit.status === 'held' || edit.status === 'failed') n++;
+  for (const rowId in state) for (const columnId in state[rowId]) if (isUnsaved(state[rowId][columnId])) n++;
   return n;
+}
+
+/** "1 change", "3 changes", or with a word: "3 unsaved changes". */
+export function changesText(n: number, word?: string): string {
+  return `${n.toLocaleString()} ${word ? `${word} ` : ''}${n === 1 ? 'change' : 'changes'}`;
 }
 
 /**

@@ -28,7 +28,10 @@ export function createDataTableSortedRowModel() {
       fnName: 'table.getSortedRowModel',
       memoDeps: () => {
         const overlay = gridPrivate(table).overlay;
-        return [table.atoms.sorting?.get(), table.getPreSortedRowModel(), overlay?.version, activeFrozen(table, overlay)];
+        // While rows are frozen their order no longer depends on values, so
+        // an edit's status changes don't redo the order.
+        const frozen = activeFrozen(table, overlay);
+        return [table.atoms.sorting?.get(), table.getPreSortedRowModel(), frozen ?? overlay?.version];
       },
       fn: () => {
         const frozen = activeFrozen(table, gridPrivate(table).overlay);
@@ -52,7 +55,8 @@ function frozenRowModel(table: AnyTable, frozen: { ids: string[]; set: Set<strin
     const row = pre.rowsById[id];
     if (row) rows.push(row);
   }
-  for (const row of pre.rows) if (!frozen.set.has(row.id)) rows.push(row);
+  // Every row found came from `pre`, so equal counts mean nothing new arrived.
+  if (rows.length < pre.rows.length) for (const row of pre.rows) if (!frozen.set.has(row.id)) rows.push(row);
   return { rows, flatRows: rows, rowsById: pre.rowsById };
 }
 
@@ -188,9 +192,10 @@ export function createDataTableFilteredRowModel() {
         table.atoms.globalFilter?.get(),
         // Hiding a column changes which columns the search looks in.
         table.atoms.columnVisibility?.get(),
-        gridPrivate(table).overlay?.version,
-        // A sort releases the frozen rows, which must then pass the filters again.
-        activeFrozen(table, gridPrivate(table).overlay),
+        // Edits change which rows match, except while rows are frozen: then
+        // the shown rows stay until the sort, filters or search change, and a
+        // sort releases them, so they must pass the filters again.
+        activeFrozen(table, gridPrivate(table).overlay) ?? gridPrivate(table).overlay?.version,
       ],
       fn: () => filterRowModel(table),
     });

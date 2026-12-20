@@ -1,6 +1,7 @@
 import { constructRow, makeObjectMap, skipFirstRun, tableMemo, type Row, type RowModel } from '@tanstack/react-table';
 import { carryColumnKeys } from './columnKeys';
 import { gridPrivate } from './tableOptions';
+import { indexEdits } from './editOverlay';
 
 type AnyTable = any;
 
@@ -22,6 +23,10 @@ export function createDataTableCoreRowModel() {
         const data: readonly unknown[] = table.options.data;
         const reuse = gridPrivate(table).reuseRows && previous && !table.options.getSubRows;
         const next = reuse ? reuseRows(table, previous!, data) : buildRows(table, data);
+        if (!reuse) {
+          const overlay = gridPrivate(table).overlay;
+          if (overlay?.byOriginal) indexEdits(overlay, next.rowsById);
+        }
         previous = next;
         return next;
       },
@@ -118,6 +123,9 @@ function reuseRows(table: AnyTable, previous: RowModel<any, any>, data: readonly
     for (let i = 0; i < n; i++) rowsById[rows[i].id] = rows[i];
   }
   const model: RowModel<any, any> = { rows, flatRows: rows, rowsById };
+  // New records for edited rows: point the edits at them before any key is read.
+  const overlay = gridPrivate(table).overlay;
+  if (overlay?.byOriginal) indexEdits(overlay, rowsById);
   if (rebuilt <= n * CARRY_LIMIT) carryColumnKeys(before, rows, from);
   return model;
 }

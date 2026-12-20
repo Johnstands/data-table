@@ -1,4 +1,4 @@
-import type { CellEditsState } from '../editing/editState';
+import type { CellEdit, CellEditsState } from '../editing/editState';
 import { NO_EDITS } from '../editing/editState';
 import { refreshCellKeys } from './columnKeys';
 import { clearRowKeys } from './keys';
@@ -26,22 +26,40 @@ export interface EditOverlay {
   version: number;
   rowIdOf: (original: any, index: number) => string;
   frozen: FrozenOrder | null;
+  /**
+   * The edits by row record, so reading a value never has to work out a row
+   * id. Null when there are no edits. Rebuilt whenever the edits or the rows
+   * change (`indexEdits`).
+   */
+  byOriginal: WeakMap<object, Record<string, CellEdit>> | null;
 }
 
 export const NO_EDIT: unique symbol = Symbol('no edit');
 
 export function createEditOverlay(rowIdOf: (original: any, index: number) => string): EditOverlay {
-  return { edits: NO_EDITS, version: 0, rowIdOf, frozen: null };
+  return { edits: NO_EDITS, version: 0, rowIdOf, frozen: null, byOriginal: null };
 }
 
 export function overlayValue(overlay: EditOverlay, original: any, index: number, columnId: string): unknown {
-  const { edits } = overlay;
-  // Most reads happen with no edits at all; skip working out the row id then.
-  for (const _ in edits) {
-    const edit = edits[overlay.rowIdOf(original, index)]?.[columnId];
-    return edit ? edit.value : NO_EDIT;
+  const map = overlay.byOriginal;
+  if (!map) return NO_EDIT;
+  const edit =
+    typeof original === 'object' && original !== null
+      ? map.get(original)?.[columnId]
+      : overlay.edits[overlay.rowIdOf(original, index)]?.[columnId];
+  return edit ? edit.value : NO_EDIT;
+}
+
+/** Points each edited row's record at its edits; call when the edits or the rows change. */
+export function indexEdits(overlay: EditOverlay, rowsById: Record<string, { original: any }>): void {
+  let map: WeakMap<object, Record<string, CellEdit>> | null = null;
+  for (const rowId in overlay.edits) {
+    const original = rowsById[rowId]?.original;
+    if (typeof original !== 'object' || original === null) continue;
+    (map ??= new WeakMap()).set(original, overlay.edits[rowId]);
   }
-  return NO_EDIT;
+  // Rows whose records aren't objects are looked up by id instead.
+  overlay.byOriginal = map ?? (Object.keys(overlay.edits).length ? new WeakMap() : null);
 }
 
 function changedCells(prev: CellEditsState, next: CellEditsState): Array<[string, string]> {
@@ -66,8 +84,9 @@ export function applyEdits(table: any, overlay: EditOverlay, next: CellEditsStat
   const changed = changedCells(overlay.edits, next);
   overlay.edits = next;
   overlay.version++;
-  if (!changed.length) return;
   const core = table.getCoreRowModel();
+  indexEdits(overlay, core.rowsById);
+  if (!changed.length) return;
   for (const [rowId, columnId] of changed) {
     const row = core.rowsById[rowId];
     if (!row) continue;

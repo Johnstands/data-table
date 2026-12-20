@@ -168,6 +168,9 @@ Product Contract preservation: Product Contract unchanged; R68's measured limits
 - KTD12. **One editor at a time, rendered inside the active cell.** The open editor is an absolutely positioned layer filling the cell, so row heights stay fixed (R25). The editor's own keydown handler stops propagation for every key it handles, so the focus controller only sees Enter, Tab and Escape after the editor has decided to commit or cancel. The editing row joins the always-rendered rows alongside the focused row (R65). The select editor opens its list in the grid's popover host, reusing the checklist's virtualized list for long option lists; a click outside the editor and its list commits (R51). A validation message shows in the same popover host, anchored to the editor, which gets `aria-describedby` pointing at it, so it stays readable in narrow columns and at the last visible row (R56).
 - KTD14. **Edge rules for committing.** A commit whose value equals the cell's shown value ends the edit and creates no entry, except on a failed cell, where it retries. A cell whose save is in flight can't open an editor. While validation rejects the value, Enter, Tab and a click outside all keep the editor open. At the last row or column, Enter or Tab commits and focus stays on the cell. A typed starting character opens an editor only if that editor accepts it: digits, minus and the decimal point for numbers; digits for dates; for a select, the list opens on the first option starting with the character.
 - KTD15. **Marks never rely on color alone.** Saving, unsaved and failed each carry their own shape as well as a color (for example a spinner, a corner mark and an icon), within the Minimal style (KTD10). The Save-button toolbar is hidden with no unsaved edits, disables Save and Discard while a Save is pending, and counts failed cells as unsaved.
+- KTD16. **Discard asks first.** The toolbar's Discard opens a small "Discard N unsaved changes?" prompt with Discard and Keep editing; `ref.discardEdits()` skips it. Refines R60. (session-settled: user-approved — chosen over discarding immediately: there is no undo in 0.3)
+- KTD17. **On editable cells with their own buttons or links, Enter enters the controls and F2 edits.** Plain editable cells keep Enter and F2 both opening the editor. The grid tells the two apart by whether the rendered cell holds tabbable content. Refines R49 and R52. (session-settled: user-approved — chosen over forbidding such columns or editing winning: keeps the controls keyboard-reachable)
+- KTD18. **Editable cells show a subtle cue, and tapping a focused cell edits.** A light pencil or outline appears on hover and focus of editable cells; headers don't change. On touch, tapping a cell that is already focused opens its editor. Refines R49. (session-settled: user-approved — chosen over a header icon or no cue)
 - KTD13. **Custom editors get one small contract.** `editor: (props) => ReactNode` where props are `{ value, row, column, onChange, commit, cancel, error }`. The grid handles keys, validation, saving and marks around it (R55). The built-in editors are written against the same contract, so it is exercised by the grid's own tests.
 
 ### High-Level Technical Design
@@ -313,7 +316,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   2. While an editor is open: Enter commits and moves down, Tab and Shift+Tab commit and move right or left, Escape cancels, and a click outside commits without moving.
   3. Locked and non-editable cells keep 0.2's Enter/F2 behavior.
   4. Keep the editing row rendered while scrolling.
-  5. Apply KTD14's edge rules.
+  5. Apply KTD14's edge rules, KTD17's Enter/F2 split and KTD18's tap-to-edit.
 - **Patterns to follow:** The focus controller's existing Enter/F2 branch and `focusCell`; `withPinned` in `src/layout/useGridVirtualizers.ts`.
 - **Test scenarios:**
   - Covers AE1. Typing "Ana Cruz" on a name cell and pressing Enter commits and focuses the next row's name.
@@ -327,6 +330,8 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   - Typing "x" on a number cell opens nothing; typing "5" opens it with 5; typing "m" on a select cell opens the list at the first option starting with m.
   - With an invalid value, Tab and a click on another cell keep the editor open.
   - Enter on the last row commits and focus stays on the cell.
+  - On an editable cell with a link, Enter moves into the link and F2 opens the editor; on a plain editable cell, Enter opens the editor.
+  - Tapping a focused editable cell opens its editor; tapping an unfocused one only focuses it.
 - **Verification:** New and existing keyboard tests pass.
 
 ### U6. Saving, marks and failures
@@ -340,7 +345,7 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   2. Save-button mode marks cells `held`; the toolbar shows the count with Save and Discard unless `editToolbar={false}`; `ref.saveEdits()` and `ref.discardEdits()` do the same from the app.
   3. Failed cells show the message on hover and focus through the overflow tooltip host; committing again retries.
   4. Custom cells get the edited value through an overridden cell context (KTD9).
-  5. Add the `warning` and `danger` theme colors and the marks and toolbar states in KTD15.
+  5. Add the `warning` and `danger` theme colors, the marks and toolbar states in KTD15, the Discard prompt in KTD16 and the editable cue in KTD18.
 - **Patterns to follow:** The toolbar's filtered note and buttons in `src/layout/Toolbar.tsx`; `data-*` attributes on cells for styling.
 - **Test scenarios:**
   - Covers AE1. In immediate mode the cell shows the new value with the saving mark until the app's promise resolves.
@@ -354,6 +359,8 @@ U1 → U2 → U3 → U4 → U5 → U6 → U7, with U8 (benchmarks) started along
   - A cell that is saving doesn't open an editor.
   - Save and Discard are disabled while a Save is pending, so a double-click sends the edits once.
   - The three marks differ with color removed.
+  - Discard in the toolbar asks first, and Keep editing keeps all edits; `ref.discardEdits()` discards without asking.
+  - Editable cells show the cue on hover and focus; read-only cells don't.
   - Reloading `data` with the saved value clears nothing the app didn't save, and a held edit for a row still in `data` survives the reload.
 - **Verification:** Browser tests pass in both modes, light and dark.
 

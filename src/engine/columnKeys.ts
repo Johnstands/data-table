@@ -8,7 +8,7 @@ import { displayText, fold, naturalCompare, toBoolean, toNumber, toTime } from '
  * Sorting 100,000 rows then compares numbers in typed arrays instead of
  * calling back into TanStack for every comparison.
  */
-type KeyStore = Map<string, SortRanks | string[]>;
+type KeyStore = Map<string, SortRanks>;
 const stores = new WeakMap<readonly Row<any, any>[], KeyStore>();
 
 function storeFor(coreRows: readonly Row<any, any>[]): KeyStore {
@@ -78,6 +78,87 @@ export interface SortRanks {
   ranks: Float64Array;
   /** The number of distinct non-blank values, so ranks run from 0 to distinct - 1. */
   distinct: number;
+  /** Each row's sort key (folded text, or a number), indexed like `ranks`, kept so a reload can carry it. */
+  keys: (string | undefined)[] | Float64Array;
+  /** The rank of every key, for ranking a reloaded row without re-ranking the column. */
+  rankOf: Map<string | number, number>;
+  /** One key per rank, in rank order, for placing a key the column has not held before. */
+  ordered: (string | number)[];
+  column: Column<any, any, any>;
+  type: ColumnType;
+}
+
+function keyOf(value: unknown, type: ColumnType): string | number | undefined {
+  if (value === undefined) return undefined;
+  if (type === 'text') return fold(String(value));
+  return type === 'number' ? toNumber(value) : type === 'date' ? toTime(value) : toBoolean(value) ? 1 : 0;
+}
+
+/** Ranks from each row's key: natural order for text, numeric order otherwise. */
+function rankKeys(keys: (string | undefined)[] | Float64Array, type: ColumnType): Pick<SortRanks, 'ranks' | 'distinct' | 'rankOf' | 'ordered'> {
+  const ranks = new Float64Array(keys.length).fill(NaN);
+  const rankOf = new Map<string | number, number>();
+  let distinct: number;
+  if (type === 'text') {
+    const folded = keys as (string | undefined)[];
+    const byKey = rankOf as Map<string, number>;
+    for (let i = 0; i < folded.length; i++) if (folded[i] !== undefined) byKey.set(folded[i]!, 0);
+    distinct = rankNaturally([...byKey.keys()], byKey);
+    for (let i = 0; i < folded.length; i++) {
+      const key = folded[i];
+      if (key !== undefined) ranks[i] = byKey.get(key)!;
+    }
+    const ordered: string[] = new Array(distinct);
+    for (const [key, rank] of byKey) ordered[rank] ??= key;
+    return { ranks, distinct, rankOf, ordered };
+  }
+  const values = keys as Float64Array;
+  let filled = 0;
+  for (let i = 0; i < values.length; i++) if (values[i] === values[i]) filled++;
+  const sorted = new Float64Array(filled);
+  let k = 0;
+  for (let i = 0; i < values.length; i++) if (values[i] === values[i]) sorted[k++] = values[i];
+  sorted.sort();
+  distinct = 0;
+  for (let i = 0; i < sorted.length; i++) if (i === 0 || sorted[i] !== sorted[distinct - 1]) sorted[distinct++] = sorted[i];
+  for (let r = 0; r < distinct; r++) rankOf.set(sorted[r], r);
+  for (let i = 0; i < values.length; i++) {
+    const v = values[i];
+    if (v === v) ranks[i] = rankOf.get(v)!;
+  }
+  return { ranks, distinct, rankOf, ordered: Array.from(sorted.subarray(0, distinct)) };
+}
+
+/**
+ * Gives `key` a rank in an existing ranking: the rank of an equal key, or a
+ * new rank between its neighbours, with every rank above moved up by one so
+ * ranks stay whole numbers (the packed sort needs that). Updates the ranking
+ * in place.
+ */
+function insertRank(entry: Pick<SortRanks, 'ranks' | 'distinct' | 'rankOf' | 'ordered' | 'type'>, key: string | number): number {
+  const compare =
+    entry.type === 'text'
+      ? (a: string | number, b: string | number) => naturalCompare(a as string, b as string)
+      : (a: string | number, b: string | number) => (a as number) - (b as number);
+  const { ordered } = entry;
+  let lo = 0;
+  let hi = ordered.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (compare(ordered[mid], key) < 0) lo = mid + 1;
+    else hi = mid;
+  }
+  if (lo < ordered.length && compare(ordered[lo], key) === 0) {
+    entry.rankOf.set(key, lo);
+    return lo;
+  }
+  const ranks = entry.ranks;
+  for (let i = 0; i < ranks.length; i++) if (ranks[i] >= lo) ranks[i]++;
+  for (const [k, r] of entry.rankOf) if (r >= lo) entry.rankOf.set(k, r + 1);
+  ordered.splice(lo, 0, key);
+  entry.rankOf.set(key, lo);
+  entry.distinct++;
+  return lo;
 }
 
 /**
@@ -89,55 +170,15 @@ export function sortKeys(coreRows: readonly Row<any, any>[], column: Column<any,
   const store = storeFor(coreRows);
   const cacheKey = `sort:${type}:${column.id}`;
   const hit = store.get(cacheKey);
-  if (hit) return hit as SortRanks;
+  if (hit) return hit;
   const read = reader(column);
-  const ranks = new Float64Array(maxIndex(coreRows)).fill(NaN);
-  let distinct: number;
-  if (type === 'text') {
-    const folded: (string | undefined)[] = new Array(ranks.length);
-    const byKey = new Map<string, number>();
-    for (const row of coreRows) {
-      const value = read(row);
-      if (value === undefined) continue;
-      const key = fold(String(value));
-      folded[row.index] = key;
-      byKey.set(key, 0);
-    }
-    distinct = rankNaturally([...byKey.keys()], byKey);
-    for (let i = 0; i < folded.length; i++) {
-      const key = folded[i];
-      if (key !== undefined) ranks[i] = byKey.get(key)!;
-    }
-  } else {
-    const values = new Float64Array(ranks.length).fill(NaN);
-    let filled = 0;
-    for (const row of coreRows) {
-      const value = read(row);
-      if (value === undefined) continue;
-      const key = type === 'number' ? toNumber(value) : type === 'date' ? toTime(value) : toBoolean(value) ? 1 : 0;
-      values[row.index] = key;
-      if (key === key) filled++;
-    }
-    const sorted = new Float64Array(filled);
-    let k = 0;
-    for (let i = 0; i < values.length; i++) if (values[i] === values[i]) sorted[k++] = values[i];
-    sorted.sort();
-    distinct = 0;
-    for (let i = 0; i < sorted.length; i++) if (i === 0 || sorted[i] !== sorted[distinct - 1]) sorted[distinct++] = sorted[i];
-    for (let i = 0; i < values.length; i++) {
-      const v = values[i];
-      if (v !== v) continue;
-      let lo = 0;
-      let hi = distinct - 1;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        if (sorted[mid] < v) lo = mid + 1;
-        else hi = mid;
-      }
-      ranks[i] = lo;
-    }
+  const size = maxIndex(coreRows);
+  const keys: (string | undefined)[] | Float64Array = type === 'text' ? new Array(size) : new Float64Array(size).fill(NaN);
+  for (const row of coreRows) {
+    const key = keyOf(read(row), type);
+    if (key !== undefined) keys[row.index] = key as never;
   }
-  const result: SortRanks = { ranks, distinct };
+  const result: SortRanks = { ...rankKeys(keys, type), keys, column, type };
   store.set(cacheKey, result);
   return result;
 }
@@ -180,19 +221,20 @@ function searchBuildFor(coreRows: readonly Row<any, any>[], columns: Column<any,
   return build;
 }
 
+function buildRow(build: SearchBuild, row: Row<any, any>): void {
+  const { readers } = build;
+  let text = '';
+  for (let c = 0; c < readers.length; c++) text += readers[c](row) + SEPARATOR;
+  build.strings[row.index] = fold(text);
+}
+
 /** Builds rows until `stop()` returns true; returns whether every row is built. */
 function advance(build: SearchBuild, stop: () => boolean): boolean {
-  const { rows, readers, strings } = build;
-  const n = readers.length;
+  const { rows } = build;
   let i = build.next;
   while (i < rows.length) {
     const end = Math.min(rows.length, i + 256);
-    for (; i < end; i++) {
-      const row = rows[i];
-      let text = '';
-      for (let c = 0; c < n; c++) text += readers[c](row) + SEPARATOR;
-      strings[row.index] = fold(text);
-    }
+    for (; i < end; i++) buildRow(build, rows[i]);
     if (stop()) break;
   }
   build.next = i;
@@ -232,4 +274,59 @@ export function searchableColumns(table: any): Column<any, any, any>[] {
     if (!c.getCanGlobalFilter?.() || meta?.searchable === false) return false;
     return meta?.searchWhenHidden || c.getIsVisible?.() !== false;
   });
+}
+
+/**
+ * After a reload that kept most rows (see coreRowModel.ts), moves every key
+ * built for the previous rows to the new rows' positions and computes keys
+ * only for rows built fresh. `from[i]` is new row i's position in the
+ * previous rows, or -1. A reloaded value the column has not held before
+ * re-ranks that column from its kept keys, without reading any other row.
+ */
+export function carryColumnKeys(previous: readonly Row<any, any>[], rows: readonly Row<any, any>[], from: Int32Array): void {
+  const oldStore = stores.get(previous);
+  if (oldStore) {
+    const store = storeFor(rows);
+    for (const [cacheKey, old] of oldStore) {
+      const { type, column } = old;
+      const read = reader(column);
+      const keys: (string | undefined)[] | Float64Array = type === 'text' ? new Array(rows.length) : new Float64Array(rows.length).fill(NaN);
+      const ranks = new Float64Array(rows.length).fill(NaN);
+      const unknown: number[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const at = from[i];
+        if (at >= 0) {
+          keys[i] = old.keys[at] as never;
+          ranks[i] = old.ranks[at];
+          continue;
+        }
+        const key = keyOf(read(rows[i]), type);
+        if (key === undefined || key !== key) continue;
+        keys[i] = key as never;
+        const rank = old.rankOf.get(key);
+        if (rank === undefined) unknown.push(i);
+        else ranks[i] = rank;
+      }
+      // The previous rows' ranking moves to the new rows and is updated in place.
+      const entry: SortRanks = { ranks, distinct: old.distinct, rankOf: old.rankOf, ordered: old.ordered, keys, column, type };
+      for (const i of unknown) ranks[i] = insertRank(entry, keys[i] as string | number);
+      store.set(cacheKey, entry);
+    }
+    stores.delete(previous);
+  }
+  const oldBuilds = searchBuilds.get(previous);
+  if (oldBuilds) {
+    const builds = new Map<string, SearchBuild>();
+    for (const [cacheKey, old] of oldBuilds) {
+      // Only a finished build is worth carrying; an unfinished one starts over.
+      if (old.next < old.rows.length) continue;
+      const build: SearchBuild = { strings: new Array(rows.length), rows, readers: old.readers, next: rows.length };
+      for (let i = 0; i < rows.length; i++) {
+        if (from[i] >= 0) build.strings[i] = old.strings[from[i]];
+        else buildRow(build, rows[i]);
+      }
+      builds.set(cacheKey, build);
+    }
+    searchBuilds.set(rows, builds);
+  }
 }

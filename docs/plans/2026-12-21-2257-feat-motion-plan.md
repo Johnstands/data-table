@@ -129,3 +129,178 @@ Numbering continues from the server mode plan's R102–R123.
 
 **For the user**
 - Which real youth-congress screen tries the grid first; motion can be judged there once that screen exists.
+
+---
+
+## Planning Contract
+
+Product Contract preservation: Product Contract unchanged. The planning-time refinements the user confirmed in the planning synthesis are KTD1–KTD8. They resolve the open questions deferred to planning: KTD1 (names and shape of the switch and speed setting), KTD3 (how a closing menu stays visible without blocking input), KTD4 (how row-details growth fits variable row heights) and KTD5 (how a new server page fades in without animating scrolled rows).
+
+### Key Technical Decisions
+
+- KTD1. **One switch, resolved once.** A `motion?: boolean` prop (default `false`) sits next to `density` and `radius`. A `useReducedMotion` hook reads `matchMedia('(prefers-reduced-motion: reduce)')` through `useSyncExternalStore`, so a change to the OS setting applies without a reload. Motion is on only when the prop is true and reduced motion is off; the grid root then carries `data-motion`. Every new CSS rule is scoped under `[data-motion]`, and every new script-driven animation checks the same resolved flag, so a grid without it takes exactly the 0.5 path. Speed is `theme.motionScale` (a number, default 1), written to `--jdt-motion-scale` like the other theme values; every new duration is a base time multiplied by it. Governs R124, R125, R126, R136.
+- KTD2. **Base timings.** Quick style (menus, popovers, the edit Save bar, feedback): 120 ms, ease-out (`cubic-bezier(0.2, 0, 0, 1)`), fade plus scale from 0.97. Panel style (row details): 240 ms, ease-in-out. The saved-cell flash: 450 ms. These sit inside the ranges R127–R129 fix, chosen from the live sketch. Governs R127, R128, R129.
+- KTD3. **Menus enter with CSS and leave through a short closing state.** Every menu and popover already opens through one host (`src/filtering/FilterMenu.tsx`, a native popover). Entering uses `@starting-style` on `:popover-open`, so no script runs on open. Closing keeps the last menu mounted for one quick duration with `data-closing`, `inert` and `pointer-events: none`, then unmounts it. Focus returns to the header cell or button at once, and Escape is handled before the closing state starts, so it never waits (R131, R132). Opening the same menu again while it closes clears `data-closing` on the same element, so the CSS transition reverses from where it is. Opening a different menu unmounts the closing one at once. The edit Save bar in `src/layout/Toolbar.tsx` uses the same enter and closing pattern. In browsers without `@starting-style`, menus open without the fade. Governs R127, R131, R132.
+- KTD4. **Row details: final layout at once, motion is visual only.** The virtualizer gets the panel's real height in the same commit as without motion, as today (`useDetailSizes`). Rows, focus, `aria-rowindex` and scroll position are correct immediately, and an expand still costs one render (R131, R133, AE25).
+  - **Opening:** the panel is revealed with a `clip-path` inset animation from the top edge. Each row currently rendered below it gets a Web Animations translate from minus the panel's height to 0, with `composite: 'add'` so it adds to the row's own positioning transform. Only rendered rows take part, so the cost does not depend on row count.
+  - **Closing:** the panel's hidden state is delayed by one panel duration. Meanwhile it is `aria-hidden` and `inert` and clips closed, and the rows below slide up from plus its height over it (they paint above it). It then hides exactly as today.
+  - **Unaffected:** keep-alive, measuring and the 0.4 variable-height logic.
+  Governs R128, R131, R133.
+- KTD5. **Feedback fires on change, never on mount.** Every feedback motion starts from a user action or a state transition, never from an element mounting. So rows and header cells that the virtualizers mount while scrolling never replay one (R134).
+  - **Sort arrow:** one arrow whose rotation follows the sort direction, with a CSS transition. A transition runs only on a change, not on mount.
+  - **Checkbox:** a quick scale pulse started from the selection toggle handler (click or Space), not from `:checked`.
+  - **Saved cell:** `src/layout/Cell.tsx` keeps the edit's previous status in a ref and flashes only when it moves from `saving` to `saved`. A cell mounted with `saved` does not flash.
+  - **New server page:** `useServerRows` gains a counter that rises when a reply is applied. The body fades from 0.3 to full opacity when it rises, keyed to the reply, not to rows mounting. The existing loading dim and its 120 ms return stay as they are (R137).
+  Governs R129, R130, R134, R137.
+- KTD6. **Scrolling ends motion.** The first scroll event on the grid's scroll container finishes every running grid animation at once (`Animation.finish()`) and clears any closing panel or menu. New motions do not start while a scroll is in progress, for 100 ms after the last scroll event. Governs R134.
+- KTD7. **Announcements do not move.** No live-region or focus change is delayed until a motion ends. Every announcement is made where it is made in 0.5. Governs R135.
+- KTD8. **Today's motions are untouched.** The chevron's 120 ms turn, the loading dim, the saving pulse, the progress bar and their reduced-motion rules keep their current selectors, timings and `@media (prefers-reduced-motion)` blocks. They do not read `--jdt-motion-scale` or `data-motion`. Governs R137.
+
+### High-Level Technical Design
+
+Directional only; the implementer decides the details.
+
+```text
+motion prop ─┐
+             ├─► motionOn = motion && !reducedMotion ──► root[data-motion], --jdt-motion-scale
+OS setting ──┘                │
+                              ▼
+menus (FilterMenu)   open: @starting-style on :popover-open
+                     close: keep mounted 120ms×scale, data-closing + inert; focus returns now
+row details          layout: final heights now (as 0.5)
+                     visual: panel clip-path reveal; rendered rows below translate (composite add)
+                     close: hide delayed 240ms×scale, inert + aria-hidden meanwhile
+feedback             sort arrow: rotation transition │ checkbox: pulse from toggle handler
+                     saved cell: saving→saved only    │ server page: on reply counter
+scroll event ──► finish all running grid animations; no new ones until 100ms idle
+```
+
+### Assumptions
+
+- Chromium, Firefox and Safari in current versions support Web Animations with `composite: 'add'` and `clip-path` inset animations. `@starting-style` is missing only in older Firefox, where menus open without the fade.
+- Rows below a panel are positioned with `transform: translateY(...)` in `src/DataTable.tsx`. An added translate composes with it, so no row's own style changes during the slide.
+
+### Implementation Constraints
+
+- With motion off, no new listener, effect, observer or per-row work runs on load, sort, filter, scroll or expand (R136). The scroll listener from KTD6 is attached only while motion is on.
+- New animations touch only `transform`, `opacity` and `clip-path`, never layout properties, so no motion forces a layout.
+- New CSS lives under `[data-motion]` in `src/styles/styles.css` and follows the `.jdt-` prefix rule.
+- No animation library is added.
+
+### Sequencing
+
+U1 first: every later unit reads its resolved flag and duration helper. U2, U3 and U4 are independent of each other. U5 (benchmarks) needs U3 and U4, and U6 (docs) comes last.
+
+---
+
+## Implementation Units
+
+### U1. The switch, reduced motion and speed
+
+**Goal:** One resolved motion flag and duration source for the whole grid.
+**Requirements:** R124, R125, R126, R136, AE23 (off half), AE24.
+**Dependencies:** None.
+**Files:** `src/motion/useReducedMotion.ts` (new), `src/motion/motion.ts` (new: the duration helper reading `--jdt-motion-scale`, and the registry KTD6 finishes on scroll), `src/DataTable.tsx`, `src/types.ts`, `src/index.ts`, `src/styles/styles.css`, `src/motion/motion.browser.test.tsx` (new), `test/types.test-d.ts`.
+**Approach:** Add the `motion` prop and `theme.motionScale` (KTD1). Resolve the flag once in `DataTable` and set `data-motion` on the root only when it is on. Attach the scroll listener that finishes animations only while motion is on.
+**Execution note:** Write the motion-off test first. It records the grid's DOM after opening a menu and expanding a row, with `motion` unset, and must stay identical through every later unit.
+**Patterns to follow:** How `density` and `radius` reach the root attributes and how theme values become CSS variables in `src/DataTable.tsx`.
+**Test scenarios:**
+- With `motion` unset, the root has no `data-motion`, and `document.getAnimations()` is empty after opening a menu and expanding a row (R136, AE23).
+- With `motion` on and `matchMedia` reporting reduced motion, there is no `data-motion` and no animation runs. Switching the stubbed setting off at runtime adds `data-motion` without a remount (R125, AE24).
+- `theme={{ motionScale: 2 }}` sets `--jdt-motion-scale: 2`, and the duration helper returns twice the base (R126).
+- The new prop and theme key type-check, and unknown values are rejected.
+**Verification:** The motion-off browser test and the type tests pass.
+
+### U2. Menus, popovers and the edit Save bar
+
+**Goal:** Quick fade and scale in and out, never in the way.
+**Requirements:** R127, R131, R132, R135, AE23 (on half), AE26.
+**Dependencies:** U1.
+**Files:** `src/filtering/FilterMenu.tsx`, `src/DataTable.tsx` (the menu state gains the closing entry), `src/layout/Toolbar.tsx`, `src/styles/styles.css`, `src/motion/menus.browser.test.tsx` (new).
+**Approach:** As KTD3. The closing copy is the same React element, kept by a small presence state next to the existing `menu` state. It is removed on `transitionend` or after the duration, whichever comes first.
+**Test scenarios:**
+- With motion on, opening a column menu starts a transition on the popover, and it is fully opaque and clickable within the quick duration (AE23).
+- Escape closes the menu: focus is back on the header cell in the same task, the closing copy is `inert`, and a key press during the exit goes to the grid, not the menu (R131, R132).
+- Opening the same menu again during its exit reuses the element, with no second element and no flash to opacity 0 (AE26).
+- Opening a different menu during an exit removes the closing one at once.
+- The edit Save bar fades in when the first edit is held and out after Save, and its buttons work during the fade.
+- Live-region announcements for filter changes are made at the same point with motion on and off (R135).
+**Verification:** `npx vitest run --project browser src/motion` passes, and the existing menu, filter and export browser tests pass unchanged.
+
+### U3. Row details
+
+**Goal:** Panels unfold and fold, and the rows below follow, with the layout already final.
+**Requirements:** R128, R131, R133, R134, AE25.
+**Dependencies:** U1.
+**Files:** `src/details/DetailPanel.tsx`, `src/DataTable.tsx`, `src/motion/rowSlide.ts` (new), `src/styles/styles.css`, `src/motion/details.browser.test.tsx` (new).
+**Approach:** As KTD4. `rowSlide` takes the panel's height and the rendered row elements below it and starts one composite-add translate per row, registered so KTD6 can finish them. Delaying the hide is a short "closing until" entry per panel id. While it is set, the panel renders with `inert` and `aria-hidden` at its old position.
+**Test scenarios:**
+- With motion on, expanding a row runs a `clip-path` animation on the panel and one translate on each rendered row below. The virtualizer's total size already includes the panel height before the first frame (R128, R133).
+- Arrow Down right after expanding focuses the panel at once, during the animation (AE25, R131).
+- Collapsing keeps the panel visible, `inert` and `aria-hidden` for the panel duration, then it is hidden exactly as without motion. Its content keeps its state, as the keep-alive test checks.
+- Scrolling during an expand finishes every running animation in that frame (R134).
+- Expand all with motion on starts no per-row slide, so it is as fast as without motion. Only single toggles animate.
+- Pinned columns and the sticky chevron column stay aligned during the slide.
+**Verification:** The new tests and the existing `src/details` browser tests pass.
+
+### U4. Feedback on changes
+
+**Goal:** Sort, tick, save and new-page acknowledgements that never replay while scrolling.
+**Requirements:** R129, R130, R134, R135, R137, AE27, AE28.
+**Dependencies:** U1.
+**Files:** `src/layout/HeaderCell.tsx`, `src/layout/icons.tsx`, `src/selection/selection.tsx`, `src/layout/Cell.tsx`, `src/server/useServerRows.ts`, `src/DataTable.tsx`, `src/styles/styles.css`, `src/motion/feedback.browser.test.tsx` (new).
+**Approach:** As KTD5. The sort arrow becomes one arrow path rotated by direction, with the same visual result at rest.
+**Test scenarios:**
+- Flipping a sort from ascending to descending runs a transform transition on the arrow. Adding a first sort shows the arrow without one.
+- Clicking a row checkbox or pressing Space on it runs one pulse. Scrolling that row out and back runs none.
+- Committing an edit whose save resolves flashes that cell once. Scrolling it out and back during the `saved` state runs no flash. The screen-reader announcement matches motion off (AE27, R135).
+- In server mode, a reply runs one body fade. Scrolling those rows runs none (AE28, R134).
+- The chevron, loading dim, saving pulse and progress bar keep their computed styles with motion on and off (R137).
+**Verification:** The new tests pass, and the sorting, selection, editing and server browser tests pass unchanged.
+
+### U5. Benchmarks
+
+**Goal:** Show that motion off costs nothing and motion on doesn't slow the grid.
+**Requirements:** R133, R134, R136.
+**Dependencies:** U3, U4.
+**Files:** `bench/details-page.tsx`, `bench/details.bench.ts`, `bench/scroll-page.tsx`, `bench/scroll.bench.ts`, `bench/README.md`.
+**Approach:** Add a `motion` switch to the details and scroll bench pages, keeping every existing run motion-off.
+- **Gated with motion on:**
+  - zero running animations sampled during a fast scroll, after the first frame
+  - a single expand reaching its final layout (rows positioned at their final offsets) in the same commit as with motion off
+- **Report only:** frame times with motion on, next to the motion-off baseline, because frame timing on this machine is too noisy to gate on (0.4 bench notes).
+**Test scenarios:** Test expectation: none beyond the gates above; the benchmarks are the check.
+**Verification:** `npm run bench` passes every existing gate unchanged, plus the new ones.
+
+### U6. Docs and demos
+
+**Goal:** Readers can see and switch motion.
+**Requirements:** Success criterion 3; R124–R126 documented.
+**Dependencies:** U1–U4.
+**Files:** `website/src/content/docs/guides/motion.mdx` (new), `website/src/content/docs/reference/datatable.md`, `website/src/content/docs/reference/css-variables.md`, `website/src/content/docs/reference/types.md`, `website/src/content/docs/guides/theming.mdx`, `website/astro.config.mjs`, `website/src/content/docs/roadmap.md`, `README.md`.
+**Approach:** The guide includes a live demo with a Motion toggle and a speed slider, covering a menu, a row with details, an editable cell and a sort. It explains that motion is off by default, that the OS setting wins, and what never animates.
+**Test scenarios:** Test expectation: none; the docs check and build are the gate.
+**Verification:** `cd website && npm run check && npx astro build` passes, and the guide page is in the build.
+
+---
+
+## Verification Contract
+
+| Gate | Command | Proves | Units |
+|---|---|---|---|
+| Types | `npm run typecheck` | The new prop and theme key, with no change to existing types | U1 |
+| Unit | `npm test` | The duration helper and existing unit tests | U1 |
+| Browser | `npm run build && npx vitest run --project browser` | Motion off unchanged, reduced motion, menus, row details, feedback, scroll, announcements, axe | U1–U4 |
+| Fixtures | `npm run test:fixtures` | Menus and panels render the same under plain, Tailwind 4 and Mantine 7 | U2, U3 |
+| Performance | `npm run bench` | Every existing gate unchanged, plus the motion-on gates | U5 |
+| Docs | `cd website && npm run check && npx astro build` | The motion guide and reference build and type-check | U6 |
+
+---
+
+## Definition of Done
+
+- Every gate in the Verification Contract passes.
+- Every R-ID (R124–R137) and AE-ID (AE23–AE28) is covered by at least one unit's test scenarios or verification.
+- A grid without `motion` behaves, renders and benchmarks exactly as in 0.5.
+- No abandoned experiments, dead code or debug output remain in the diff.
+- The question of which real screen tries the grid first is still recorded for the user, not decided by the build.

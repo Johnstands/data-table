@@ -98,7 +98,8 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
-import { duration, MotionContext, QUICK_MS, useMotionController } from './motion/motion';
+import { duration, MotionContext, PANEL_MS, QUICK_MS, useMotionController } from './motion/motion';
+import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
 import { useReducedMotion } from './motion/useReducedMotion';
 
 /** Row and header heights per density, in pixels. The CSS reads them from inline variables. */
@@ -728,9 +729,38 @@ export function DataTable<TData extends RowData>(
     },
     [coreRowsById, detailsOn],
   );
+  // With motion on, a single toggle (never Expand all) records what is on
+  // screen, so the rows below can slide from there once the layout is final.
+  const [slide, setSlide] = useState<{
+    token: number;
+    rowId: string;
+    opening: boolean;
+    /** Rows rendered before the toggle, kept rendered so an opening slide has no gap. */
+    pins: readonly number[];
+    /** A folding panel's last place, kept on screen until the slide ends. */
+    closing: { top: number } | null;
+  } | null>(null);
+  const slideStart = useRef<{ start: SlideStart; at: number; layoutKey?: string } | null>(null);
+  const slideAnimations = useRef<Animation[]>([]);
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
   const toggleExpanded = useCallback(
     (id: string) => {
       if (!canExpand(id)) return;
+      const body = motionCtl.on && !motionCtl.scrolling() ? gridRef.current?.querySelector<HTMLElement>('.jdt-body') : null;
+      if (body) {
+        const opening = !isExpanded(expandedRef.current, id);
+        const panelRow = opening ? null : panelRowOf(body, id);
+        const top = panelRow ? parseFloat(panelRow.style.transform.replace(/^translateY\(/, '')) : NaN;
+        slideStart.current = { start: snapshotRows(body, id), at: -1 };
+        setSlide((prev) => ({
+          token: (prev?.token ?? 0) + 1,
+          rowId: id,
+          opening,
+          pins: virtualRef.current?.rows.getVirtualItems().map((item) => item.index) ?? [],
+          closing: !opening && Number.isFinite(top) ? { top } : null,
+        }));
+      }
       setExpanded((prev) => {
         const next = { ...prev };
         if (isExpanded(next, id)) delete next[id];
@@ -738,7 +768,7 @@ export function DataTable<TData extends RowData>(
         return next;
       });
     },
-    [canExpand, setExpanded],
+    [canExpand, setExpanded, motionCtl],
   );
   const expandAll = useCallback((): number => {
     if (!detailsOn) return 0;
@@ -1142,13 +1172,50 @@ export function DataTable<TData extends RowData>(
     rowHeight: sizes.row,
     headerHeight: headHeight,
     columnWidths: layout.widths,
-    pinnedRows: focus.rowIndex >= 0 ? [focus.rowIndex] : [],
+    pinnedRows: slide ? [...(focus.rowIndex >= 0 ? [focus.rowIndex] : []), ...slide.pins] : focus.rowIndex >= 0 ? [focus.rowIndex] : [],
     pinnedColumns: [...pinnedIndexes, focus.colIndex, menuColIndex].filter((i) => i >= 0),
     details: detailsOn
       ? { rowIds, sizeOf: (i: number) => sizes.row + (isOpen(rowIds[i]) ? detailSizes.heightOf(rowIds[i]) : 0) }
       : undefined,
   });
   virtualRef.current = virtual;
+
+  // Start the slide once the toggle's layout is committed. The new layout can
+  // take a few commits to settle (the virtualizer applies the panel's size,
+  // then the panel is measured), so while it settles the slide restarts from
+  // the same starting snapshot whenever the body's layout changed.
+  useLayoutEffect(() => {
+    const pending = slideStart.current;
+    const body = gridRef.current?.querySelector<HTMLElement>('.jdt-body');
+    if (!slide || !pending || !body) return;
+    const now = performance.now();
+    if (pending.at < 0) pending.at = now;
+    else if (now - pending.at > 50) return;
+    const layoutKey = `${body.style.height}|${panelRowOf(body, slide.rowId)?.style.transform ?? ''}`;
+    if (layoutKey === pending.layoutKey) return;
+    pending.layoutKey = layoutKey;
+    slideAnimations.current = slideRows(
+      body,
+      pending.start,
+      slide.rowId,
+      slide.opening,
+      duration(PANEL_MS, rootRef.current),
+      slideAnimations.current,
+    );
+  });
+  useEffect(() => {
+    if (!slide) return;
+    const end = () => {
+      slideStart.current = null;
+      setSlide(null);
+    };
+    const timer = setTimeout(end, duration(PANEL_MS, rootRef.current));
+    const stop = motionCtl.onUserScroll(end);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [slide, motionCtl]);
 
   // Tell the virtualizer about each row whose size changed: opened, closed or
   // measured. Its resize keeps the rows on screen in place when the change is
@@ -1563,7 +1630,9 @@ export function DataTable<TData extends RowData>(
     detailCache.current.set(id, { original, render: renderDetail, node });
     return node;
   };
-  const keptPanels = detailsOn ? detailSizes.keep([...shownPanels.keys()], detailKeepAlive, isOpen) : NO_IDS;
+  const keptOpen = detailsOn ? detailSizes.keep([...shownPanels.keys()], detailKeepAlive, isOpen) : NO_IDS;
+  const foldingId = slide?.closing && !isOpen(slide.rowId) ? slide.rowId : null;
+  const keptPanels = foldingId && !keptOpen.includes(foldingId) ? [...keptOpen, foldingId] : keptOpen;
   if (detailCache.current.size > keptPanels.length) {
     const kept = new Set(keptPanels);
     for (const id of detailCache.current.keys()) if (!kept.has(id)) detailCache.current.delete(id);
@@ -1884,16 +1953,18 @@ export function DataTable<TData extends RowData>(
                     const vr = shownPanels.get(id);
                     const row = vr ? rows[vr.index] : coreRowsById[id];
                     if (!row) return null;
+                    const folding = id === foldingId;
                     return (
                       <DetailPanel
                         key={id}
                         id={`${gridId}-detail-${id}`}
                         rowId={id}
-                        top={vr ? vr.start - headHeight + sizes.row : 0}
+                        top={vr ? vr.start - headHeight + sizes.row : folding ? slide!.closing!.top : 0}
+                        folding={folding}
                         stripWidth={layout.totalWidth}
                         viewWidth={viewWidth}
                         maxHeight={detailMaxHeight}
-                        hidden={!vr}
+                        hidden={!vr && !folding}
                         isActive={activeRowId === id && activeColId === PANEL_COLUMN_ID}
                         rowIndex={vr ? rowIndexOf(vr.index) + 1 : 0}
                         colCount={colIds.length}

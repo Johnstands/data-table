@@ -1219,3 +1219,8 @@
   transform: scale(0.97);
   pointer-events: none;
 }
+
+/* A row details panel folding away: still drawn while the rows below slide up. */
+.jdt-root[data-motion] .jdt-detail-row[data-closing] {
+  pointer-events: none;
+}

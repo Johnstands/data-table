@@ -153,6 +153,7 @@ describe('server mode: loading and errors', () => {
     const search = document.querySelector<HTMLInputElement>('.jdt-search input, input[type="search"]')!;
     await userEvent.fill(search, 'Person 1');
     await expect.poll(() => server.calls.at(-1)!.view.globalFilter).toBe('Person 1');
+    await expect.poll(() => status()).toBe('Loading rows');
     server.calls.at(-1)!.resolve();
     await expect.poll(() => status()).toBe('111 matching rows');
     expect(document.querySelector('.jdt-toolbar')!.textContent).toContain('111 matching rows');

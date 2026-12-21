@@ -25,7 +25,8 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `height` | `number \| string` | `480` | Height of the scrolling area, in pixels or any CSS length (`'60vh'`). Page Up/Page Down assume 480 px when given a string. |
+| `height` | `number \| string \| 'auto'` | `480` | Height of the scrolling area, in pixels or any CSS length (`'60vh'`). Page Up/Page Down assume 480 px when given a string. `'auto'` makes it as tall as its rows, up to `maxHeight`. |
+| `maxHeight` | `number` | `480` | With `height="auto"`, the most the scrolling area grows to before its rows scroll inside it. The toolbar is extra. |
 | `density` | [`Density`](../types/) | `'normal'` | Row height: `compact` 32 px, `normal` 40 px, `comfortable` 52 px. The header is 32, 36 or 44 px. |
 | `radius` | [`Radius`](../types/) | `'md'` | Corner roundness of the grid, search box, menus and buttons. |
 | `colorScheme` | [`ColorScheme`](../types/) | `'light'` | `'auto'` follows the operating system's setting. |
@@ -164,6 +165,18 @@ See [Cell editing](../../guides/editing/).
 | `editToolbar` | `boolean` | `true` | Show the unsaved count, Save and Discard in the toolbar in Save-button mode. |
 | `cellEdits` / `onCellEditsChange` / `initialCellEdits` | [`CellEditsState`](../types/#cell-editing) | `{}` | Unsaved, saving and failed edits by row id, then column id: `{ d12: { name: { value: 'Ana', status: 'held' } } }`. |
 
+## Row details
+
+See [Row details](../../guides/row-details/). Needs `getRowId`.
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `renderDetail` | `(row: TData) => ReactNode` | | Turns row details on: adds a chevron column pinned at the left, and renders this under each open row. |
+| `canExpandRow` | `(row: TData) => boolean` | every row | Which rows can open. Rows that can't show no chevron. |
+| `detailMaxHeight` | `number` | `400` | The most a panel grows to fit its content; past it the content scrolls inside the panel. |
+| `detailKeepAlive` | `number` | `20` | How many recently seen panels stay mounted, hidden, after scrolling out of view. |
+| `expanded` / `onExpandedChange` / `initialExpanded` | [`ExpandedState`](../types/#row-details) | `{}` | The open rows, as `{ [rowId]: true }`. |
+
 ## Export
 
 See [CSV export](../../guides/export/).
@@ -203,6 +216,8 @@ interface DataTableHandle<TData> {
   discardEdits: () => void;        // Drop every unsaved edit without asking
   exportCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;  // Download a CSV file
   getCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;     // Build the CSV text only
+  expandAll: () => number;         // Open every row that can open, up to 10,000; returns how many
+  collapseAll: () => void;         // Close every row
 }
 ```
 

@@ -38,6 +38,7 @@ export default defineConfig({
             { label: 'Pagination', slug: 'guides/pagination' },
             { label: 'Cell editing', slug: 'guides/editing' },
             { label: 'CSV export', slug: 'guides/export' },
+            { label: 'Row details', slug: 'guides/row-details' },
             { label: 'Keyboard and screen readers', slug: 'guides/keyboard' },
             { label: 'Theming', slug: 'guides/theming' },
             { label: 'Saved views', slug: 'guides/saved-views' },

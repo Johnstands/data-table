@@ -291,7 +291,7 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 
 ## Known limits
 
-- **No row details or server mode yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
+- **No server mode yet.** It's planned for a later release, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
 - **Autosize** fits a column to the rows on screen, not every row, since only those are rendered.
 - **Controls that render outside their cell**, such as a dropdown that portals to `document.body`, don't work with the grid's keyboard handling yet. Ordinary buttons, links and inputs inside a cell work.
 - **Browsers:** Chromium 114+, Safari/WebKit 17+, Firefox 125+, because filter menus use the native popover. For Tauri apps on macOS, that means macOS 14 or later.

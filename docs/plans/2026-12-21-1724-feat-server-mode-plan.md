@@ -44,7 +44,7 @@ The first release was built so server mode could be added later without breaking
 - **Pages, not infinite scroll.** The grid shows one page at a time with the existing pager; each change asks the app for that page plus the total count. Governs R102, R103. (session-settled: user-approved — chosen over infinite scroll and over offering both)
 - **Two ways to connect, on the same state.** A fetch function the grid calls and manages, and controlled props for apps that fetch themselves (for example with React Query). Governs R104–R106. (session-settled: user-directed — chosen over only a fetch function and over only controlled props)
 - **Checklist values come from the app.** A checklist column in server mode gets its values from a list or function the app supplies; counts are optional; without one the column falls back to a text filter. Governs R112. (session-settled: user-approved — chosen over values from the loaded page and over no checklists in server mode)
-- **Select all: the page, then all matching.** The header checkbox selects the page; a bar then offers to select every matching row, which the app receives as "all rows matching this view, minus any unticked" rather than a list of ids. Governs R113, R114. (session-settled: user-approved — chosen over page-only and over fetching every matching id)
+- **Select all: the page, then all matching.** The header checkbox selects the page; a bar then offers to select every matching row, which the app receives as "all rows matching this view, minus any unticked" rather than a list of ids. Governs R114, R115. (session-settled: user-approved — chosen over page-only and over fetching every matching id)
 - **CSV export fetches every page.** The grid fetches page after page with the current view, builds the same CSV as 0.3, and shows progress with Cancel. Governs R117, R118. (session-settled: user-approved — chosen over exporting the current page, an app-made export, and no export)
 - **Keep the old rows while loading.** Rows stay on screen, dimmed and not clickable, with a thin progress bar until the new page arrives; the very first load shows placeholder rows. Governs R108. (session-settled: user-approved — chosen over placeholder rows on every fetch and over an overlay spinner)
 - **A failed fetch keeps the rows and offers Retry.** The last good rows stay, a bar shows the app's error with Retry, and the user's chosen view stays selected. Governs R109. (session-settled: user-approved — chosen over clearing the rows and over reverting the user's change)
@@ -154,15 +154,22 @@ Product Contract preservation: Product Contract unchanged. The planning-time ref
 ### Key Technical Decisions
 
 - KTD1. **One switch, chosen once.** Server mode is on when the app passes `fetchRows` or `rowCount` (controlled). With it on, the grid sets TanStack's `manualSorting`, `manualFiltering` and `manualPagination` and passes the app's total as `rowCount`, so the grid's own sort, filter and search row models, their per-rows caches, the background search build and checklist value building never run. Outside server mode nothing changes, including `tableOptions` an app already passes for those switches. Governs R102, R123.
-- KTD2. **One fetch per settled view.** Page, page size, sort, filters and search form one view object. A sort, filter or search change resets the page in the same state update, not in a later effect, and the fetch runs from one effect on the committed view, so a change never fetches the old page first. Each fetch gets an `AbortSignal`; a newer view aborts the older request, and a reply for anything but the latest view is dropped. Governs R103, R104, R107.
-- KTD3. **One row count for everything.** A single derived count (the app's total in server mode, the filtered count otherwise) replaces each place that reads the filtered count or the data length: the pager, the "N of M rows" note, `aria-rowcount`, row numbering on later pages, the last-page clamp, the empty and no-match states and the export menu. Governs R103, R111.
-- KTD4. **Ids outside the page are kept, and edits carry their row.** In server mode the prune steps for selection, open rows and edits that run when data changes are skipped. Each edit stores a copy of its row record and previous value when it is made, so Save-button saves include held edits from every page and the overlay works when their row isn't loaded. Governs R116, R119.
-- KTD5. **All-matching selection is its own state.** A controllable `selectAllMatching` holds `{ view, excluded }`: the filters and search it matched plus the ids unticked since. The header checkbox and "N selected" read the page or that state, never the whole selection object. A sort change keeps it; a filter or search change clears it. Governs R114, R115.
+- KTD2. **One fetch per settled view.** Page, page size, sort, filters and search form one view object. A sort, filter or search change resets the page in the same state update, not in a later effect, and the fetch runs from one effect on the committed view, so a change never fetches the old page first. Each fetch gets an `AbortSignal`; a newer view aborts the older request, and a reply for anything but the latest view is dropped. Changes that arrive through props (a controlled app setting `columnFilters`, `sorting` or `globalFilter` itself) never pass through the grid's handlers, so the fetch effect also compares the committed view with the last requested one: a different sort, filter or search with an unchanged page is fetched as page 0, and the reset is reported through `onPaginationChange`. Governs R103, R104, R105, R107.
+- KTD3. **One row count for everything.** A single derived count (the app's total in server mode, the filtered count otherwise) replaces each place that reads the filtered count or the data length: the pager, the "N of M rows" note, `aria-rowcount`, row numbering on later pages, the last-page clamp, the empty and no-match states and the export menu. In server mode the last-page clamp runs only once a reply has reported a total, never on the initial 0, so a restored view on page 3 fetches page 3. There is no unfiltered total in server mode, so the toolbar note reads "<total> matching rows", and the filter or search announcement is made when that view's reply arrives, with its total. Governs R103, R111, R120.
+- KTD4. **Ids outside the page are kept, and edits carry their row.** In server mode the prune steps that drop ids no longer in the data are skipped for selection, open rows and edits. The other half of the edit prune still runs: when new rows arrive, every `saved` edit is dropped, so fresh server values replace them after a refresh or view change; held, saving and failed edits are kept. Each edit's row record and previous value are copied when the edit is made into a grid-internal map keyed by row and column, not into the public `CellEditsState`, whose JSON shape apps already hold and save. Save-button saves read those copies, so held edits from every page are included. An edit with no copy (for example, controlled state restored for a row on another page) stays held until its row is loaded. Governs R116, R119, R120.
+- KTD5. **All-matching selection is its own state.** A controllable `selectAllMatching` holds `{ view, excluded }`: the filters and search it matched plus the ids unticked since. The header checkbox and "N selected" read the page or that state, never the whole selection object. A sort change keeps it; a filter or search change clears it. The offer sits in a bar directly above the grid, in the toolbar area: "Select all 4,218 matching rows" once the page is fully selected, then "All 4,218 matching rows selected" (with "2 excluded" when some are unticked) and a Clear selection button. When a filter or search change clears it, the bar says so for a few seconds and the live region announces it. Governs R114, R115.
 - KTD6. **Column types are fixed after the first page.** A declared `meta.type` always wins. Otherwise the grid detects types from the first page that returns rows and keeps them for the grid's lifetime, so a column's filter and sort never change between pages. Governs R106, R112.
 - KTD7. **API names.** `fetchRows(view, { signal }) => Promise<{ rows, total }>`, where `view` is `{ pageIndex, pageSize, sorting, columnFilters, globalFilter }` in the grid's documented filter format. Controlled alternative: `rowCount`, `loading`, `loadError` (string), with the view reported through the existing `onSortingChange`, `onColumnFiltersChange`, `onGlobalFilterChange` and `onPaginationChange`. Per column: `meta.filterValues` (an array of values or `{ value, count }`, or a function returning a promise of one). Ref: `refresh()`. Props: `exportLimit` (default 100,000), `searchDelay`. Resolves the deferred naming question.
-- KTD8. **Loading and error UI live outside the grid element.** The progress bar and the error bar with Retry sit between the toolbar and `role="grid"`, so the grid keeps its ARIA structure and single Tab stop. While loading, rows get a dimmed class and the click, double-click, Space, Enter and typing handlers refuse to act. Placeholder rows for the first load render once, outside the per-frame row loop. Governs R108, R109.
+- KTD8. **Loading and error UI live outside the grid element.** The progress bar and the error bar with Retry are not inside `role="grid"` in the page's structure, so the grid keeps its ARIA structure and single Tab stop. They are drawn directly under the column header (R108, R109), positioned over the top of the body area from a layer outside the grid element. While loading, rows get a dimmed class, the grid element carries `aria-busy`, and the click, double-click, Space, Enter and typing handlers refuse to act. Placeholder rows for the first load render once, outside the per-frame row loop.
+  - **Announcements:** the error bar is `role="alert"`; a polite live region announces "Loading rows", then the result ("Page 3, 50 rows", or the no-match state) when the reply arrives.
+  - **Focus:** after Retry, focus returns to the grid's active cell when the reply arrives; if the bar unmounts while focused, focus moves to the grid.
+  - **First load:** a failed first load shows the app's message with the same Retry button in the empty-state area.
+  Governs R108, R109.
 - KTD9. **Search waits longer in server mode.** The quick search commits after `searchDelay` ms: 150 outside server mode, as today, and 300 by default in server mode. Resolves the deferred pause question. Governs R122.
-- KTD10. **Export reuses the 0.3 builder.** Server-mode export calls `fetchRows` page by page (page size 1,000) with the current sort, filters and search, feeds the records to the existing column and value code in `src/export/collect.ts` and `buildCsv`, stops at `exportLimit`, and aborts every request and the build on Cancel. The toolbar export control gains a progress state with a Cancel button. Governs R117, R118.
+- KTD10. **Export reuses the 0.3 builder.** Server-mode export calls `fetchRows` page by page (page size 500, under common server row caps) with the current sort, filters and search, feeds the records to the existing column and value code in `src/export/collect.ts` and `buildCsv`, stops at `exportLimit`, and aborts every request and the build on Cancel. A page that returns fewer rows than asked before the total is reached stops the export with an error rather than skipping rows.
+  - **Every `rows` option keeps its 0.3 meaning:** `view` fetches every page of the view; `selected` fetches every page of the view and keeps the selected ids, or for an all-matching selection every row not excluded; `page` uses the loaded page; `all` fetches with no filters or search.
+  - **The export control's states:** idle; exporting ("Exporting 3,000 of 12,000 rows" with Cancel); failed (the app's error with Retry, no file); done with the limit reached ("Exported the first 100,000 of 250,000 rows", shown in the toolbar until dismissed or the next export). Progress and the result are announced in the live region, and focus returns to the Export button after Cancel or when it finishes.
+  Governs R117, R118, R120.
 
 ### High-Level Technical Design
 
@@ -210,7 +217,7 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
 ### U1. Server mode switch, view and fetching
 
 - **Goal:** Turn on server mode, build the view, and fetch once per settled view, dropping stale replies.
-- **Requirements:** R102, R103, R104, R105, R107, R110; KTD1, KTD2, KTD7.
+- **Requirements:** R102, R103, R104, R105, R107, R110, R120; KTD1, KTD2, KTD7.
 - **Dependencies:** None.
 - **Files:** `src/types.ts`, `src/DataTable.tsx`, `src/engine/tableOptions.ts`, `src/server/useServerRows.ts` (new), `src/server/useServerRows.browser.test.tsx` (new), `test/helpers.tsx` (a fake server with adjustable delay and failures), `test/types.test-d.ts`.
 - **Approach:** Detect the mode from `fetchRows` or `rowCount`. Set the manual switches and `rowCount` only in server mode. Reset the page inside the same state update as a sort, filter or search change. One hook owns the request lifecycle: abort the previous request, call `fetchRows`, keep the reply only for the latest view, expose `rows`, `total`, `loading`, `error`, and `refresh()` on the ref. In controlled mode use `rowCount`, `loading` and `loadError` from props.
@@ -220,6 +227,8 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
   - A filter change on page 3 fetches page 1 with the filter and never page 3 with it.
   - `ref.refresh()` fetches the current view again.
   - Controlled mode: changing sort calls `onSortingChange`; rows, `rowCount` and `loading` from props are shown, and no fetch is made.
+  - A controlled grid on page 3 whose `columnFilters` prop changes fetches page 1 only, and reports the reset through `onPaginationChange`.
+  - A saved view (sort, filters, search, page 3, column layout) restored in server mode fetches that view once, page 3 first, and stays on page 3.
   - A grid without `fetchRows` or `rowCount` sorts and filters in the browser as before.
 - **Verification:** `npm run typecheck`, `npm test`, `npm run build && npx vitest run --project browser src/server/`.
 
@@ -229,29 +238,33 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
 - **Requirements:** R103, R108, R109, R111, R121; KTD3, KTD8.
 - **Dependencies:** U1.
 - **Files:** `src/DataTable.tsx`, `src/layout/Toolbar.tsx`, `src/layout/LoadBar.tsx` (new), `src/styles/styles.css`, `src/server/loading.browser.test.tsx` (new).
-- **Approach:** Add one derived row count and use it in each place listed in KTD3. Render the progress bar and error bar between the toolbar and the grid element. Dim rows and make the row and keyboard handlers refuse while loading. Render placeholder rows on the first load. Show a failed first load in the empty-state area.
+- **Approach:** Add one derived row count and use it in each place listed in KTD3. Render the progress bar and error bar between the toolbar and the grid element. Dim rows and make the row and keyboard handlers refuse while loading. Render placeholder rows on the first load. Show a failed first load, with Retry, in the empty-state area. Run the last-page clamp only after a reply has reported a total. Add the live region, `role="alert"`, `aria-busy` and focus return from KTD8.
 - **Test scenarios:**
   - The progress bar appears within one frame of a page change, and the old rows stay dimmed until the reply.
   - While loading, clicking a cell, Space and typing do nothing.
   - AE19: a failed fetch keeps the rows and the sort indicator, shows the app's message with Retry, and Retry loads the sorted page.
-  - A failed first load shows the message where the empty state would be.
+  - A failed first load shows the message and a Retry button where the empty state would be.
+  - The live region announces loading and then the page's result; the error bar is announced as an alert; after Retry, focus is back in the grid.
+  - With a filter on, the toolbar note reads "4,218 matching rows", announced once the reply arrives.
   - Tab from before the grid with the error bar showing reaches Retry, then the grid's single stop.
   - A page with no rows shows the empty state without filters and the no-match state with a filter.
   - `aria-rowcount` equals the total, and rows on page 2 are numbered from 51.
-- **Verification:** browser tests in `src/server/`, plus `src/a11y/axe.browser.test.tsx` with a server-mode grid added.
+- **Verification:** browser tests in `src/server/`, plus `src/a11y/axe.browser.test.tsx` with a server-mode grid added, and `npm run test:fixtures`.
 
 ### U3. State across pages, and edits that carry their row
 
 - **Goal:** Keep selection, open rows and edits for rows that aren't on the current page.
 - **Requirements:** R116, R119; KTD4.
 - **Dependencies:** U1.
-- **Files:** `src/DataTable.tsx`, `src/editing/useEditing.ts`, `src/engine/editOverlay.ts`, `src/server/acrossPages.browser.test.tsx` (new).
-- **Approach:** Skip the data-change prune steps for selection, expanded rows and edits in server mode. Store each edit's row record and previous value when the edit is made, and read those in `saveEdits`, the unsaved count and the overlay instead of looking the row up in the loaded page. After a successful save, don't fetch again.
+- **Files:** `src/DataTable.tsx`, `src/editing/useEditing.ts`, `src/editing/editState.ts`, `src/engine/editOverlay.ts`, `src/server/acrossPages.browser.test.tsx` (new).
+- **Approach:** In server mode, skip the rows-gone prune for selection, expanded rows and edits, but keep dropping `saved` edits when new rows arrive. Copy each edit's row record and previous value into a grid-internal map when the edit is made, and read those in `saveEdits`, the unsaved count and the overlay instead of looking the row up in the loaded page. Leave the public `CellEditsState` shape unchanged. After a successful save, don't fetch again.
 - **Test scenarios:**
   - In Save-button mode, edits held on pages 1 and 3 are both passed to `onSaveEdits` when saving from page 2, and the unsaved count clears.
   - A row selected on page 1 is still selected after visiting page 2 and returning.
   - An open row on page 1 is still open after paging away and back.
   - A saved edit stays shown and no fetch is made; the row stays in place.
+  - After a save, `ref.refresh()` returning a different server value shows the server value.
+  - A controlled `cellEdits` holding an edit for a row on another page stays held, and is saved once that row's page is loaded.
   - Outside server mode, ids that leave the data are still pruned on reload.
 - **Verification:** browser tests in `src/server/`; existing editing, selection and details browser tests pass unchanged.
 
@@ -265,6 +278,7 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
 - **Test scenarios:**
   - AE22: the church checklist lists every church from the app's list, including ones with no rows on the page.
   - An async `filterValues` shows a loading state, then its values with counts.
+  - A rejected `filterValues` shows an error with Retry inside the checklist menu; an empty list shows "No values".
   - A checklist column with no `filterValues` in server mode shows a text filter.
   - Ticking two churches fetches page 1 with a filter in the documented format.
   - A number column without `meta.type` keeps its number filter after a page whose first rows are blank.
@@ -277,10 +291,11 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
 - **Requirements:** R114, R115; KTD5.
 - **Dependencies:** U2, U3.
 - **Files:** `src/selection/selection.tsx`, `src/DataTable.tsx`, `src/types.ts`, `src/server/selectAll.browser.test.tsx` (new).
-- **Approach:** Add the controllable `selectAllMatching` state. Scope the header checkbox and "N selected" to the page or to that state. Show the "Select all N matching rows" bar once the page is fully selected. Keep it on sort changes and clear it on filter or search changes.
+- **Approach:** Add the controllable `selectAllMatching` state. Scope the header checkbox and "N selected" to the page or to that state. Show the bar described in KTD5 once the page is fully selected, with its Clear selection button. Keep the selection on sort changes; clear it on filter or search changes and say so.
 - **Test scenarios:**
   - AE20: header checkbox, then "Select all 4,218 matching rows", then unticking two rows on page 3 gives the app the view's filters plus those two ids, and the count reads 4,216.
-  - Changing the sort keeps the all-matching selection; changing a filter clears it.
+  - Changing the sort keeps the all-matching selection; changing a filter clears it, and the bar and live region say it was cleared.
+  - Clear selection drops the all-matching selection in one action.
   - The header checkbox shows checked only for the page's state, not for selections on other pages.
 - **Verification:** browser tests in `src/server/`; `test/types.test-d.ts` covers the new state's types.
 
@@ -290,11 +305,14 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
 - **Requirements:** R117, R118; KTD10.
 - **Dependencies:** U2.
 - **Files:** `src/export/collect.ts`, `src/export/serverExport.ts` (new), `src/layout/Toolbar.tsx`, `src/server/export.browser.test.tsx` (new).
-- **Approach:** Fetch pages of 1,000 with the current view, pass the records through the existing column and value code, and build the file with `buildCsv`. Show progress and a Cancel button in the export control; Cancel aborts requests and the build and produces no file. Stop at `exportLimit` and say how many rows were left out. Hide the Export button in controlled mode without `fetchRows`.
+- **Approach:** Fetch pages of 500 with the current view, pass the records through the existing column and value code, and build the file with `buildCsv`. Support every `rows` option as KTD10 describes. Show the export control's states from KTD10; Cancel aborts requests and the build and produces no file. Stop at `exportLimit` and say how many rows were left out. Stop with an error if a page comes back short before the total is reached. Hide the Export button in controlled mode without `fetchRows`.
 - **Test scenarios:**
   - AE21: a filtered view of 12,000 rows exports all 12,000 in the current sort, with progress shown.
   - Cancelling midway produces no file and aborts the remaining requests.
   - A view of 250,000 rows exports 100,000 and reports the rest left out.
+  - "Selected rows" with rows ticked on pages 1 and 3 writes both; with an all-matching selection it writes every matching row except the excluded ones.
+  - A page fetch failing midway shows the app's error with Retry and produces no file.
+  - A page that returns fewer rows than asked before the total stops the export with an error.
   - Controlled mode without `fetchRows` shows no Export button.
 - **Verification:** browser tests in `src/server/`; existing export tests pass unchanged.
 
@@ -315,7 +333,7 @@ U1 (mode switch, view and fetching) first. U2 (row count, loading and errors) ne
 - **Requirements:** R102–R123.
 - **Dependencies:** U1–U6.
 - **Files:** `website/src/content/docs/guides/server-mode.mdx` (new, with a live example backed by a fake server and a hand-written Supabase query example), `website/src/content/docs/reference/datatable.md`, `website/src/content/docs/reference/types.md`, `website/src/content/docs/roadmap.md`, `website/astro.config.mjs`, `README.md`, `docs/architecture.md`.
-- **Approach:** A guide covering both ways to connect, the filter format and its translation into a Supabase query, checklist values, select all matching, export and errors. Reference rows for every new prop, ref method and type. Mark 0.5 in the roadmap.
+- **Approach:** A guide covering both ways to connect, the filter format and its translation into a Supabase query, checklist values, select all matching, export and errors. The Supabase example adds the row id as a final `.order(...)` after the view's sorting, and the guide explains that paging and export need a unique last sort key. Reference rows for every new prop, ref method and type. Mark 0.5 in the roadmap.
 - **Test scenarios:**
   - Test expectation: none — docs only; the docs check and build verify them.
 - **Verification:** `cd website && npm run check && npx astro build`.

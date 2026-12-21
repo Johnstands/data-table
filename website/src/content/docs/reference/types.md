@@ -30,7 +30,7 @@ description: Every exported type, the theme colors and the pass-through options.
 
 ## `DataTableTheme`
 
-All values are CSS colors. Each sets one [custom property](../css-variables/).
+All values except `motionScale` are CSS colors. Each sets one [custom property](../css-variables/).
 
 | Key | Custom property | Light | Dark | Used for |
 |---|---|---|---|---|
@@ -48,6 +48,7 @@ All values are CSS colors. Each sets one [custom property](../css-variables/).
 | `inputBorder` | `--jdt-input-border` | `#d5d9df` | `#343944` | search box and menu fields |
 | `warning` | `--jdt-warning` | `#c77418` | `#f0a04b` | unsaved edits |
 | `danger` | `--jdt-danger` | `#cf3f3f` | `#f07272` | failed saves and rejected values |
+| `motionScale` | `--jdt-motion-scale` | `1` | `1` | a number multiplying every [motion](../../guides/motion/) duration |
 
 ## Cell editing
 

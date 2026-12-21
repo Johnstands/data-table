@@ -98,6 +98,9 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
+import { animateQuick, duration, MotionContext, PANEL_MS, useLingering, useMotionController, useSavedFlash } from './motion/motion';
+import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
+import { useReducedMotion } from './motion/useReducedMotion';
 
 /** Row and header heights per density, in pixels. The CSS reads them from inline variables. */
 export const DENSITY_SIZES: Record<Density, { row: number; header: number }> = {
@@ -135,6 +138,7 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   inputBorder: '--jdt-input-border',
   warning: '--jdt-warning',
   danger: '--jdt-danger',
+  motionScale: '--jdt-motion-scale',
 };
 
 type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | { kind: 'export' } | null;
@@ -231,6 +235,7 @@ export function DataTable<TData extends RowData>(
     height = 480,
     density = 'normal',
     radius = 'md',
+    motion = false,
     colorScheme = 'light',
     accentColor,
     theme,
@@ -263,6 +268,10 @@ export function DataTable<TData extends RowData>(
   const gridId = useId();
   const menuId = `${gridId}-menu`;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion(motion);
+  const motionOn = motion && !reducedMotion;
+  const motionCtl = useMotionController(motionOn, rootRef, scrollRef);
   const gridRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const columnsButtonRef = useRef<HTMLButtonElement>(null);
@@ -358,6 +367,14 @@ export function DataTable<TData extends RowData>(
   const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
   const serverLoadingRef = useRef(serverLoading);
+  // Rows that just arrived fade up from the loading dim instead of snapping back.
+  const wasServerLoading = useRef(serverLoading);
+  useLayoutEffect(() => {
+    const was = wasServerLoading.current;
+    wasServerLoading.current = serverLoading;
+    if (!was || serverLoading || serverError) return;
+    animateQuick(motionCtl, gridRef.current?.querySelector('.jdt-body'), [{ opacity: 0.55 }, { opacity: 1 }]);
+  }, [serverLoading, serverError, motionCtl]);
   serverLoadingRef.current = serverLoading;
   /** Whether a total has been reported, so the last-page clamp can trust it. */
   const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);
@@ -562,6 +579,7 @@ export function DataTable<TData extends RowData>(
   rowSelectionRef.current = rowSelection;
   const editsRef = useRef(editOverlay?.edits ?? NO_EDITS);
   editsRef.current = editOverlay?.edits ?? NO_EDITS;
+  useSavedFlash(editing.on ? editing.edits : NO_EDITS, motionCtl, () => gridRef.current?.querySelector<HTMLElement>('.jdt-body'));
   const viewRef = useRef(view);
   viewRef.current = view;
   const exportLimit = props.exportLimit ?? DEFAULT_EXPORT_LIMIT;
@@ -720,9 +738,38 @@ export function DataTable<TData extends RowData>(
     },
     [coreRowsById, detailsOn],
   );
+  // With motion on, a single toggle (never Expand all) records what is on
+  // screen, so the rows below can slide from there once the layout is final.
+  const [slide, setSlide] = useState<{
+    token: number;
+    rowId: string;
+    opening: boolean;
+    /** Rows rendered before the toggle, kept rendered so an opening slide has no gap. */
+    pins: readonly number[];
+    /** A folding panel's last place, kept on screen until the slide ends. */
+    closing: { top: number } | null;
+  } | null>(null);
+  const slideStart = useRef<{ start: SlideStart; at: number; layoutKey?: string } | null>(null);
+  const slideAnimations = useRef<Animation[]>([]);
+  const expandedRef = useRef(expanded);
+  expandedRef.current = expanded;
   const toggleExpanded = useCallback(
     (id: string) => {
       if (!canExpand(id)) return;
+      const body = motionCtl.on && !motionCtl.scrolling() ? gridRef.current?.querySelector<HTMLElement>('.jdt-body') : null;
+      if (body) {
+        const opening = !isExpanded(expandedRef.current, id);
+        const panelRow = opening ? null : panelRowOf(body, id);
+        const top = panelRow ? parseFloat(panelRow.style.transform.replace(/^translateY\(/, '')) : NaN;
+        slideStart.current = { start: snapshotRows(body, id), at: -1 };
+        setSlide((prev) => ({
+          token: (prev?.token ?? 0) + 1,
+          rowId: id,
+          opening,
+          pins: virtualRef.current?.rows.getVirtualItems().map((item) => item.index) ?? [],
+          closing: !opening && Number.isFinite(top) ? { top } : null,
+        }));
+      }
       setExpanded((prev) => {
         const next = { ...prev };
         if (isExpanded(next, id)) delete next[id];
@@ -730,7 +777,7 @@ export function DataTable<TData extends RowData>(
         return next;
       });
     },
-    [canExpand, setExpanded],
+    [canExpand, setExpanded, motionCtl],
   );
   const expandAll = useCallback((): number => {
     if (!detailsOn) return 0;
@@ -779,7 +826,12 @@ export function DataTable<TData extends RowData>(
   );
 
   const [menu, setMenu] = useState<Menu>(null);
-  const menuColId = menu && 'colId' in menu ? menu.colId : null;
+  // A menu that just closed is drawn from `shownMenu`, inert, while it fades out.
+  const { shown: shownMenu, closing: menuClosing } = useLingering(menu, motionCtl, { cancelOnScroll: true });
+  const shownMenuKey = shownMenu ? `${shownMenu.kind}:${'colId' in shownMenu ? shownMenu.colId : ''}` : '';
+  const shownMenuRef = useRef(shownMenu);
+  shownMenuRef.current = shownMenu;
+  const menuColId = shownMenu && 'colId' in shownMenu ? shownMenu.colId : null;
   const discardButtonRef = useRef<HTMLButtonElement>(null);
   const menuColIndex = menuColId ? colIds.indexOf(menuColId) : -1;
 
@@ -941,7 +993,10 @@ export function DataTable<TData extends RowData>(
     }
     if (!paginated) return;
     // A new page starts at its first row.
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    if (scrollRef.current && scrollRef.current.scrollTop !== 0) {
+      motionCtl.markOwnScroll();
+      scrollRef.current.scrollTop = 0;
+    }
     if (server) announceAfterLoad.current ??= 'page';
     else setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -961,15 +1016,22 @@ export function DataTable<TData extends RowData>(
     if (!v) return;
     const item = detailsOn ? v.rows.measurementsCache[index] : undefined;
     if (!item || !scroller) {
+      const before = scroller?.scrollTop;
       v.rows.scrollToIndex(index, { align: 'auto' });
+      if (scroller && scroller.scrollTop !== before) motionCtl.markOwnScroll();
       return;
     }
     const from = part === 'panel' ? item.start + sizes.row : item.start;
     const to = part === 'panel' ? item.end : item.start + sizes.row;
     const top = scroller.scrollTop + headHeight;
     const bottom = scroller.scrollTop + scroller.clientHeight;
-    if (from < top) scroller.scrollTop = from - headHeight;
-    else if (to > bottom) scroller.scrollTop = Math.min(to - scroller.clientHeight, from - headHeight);
+    if (from < top) {
+      motionCtl.markOwnScroll();
+      scroller.scrollTop = from - headHeight;
+    } else if (to > bottom) {
+      motionCtl.markOwnScroll();
+      scroller.scrollTop = Math.min(to - scroller.clientHeight, from - headHeight);
+    }
   };
   const viewKey = useMemo(() => ({}), [sorting, columnFilters, globalFilter, pagination.pageIndex]);
   const focus = useFocusController({
@@ -1095,19 +1157,62 @@ export function DataTable<TData extends RowData>(
   };
 
   const pinnedIndexes = useMemo(() => layout.placements.flatMap((p, i) => (p.pin ? [i] : [])), [layout]);
+  const focusPin = focus.rowIndex >= 0 ? [focus.rowIndex] : [];
   const virtual = useGridVirtualizers({
     scrollRef,
     rowCount: rows.length,
     rowHeight: sizes.row,
     headerHeight: headHeight,
     columnWidths: layout.widths,
-    pinnedRows: focus.rowIndex >= 0 ? [focus.rowIndex] : [],
+    pinnedRows: slide ? [...focusPin, ...slide.pins] : focusPin,
     pinnedColumns: [...pinnedIndexes, focus.colIndex, menuColIndex].filter((i) => i >= 0),
     details: detailsOn
       ? { rowIds, sizeOf: (i: number) => sizes.row + (isOpen(rowIds[i]) ? detailSizes.heightOf(rowIds[i]) : 0) }
       : undefined,
   });
   virtualRef.current = virtual;
+
+  // Start the slide once the toggle's layout is committed. The new layout can
+  // take a few commits to settle (the virtualizer applies the panel's size,
+  // then the panel is measured), so while it settles the slide restarts from
+  // the same starting snapshot whenever the body's layout changed.
+  useLayoutEffect(() => {
+    const pending = slideStart.current;
+    if (!slide || !pending) return;
+    const body = gridRef.current?.querySelector<HTMLElement>('.jdt-body');
+    if (!body) return;
+    const now = performance.now();
+    if (pending.at < 0) pending.at = now;
+    else if (now - pending.at > 50) return;
+    const layoutKey = `${body.style.height}|${panelRowOf(body, slide.rowId)?.style.transform ?? ''}`;
+    if (layoutKey === pending.layoutKey) return;
+    pending.layoutKey = layoutKey;
+    slideAnimations.current = slideRows(
+      body,
+      pending.start,
+      slide.rowId,
+      slide.opening,
+      duration(PANEL_MS, rootRef.current),
+      slideAnimations.current,
+    ).map(motionCtl.track);
+  });
+  useEffect(() => {
+    if (!slide) return;
+    const end = () => {
+      slideStart.current = null;
+      setSlide(null);
+    };
+    if (!motionCtl.on) {
+      end();
+      return;
+    }
+    const timer = setTimeout(end, duration(PANEL_MS, rootRef.current));
+    const stop = motionCtl.onUserScroll(end);
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [slide, motionCtl]);
 
   // Tell the virtualizer about each row whose size changed: opened, closed or
   // measured. Its resize keeps the rows on screen in place when the change is
@@ -1452,7 +1557,7 @@ export function DataTable<TData extends RowData>(
 
   // Built only while the Columns list is open, not on every scroll frame.
   const chooserColumns =
-    menu?.kind === 'columns'
+    shownMenu?.kind === 'columns'
       ? fullOrder()
           .filter((id) => !isBuiltInColumn(id))
           .map((id) => {
@@ -1463,15 +1568,19 @@ export function DataTable<TData extends RowData>(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const columnsButton = useMemo(() => table.getAllLeafColumns().some((c) => !isBuiltInColumn(c.id) && c.getCanHide()), [table, prepared]);
 
+  // Keyed on which menu is shown, not on the state object, so a closing menu
+  // and the same menu opened again keep one anchor and one popover.
   const getMenuAnchor = useCallback(() => {
-    if (!menu) return null;
-    if (menu.kind === 'columns') return columnsButtonRef.current;
-    if (menu.kind === 'discard') return discardButtonRef.current;
-    if (menu.kind === 'export') return exportButtonRef.current;
+    const shown = shownMenuRef.current;
+    if (!shown) return null;
+    if (shown.kind === 'columns') return columnsButtonRef.current;
+    if (shown.kind === 'discard') return discardButtonRef.current;
+    if (shown.kind === 'export') return exportButtonRef.current;
     return (
-      gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(menu.colId)}"]`) ?? null
+      gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(shown.colId)}"]`) ?? null
     );
-  }, [menu]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownMenuKey]);
 
   const rootStyle = useMemo(() => {
     const style: Record<string, string | number> = {
@@ -1481,7 +1590,7 @@ export function DataTable<TData extends RowData>(
     if (accentColor) style['--jdt-accent'] = accentColor;
     for (const [key, value] of Object.entries(theme ?? {})) {
       const name = THEME_VARS[key as keyof DataTableTheme];
-      if (name && value) style[name] = value;
+      if (name && value != null && value !== '') style[name] = value;
     }
     return { ...style, ...props.style } as CSSProperties;
   }, [sizes, accentColor, theme, props.style]);
@@ -1518,7 +1627,9 @@ export function DataTable<TData extends RowData>(
     detailCache.current.set(id, { original, render: renderDetail, node });
     return node;
   };
-  const keptPanels = detailsOn ? detailSizes.keep([...shownPanels.keys()], detailKeepAlive, isOpen) : NO_IDS;
+  const keptOpen = detailsOn ? detailSizes.keep([...shownPanels.keys()], detailKeepAlive, isOpen) : NO_IDS;
+  const foldingId = slide?.closing && !isOpen(slide.rowId) ? slide.rowId : null;
+  const keptPanels = foldingId && !keptOpen.includes(foldingId) ? [...keptOpen, foldingId] : keptOpen;
   if (detailCache.current.size > keptPanels.length) {
     const kept = new Set(keptPanels);
     for (const id of detailCache.current.keys()) if (!kept.has(id)) detailCache.current.delete(id);
@@ -1534,7 +1645,7 @@ export function DataTable<TData extends RowData>(
   const activeRowId = focus.active?.rowId;
   const activeColId = focus.active?.colId;
 
-  const filterCol = menu?.kind === 'filter' ? (table.getColumn(menu.colId) as AnyColumn | undefined) : undefined;
+  const filterCol = shownMenu?.kind === 'filter' ? (table.getColumn(shownMenu.colId) as AnyColumn | undefined) : undefined;
   const filterMeta = metaOf(filterCol);
   const menuValues = useMemo(
     () =>
@@ -1544,7 +1655,7 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filterCol, filterMeta, data],
   );
-  const columnMenuState = menu?.kind === 'column' ? menuStateFor(menu.colId) : null;
+  const columnMenuState = shownMenu?.kind === 'column' ? menuStateFor(shownMenu.colId) : null;
 
   /** Server mode before its first page: placeholders while loading, or the error. */
   const firstLoad = server && !!fetchRows && !serverRows.loaded;
@@ -1600,10 +1711,13 @@ export function DataTable<TData extends RowData>(
   );
 
   return (
+    <MotionContext.Provider value={motionCtl}>
     <div
       className={props.className ? `jdt-root ${props.className}` : 'jdt-root'}
+      ref={rootRef}
       data-density={density}
       data-radius={radius}
+      data-motion={motionOn ? '' : undefined}
       data-color-scheme={colorScheme}
       data-resizing={resizing ? '' : undefined}
       data-loading={serverLoading ? '' : undefined}
@@ -1836,16 +1950,18 @@ export function DataTable<TData extends RowData>(
                     const vr = shownPanels.get(id);
                     const row = vr ? rows[vr.index] : coreRowsById[id];
                     if (!row) return null;
+                    const folding = id === foldingId;
                     return (
                       <DetailPanel
                         key={id}
                         id={`${gridId}-detail-${id}`}
                         rowId={id}
-                        top={vr ? vr.start - headHeight + sizes.row : 0}
+                        top={vr ? vr.start - headHeight + sizes.row : folding ? slide!.closing!.top : 0}
+                        folding={folding}
                         stripWidth={layout.totalWidth}
                         viewWidth={viewWidth}
                         maxHeight={detailMaxHeight}
-                        hidden={!vr}
+                        hidden={!vr && !folding}
                         isActive={activeRowId === id && activeColId === PANEL_COLUMN_ID}
                         rowIndex={vr ? rowIndexOf(vr.index) + 1 : 0}
                         colCount={colIds.length}
@@ -1892,13 +2008,14 @@ export function DataTable<TData extends RowData>(
           onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
         />
       ) : null}
-      {menu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
+      {shownMenu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
         <FilterMenu
           key={`filter-${filterCol.id}`}
           id={menuId}
           ariaLabel={`Filter ${nameOf(filterCol.id)}`}
           getAnchor={getMenuAnchor}
           onClose={closeMenu}
+          closing={menuClosing}
         >
           {filterMeta.filter === 'checklist' && server ? (
             filterMeta.filterValues ? (
@@ -1936,23 +2053,24 @@ export function DataTable<TData extends RowData>(
           )}
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'column' && columnMenuState ? (
+      {shownMenu?.kind === 'column' && columnMenuState ? (
         <FilterMenu
-          key={`column-${menu.colId}`}
+          key={`column-${shownMenu.colId}`}
           id={menuId}
-          ariaLabel={`${nameOf(menu.colId)} column`}
+          ariaLabel={`${nameOf(shownMenu.colId)} column`}
           getAnchor={getMenuAnchor}
           onClose={closeMenu}
+          closing={menuClosing}
         >
           <ColumnMenu
-            label={nameOf(menu.colId)}
+            label={nameOf(shownMenu.colId)}
             state={columnMenuState}
-            onAction={(action) => runColumnAction(menu.colId, action)}
+            onAction={(action) => runColumnAction(shownMenu.colId, action)}
           />
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'discard' ? (
-        <FilterMenu key="discard" id={menuId} ariaLabel="Discard changes" getAnchor={getMenuAnchor} onClose={closeMenu}>
+      {shownMenu?.kind === 'discard' ? (
+        <FilterMenu key="discard" id={menuId} ariaLabel="Discard changes" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <div className="jdt-confirm">
             <p className="jdt-confirm-text">
               Discard {changesText(editing.unsavedCount, 'unsaved')}?
@@ -1977,8 +2095,8 @@ export function DataTable<TData extends RowData>(
           </div>
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'export' ? (
-        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu}>
+      {shownMenu?.kind === 'export' ? (
+        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ExportMenu
             viewCount={rowTotal}
             // In server mode selected rows on other pages count too: the export fetches them.
@@ -1991,8 +2109,8 @@ export function DataTable<TData extends RowData>(
           />
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'columns' ? (
-        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu}>
+      {shownMenu?.kind === 'columns' ? (
+        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ColumnsChooser
             columns={chooserColumns}
             onToggle={(id, visible) => setColumnVisibility((prev) => ({ ...prev, [id]: visible }))}
@@ -2003,5 +2121,6 @@ export function DataTable<TData extends RowData>(
       <LiveRegion message={announcement} />
       <OverflowTooltip gridRef={gridRef} scrollRef={scrollRef} />
     </div>
+    </MotionContext.Provider>
   );
 }

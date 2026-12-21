@@ -1,0 +1,48 @@
+---
+title: Motion
+description: Short, optional animation that makes the grid feel quick and responsive.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import Motion from '../../../examples/Motion.tsx';
+import source from '../../../examples/Motion.tsx?raw';
+
+Motion is off by default. Turn it on with `motion` and the grid adds short animation to a few moments:
+
+- **Menus and popovers** (column menus, filters, Export, Columns, the Discard prompt) and the edit Save bar fade and scale in quickly, and fade out when they close.
+- **Row details** open and close smoothly: the panel reveals itself and the rows below slide down, or back up, instead of jumping.
+- **Feedback on changes:** the sort arrow turns over when the direction flips, a clicked checkbox ticks, a cell flashes once its edit is saved, and in [server mode](../server-mode/) a new page fades in as it arrives.
+
+Try it below. Open a column menu, sort, open a row's details, tick a checkbox and edit a name, with motion on and off:
+
+<Demo>
+  <Motion client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="Motion.tsx" />
+
+## The user's setting wins
+
+If the operating system asks for reduced motion, the grid stays still even with `motion` on, and it follows the setting if the user changes it while the page is open.
+
+## Speed
+
+`theme.motionScale` multiplies every duration: `2` takes twice as long, `0.5` half as long. You can also set `--jdt-motion-scale` in CSS. At `1`, menus and feedback take about 120 ms and row details about 240 ms.
+
+```tsx
+<DataTable motion theme={{ motionScale: 1.5 }} … />
+```
+
+## What never waits for motion
+
+- Clicks and keys work during an animation. Keyboard focus moves at once, Escape closes a menu straight away, and opening the same menu while it fades out reverses the fade instead of starting over.
+- The layout is final at once. Rows are already in their new places for the keyboard and screen readers; the slide is only what you see.
+- Scrolling stops it. Anything still moving jumps to its end when you scroll, and nothing animates while you scroll.
+- Expand all opens every row at once, without a slide.
+- Screen readers hear exactly the same announcements with motion on or off.
+
+## What stays the same
+
+The chevron's turn, the dimmed rows while a page loads, the pulse on a saving cell and the loading bar look the same as before, with motion on or off. Rows don't slide to new places when you sort or filter, and pages and columns don't animate.

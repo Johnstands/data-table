@@ -41,10 +41,11 @@ function NestedDetail({ row, data }: { row: BenchRow; data: BenchRow[] }) {
 /** `none`: row details on, nothing open, the baseline the panels are compared with. */
 type Panel = 'none' | 'simple' | 'nested';
 
-function Bench({ data, panel }: { data: BenchRow[]; panel: Panel }) {
+function Bench({ data, panel, motion = false }: { data: BenchRow[]; panel: Panel; motion?: boolean }) {
   return (
     <DataTable
       ref={ref}
+      motion={motion}
       columns={BENCH_COLUMNS as any}
       data={data}
       getRowId={(r) => r.id}
@@ -58,10 +59,10 @@ function Bench({ data, panel }: { data: BenchRow[]; panel: Panel }) {
 let root: Root;
 let data: BenchRow[];
 /** A fresh grid, so every run starts with the same 1,000 rows open and nothing measured. */
-async function mount(panel: Panel) {
+async function mount(panel: Panel, motion = false) {
   flushSync(() => root.render(null));
   await settle(100);
-  flushSync(() => root.render(<Bench key={Math.random()} data={data} panel={panel} />));
+  flushSync(() => root.render(<Bench key={Math.random()} data={data} panel={panel} motion={motion} />));
   await settle();
 }
 
@@ -158,10 +159,66 @@ async function runDetailsBench() {
   };
 }
 
+/** The grid's own animations still running, not counting CSS transitions such as the loading dim. */
+function runningAnimations(): number {
+  const grid = document.querySelector('.jdt-root');
+  if (!grid) return 0;
+  return grid.getAnimations({ subtree: true }).filter((a) => a.playState === 'running' && !(a instanceof CSSTransition)).length;
+}
+
+/**
+ * Each rendered row's laid-out offset (its transform), by row id, which motion
+ * must leave final at once. With motion on, rows that were on screen before
+ * the expand stay rendered during the slide, so there can be a few more.
+ */
+function rowOffsets(): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const el of document.querySelectorAll<HTMLElement>('.jdt-body > .jdt-row')) {
+    const id = el.querySelector<HTMLElement>('[data-row-id]')?.dataset.rowId;
+    if (id) out[id] = el.style.transform;
+  }
+  return out;
+}
+
+/**
+ * Motion checks (0.6): one expand, then fast scrolling started mid-slide, with
+ * motion off and on. Reports the layout right after the expand, the most
+ * grid animations running in any scroll frame after the first, and the
+ * longest frame.
+ */
+async function runMotionBench() {
+  const out: Record<string, { offsets: Record<string, string>; runningDuringScroll: number; animatedAtStart: number; longestFrame: number }> = {};
+  for (const motion of [false, true]) {
+    await mount('none', motion);
+    const chevron = document.querySelector<HTMLButtonElement>('[data-row-id="r1"][data-col-id="__expand"] button')!;
+    chevron.click();
+    await frame();
+    await frame();
+    const offsets = rowOffsets();
+    const animatedAtStart = runningAnimations();
+    let runningDuringScroll = 0;
+    let frames = 0;
+    const scroller = document.querySelector('.jdt-scroll') as HTMLElement;
+    const longestFrame = await longestFrameDuring(async () => {
+      const t0 = performance.now();
+      for (;;) {
+        await frame();
+        if (frames++ > 0) runningDuringScroll = Math.max(runningDuringScroll, runningAnimations());
+        const y = Math.min(30_000, ((performance.now() - t0) / 1000) * 6000);
+        scroller.scrollTop = y;
+        if (y >= 30_000) break;
+      }
+    });
+    out[motion ? 'on' : 'off'] = { offsets, runningDuringScroll, animatedAtStart, longestFrame };
+  }
+  return out;
+}
+
 export function start() {
   data = generateRows();
   root = createRoot(document.getElementById('root')!);
   root.render(<Bench data={data} panel="simple" />);
   (window as any).runDetailsBench = runDetailsBench;
+  (window as any).runMotionBench = runMotionBench;
   (window as any).benchReady = true;
 }

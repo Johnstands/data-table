@@ -1,5 +1,6 @@
 import { flexRender, type Header } from '@tanstack/react-table';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { animateQuick, useMotion } from '../motion/motion';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { alignOf } from './Cell';
 import { pinStyle, type ColumnPlacement } from './columnLayout';
@@ -41,6 +42,16 @@ export function HeaderCell(p: HeaderCellProps) {
   const canFilter = column.getCanFilter();
   const ariaSort = sortDirection === 'asc' ? 'ascending' : sortDirection === 'desc' ? 'descending' : undefined;
   const descId = `jdt-sortpos-${column.id}`;
+  const motion = useMotion();
+  const sortRef = useRef<HTMLSpanElement>(null);
+  const lastDirection = useRef(sortDirection);
+  useLayoutEffect(() => {
+    const was = lastDirection.current;
+    lastDirection.current = sortDirection;
+    // Only a flip turns the arrow; an arrow that first appears does not move.
+    if (!was || !sortDirection || was === sortDirection) return;
+    animateQuick(motion, sortRef.current?.firstElementChild, [{ transform: 'rotate(180deg)' }, { transform: 'rotate(0deg)' }]);
+  }, [sortDirection, motion]);
   const name = headerText(header);
   return (
     <div
@@ -67,7 +78,7 @@ export function HeaderCell(p: HeaderCellProps) {
         {header.isPlaceholder ? null : flexRender(column.columnDef.header, header.getContext())}
       </span>
       {sortDirection ? (
-        <span className="jdt-sort" aria-hidden="true">
+        <span ref={sortRef} className="jdt-sort" aria-hidden="true">
           <ArrowIcon direction={sortDirection} />
           {sortPosition > 0 ? <span className="jdt-sort-index">{sortPosition}</span> : null}
         </span>

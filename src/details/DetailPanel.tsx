@@ -12,6 +12,8 @@ interface Props {
   viewWidth: number;
   maxHeight: number;
   hidden: boolean;
+  /** Folding away with motion: still drawn at `top`, but inert and hidden from screen readers. */
+  folding?: boolean;
   isActive: boolean;
   rowIndex: number;
   colCount: number;
@@ -38,7 +40,7 @@ export function DetailPanel(p: Props) {
     const observer = new ResizeObserver((entries) => {
       const entry = entries[entries.length - 1];
       const height = entry.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
-      if (!live.current.hidden && height > 0) live.current.onSize(live.current.rowId, height);
+      if (!live.current.hidden && !live.current.folding && height > 0) live.current.onSize(live.current.rowId, height);
     });
     observer.observe(el);
     return () => observer.disconnect();
@@ -54,9 +56,11 @@ export function DetailPanel(p: Props) {
       role="row"
       className="jdt-detail-row"
       aria-label={p.label}
-      aria-rowindex={p.hidden ? undefined : p.rowIndex}
-      aria-hidden={p.hidden || undefined}
+      aria-rowindex={p.hidden || p.folding ? undefined : p.rowIndex}
+      aria-hidden={p.hidden || p.folding || undefined}
       data-hidden={p.hidden || undefined}
+      data-closing={p.folding || undefined}
+      inert={p.folding || undefined}
       style={{ width: p.stripWidth, transform: p.hidden ? undefined : `translateY(${p.top}px)` }}
     >
       <div

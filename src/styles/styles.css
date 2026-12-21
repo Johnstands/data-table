@@ -1171,3 +1171,45 @@
 .jdt-export-status[data-kind='failed'] {
   color: var(--jdt-danger);
 }
+
+/* --- Motion (only with the `motion` prop on and the OS allowing it) ------
+   Everything below is scoped under [data-motion], so a grid without it looks
+   and behaves exactly as before. Durations are a base time times
+   --jdt-motion-scale. */
+.jdt-root[data-motion] {
+  --jdt-motion-quick: calc(120ms * var(--jdt-motion-scale, 1));
+  --jdt-motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Menus, popovers and the edit Save bar open with a quick fade and slight
+   scale from the edge nearest their button, and fade out the same way while inert. */
+.jdt-root[data-motion] .jdt-popover {
+  transform-origin: top left;
+}
+.jdt-root[data-motion] .jdt-edit-bar {
+  transform-origin: center right;
+}
+.jdt-root[data-motion] .jdt-popover,
+.jdt-root[data-motion] .jdt-edit-bar {
+  transition:
+    opacity var(--jdt-motion-quick) var(--jdt-motion-ease),
+    transform var(--jdt-motion-quick) var(--jdt-motion-ease);
+}
+@starting-style {
+  .jdt-root[data-motion] .jdt-popover:popover-open,
+  .jdt-root[data-motion] .jdt-edit-bar {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+.jdt-root[data-motion] .jdt-popover[data-closing],
+.jdt-root[data-motion] .jdt-edit-bar[data-closing] {
+  opacity: 0;
+  transform: scale(0.97);
+  pointer-events: none;
+}
+
+/* A row details panel folding away: still drawn while the rows below slide up. */
+.jdt-root[data-motion] .jdt-detail-row[data-closing] {
+  pointer-events: none;
+}

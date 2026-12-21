@@ -98,7 +98,7 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
-import { duration, MotionContext, PANEL_MS, QUICK_EASE, QUICK_MS, useMotionController } from './motion/motion';
+import { animateQuick, duration, MotionContext, PANEL_MS, useLingering, useMotionController } from './motion/motion';
 import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
 import { useReducedMotion } from './motion/useReducedMotion';
 
@@ -367,16 +367,13 @@ export function DataTable<TData extends RowData>(
   const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
   const serverLoadingRef = useRef(serverLoading);
-  // With motion on, rows that just arrived from the server fade up from the
-  // loading dim instead of snapping back.
+  // Rows that just arrived fade up from the loading dim instead of snapping back.
   const wasServerLoading = useRef(serverLoading);
   useLayoutEffect(() => {
     const was = wasServerLoading.current;
     wasServerLoading.current = serverLoading;
-    if (!was || serverLoading || serverError || !motionCtl.on || motionCtl.scrolling()) return;
-    gridRef.current
-      ?.querySelector('.jdt-body')
-      ?.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: duration(QUICK_MS, rootRef.current), easing: QUICK_EASE });
+    if (!was || serverLoading || serverError) return;
+    animateQuick(motionCtl, gridRef.current?.querySelector('.jdt-body'), [{ opacity: 0.55 }, { opacity: 1 }]);
   }, [serverLoading, serverError, motionCtl]);
   serverLoadingRef.current = serverLoading;
   /** Whether a total has been reported, so the last-page clamp can trust it. */
@@ -828,26 +825,8 @@ export function DataTable<TData extends RowData>(
   );
 
   const [menu, setMenu] = useState<Menu>(null);
-  // With motion on, a menu that just closed stays mounted for its fade-out,
-  // inert, and is drawn from `shownMenu`. Opening the same menu again picks up
-  // the same element, so its transition reverses instead of starting over.
-  const [closingMenu, setClosingMenu] = useState<Menu>(null);
-  const [lastMenu, setLastMenu] = useState<Menu>(menu);
-  if (menu !== lastMenu) {
-    setLastMenu(menu);
-    setClosingMenu(!menu && lastMenu && motionOn ? lastMenu : null);
-  }
-  useEffect(() => {
-    if (!closingMenu) return;
-    const timer = setTimeout(() => setClosingMenu(null), duration(QUICK_MS, rootRef.current));
-    const stop = motionCtl.onUserScroll(() => setClosingMenu(null));
-    return () => {
-      clearTimeout(timer);
-      stop();
-    };
-  }, [closingMenu, motionCtl]);
-  const shownMenu = menu ?? closingMenu;
-  const menuClosing = !menu && !!closingMenu;
+  // A menu that just closed is drawn from `shownMenu`, inert, while it fades out.
+  const { shown: shownMenu, closing: menuClosing } = useLingering(menu, motionCtl, { cancelOnScroll: true });
   const shownMenuKey = shownMenu ? `${shownMenu.kind}:${'colId' in shownMenu ? shownMenu.colId : ''}` : '';
   const shownMenuRef = useRef(shownMenu);
   shownMenuRef.current = shownMenu;
@@ -1177,13 +1156,14 @@ export function DataTable<TData extends RowData>(
   };
 
   const pinnedIndexes = useMemo(() => layout.placements.flatMap((p, i) => (p.pin ? [i] : [])), [layout]);
+  const focusPin = focus.rowIndex >= 0 ? [focus.rowIndex] : [];
   const virtual = useGridVirtualizers({
     scrollRef,
     rowCount: rows.length,
     rowHeight: sizes.row,
     headerHeight: headHeight,
     columnWidths: layout.widths,
-    pinnedRows: slide ? [...(focus.rowIndex >= 0 ? [focus.rowIndex] : []), ...slide.pins] : focus.rowIndex >= 0 ? [focus.rowIndex] : [],
+    pinnedRows: slide ? [...focusPin, ...slide.pins] : focusPin,
     pinnedColumns: [...pinnedIndexes, focus.colIndex, menuColIndex].filter((i) => i >= 0),
     details: detailsOn
       ? { rowIds, sizeOf: (i: number) => sizes.row + (isOpen(rowIds[i]) ? detailSizes.heightOf(rowIds[i]) : 0) }
@@ -1197,8 +1177,9 @@ export function DataTable<TData extends RowData>(
   // the same starting snapshot whenever the body's layout changed.
   useLayoutEffect(() => {
     const pending = slideStart.current;
+    if (!slide || !pending) return;
     const body = gridRef.current?.querySelector<HTMLElement>('.jdt-body');
-    if (!slide || !pending || !body) return;
+    if (!body) return;
     const now = performance.now();
     if (pending.at < 0) pending.at = now;
     else if (now - pending.at > 50) return;

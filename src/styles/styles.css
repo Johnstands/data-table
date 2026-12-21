@@ -1181,39 +1181,28 @@
   --jdt-motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Menus and popovers open with a quick fade and slight scale from the edge
-   nearest their button, and fade out the same way while inert. */
+/* Menus, popovers and the edit Save bar open with a quick fade and slight
+   scale from the edge nearest their button, and fade out the same way while inert. */
 .jdt-root[data-motion] .jdt-popover {
   transform-origin: top left;
-  transition:
-    opacity var(--jdt-motion-quick) var(--jdt-motion-ease),
-    transform var(--jdt-motion-quick) var(--jdt-motion-ease);
 }
-@starting-style {
-  .jdt-root[data-motion] .jdt-popover:popover-open {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-}
-.jdt-root[data-motion] .jdt-popover[data-closing] {
-  opacity: 0;
-  transform: scale(0.97);
-  pointer-events: none;
-}
-
-/* The edit Save bar, the same way. */
 .jdt-root[data-motion] .jdt-edit-bar {
   transform-origin: center right;
+}
+.jdt-root[data-motion] .jdt-popover,
+.jdt-root[data-motion] .jdt-edit-bar {
   transition:
     opacity var(--jdt-motion-quick) var(--jdt-motion-ease),
     transform var(--jdt-motion-quick) var(--jdt-motion-ease);
 }
 @starting-style {
+  .jdt-root[data-motion] .jdt-popover:popover-open,
   .jdt-root[data-motion] .jdt-edit-bar {
     opacity: 0;
     transform: scale(0.97);
   }
 }
+.jdt-root[data-motion] .jdt-popover[data-closing],
 .jdt-root[data-motion] .jdt-edit-bar[data-closing] {
   opacity: 0;
   transform: scale(0.97);

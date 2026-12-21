@@ -1,6 +1,6 @@
 import { flexRender, type Header } from '@tanstack/react-table';
 import { useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
-import { duration, QUICK_EASE, QUICK_MS, useMotion } from '../motion/motion';
+import { animateQuick, useMotion } from '../motion/motion';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { alignOf } from './Cell';
 import { pinStyle, type ColumnPlacement } from './columnLayout';
@@ -42,20 +42,17 @@ export function HeaderCell(p: HeaderCellProps) {
   const canFilter = column.getCanFilter();
   const ariaSort = sortDirection === 'asc' ? 'ascending' : sortDirection === 'desc' ? 'descending' : undefined;
   const descId = `jdt-sortpos-${column.id}`;
-  // With motion on, the arrow turns over when the direction flips and pops in
-  // when the column becomes sorted. Never on mount.
   const motion = useMotion();
   const sortRef = useRef<HTMLSpanElement>(null);
   const lastDirection = useRef(sortDirection);
   useLayoutEffect(() => {
     const was = lastDirection.current;
     lastDirection.current = sortDirection;
-    const el = sortRef.current?.firstElementChild;
-    if (!motion.on || !el || !sortDirection || was === sortDirection || motion.scrolling()) return;
+    if (!sortDirection || was === sortDirection) return;
     const keyframes = was
       ? [{ transform: 'rotate(180deg)' }, { transform: 'rotate(0deg)' }]
       : [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
-    el.animate(keyframes, { duration: duration(QUICK_MS, motion.root()), easing: QUICK_EASE });
+    animateQuick(motion, sortRef.current?.firstElementChild, keyframes);
   }, [sortDirection, motion]);
   const name = headerText(header);
   return (

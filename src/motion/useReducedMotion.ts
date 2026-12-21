@@ -1,15 +1,15 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore } from 'react';
 
-const QUERY = "(prefers-reduced-motion: reduce)";
+const QUERY = '(prefers-reduced-motion: reduce)';
 
 const query = () =>
-  typeof window !== "undefined" && window.matchMedia
+  typeof window !== 'undefined' && window.matchMedia
     ? window.matchMedia(QUERY)
     : null;
 const subscribe = (onChange: () => void) => {
   const list = query();
-  list?.addEventListener("change", onChange);
-  return () => list?.removeEventListener("change", onChange);
+  list?.addEventListener('change', onChange);
+  return () => list?.removeEventListener('change', onChange);
 };
 const reduced = () => query()?.matches ?? false;
 const noSubscribe = () => () => {};

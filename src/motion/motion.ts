@@ -1,29 +1,20 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  type RefObject,
-} from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 /** Menus, popovers, the edit Save bar and feedback. */
 export const QUICK_MS = 120;
 /** Row details opening and closing. */
 export const PANEL_MS = 240;
 /** The saved-cell flash's fade. */
-export const FLASH_MS = 450;
-export const QUICK_EASE = "cubic-bezier(0.2, 0, 0, 1)";
-export const PANEL_EASE = "ease-in-out";
+const FLASH_MS = 450;
+const QUICK_EASE = 'cubic-bezier(0.2, 0, 0, 1)';
+export const PANEL_EASE = 'ease-in-out';
 /** How long after the user's last scroll new motions wait to start. */
 const SCROLL_IDLE_MS = 100;
 
 /** `base` milliseconds times the element's `--jdt-motion-scale` (1 when unset or invalid). */
 export function duration(base: number, el: Element | null): number {
   if (!el) return base;
-  const scale = parseFloat(
-    getComputedStyle(el).getPropertyValue("--jdt-motion-scale"),
-  );
+  const scale = parseFloat(getComputedStyle(el).getPropertyValue('--jdt-motion-scale'));
   return Number.isFinite(scale) && scale >= 0 ? base * scale : base;
 }
 
@@ -74,12 +65,11 @@ export function useMotionController(
         return;
       }
       lastScroll.current = performance.now();
-      for (const a of rootRef.current?.getAnimations({ subtree: true }) ?? [])
-        a.finish();
+      for (const a of rootRef.current?.getAnimations({ subtree: true }) ?? []) a.finish();
       listeners.current.forEach((fn) => fn());
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+    return () => scroller.removeEventListener('scroll', onScroll);
   }, [on, rootRef, scrollRef]);
 
   return useMemo<Motion>(
@@ -88,8 +78,7 @@ export function useMotionController(
         ? {
             on,
             root: () => rootRef.current,
-            scrolling: () =>
-              performance.now() - lastScroll.current < SCROLL_IDLE_MS,
+            scrolling: () => performance.now() - lastScroll.current < SCROLL_IDLE_MS,
             markOwnScroll: () => {
               own.current = true;
             },
@@ -103,20 +92,57 @@ export function useMotionController(
   );
 }
 
-/** A quick press: the element dips slightly and springs back. Nothing when motion is off. */
-export function pulse(motion: Motion, el: Element | null): void {
+/**
+ * Play a short animation on `el`, at `ms` times the grid's speed. Nothing when
+ * motion is off, there is no element, or the user is scrolling.
+ */
+export function animateQuick(
+  motion: Motion,
+  el: Element | null | undefined,
+  keyframes: Keyframe[],
+  { ms = QUICK_MS, easing = QUICK_EASE }: { ms?: number; easing?: string } = {},
+): void {
   if (!motion.on || !el || motion.scrolling()) return;
-  el.animate([{ transform: 'scale(0.82)' }, { transform: 'scale(1)' }], {
-    duration: duration(QUICK_MS, motion.root()),
-    easing: QUICK_EASE,
-  });
+  el.animate(keyframes, { duration: duration(ms, motion.root()), easing });
+}
+
+/** A quick press: the element dips slightly and springs back. */
+export function pulse(motion: Motion, el: Element | null): void {
+  animateQuick(motion, el, [{ transform: 'scale(0.82)' }, { transform: 'scale(1)' }]);
 }
 
 /** A saved value's brief accent wash, fading to the cell's own background. */
 export function flash(motion: Motion, el: Element | null): void {
-  if (!motion.on || !el || motion.scrolling()) return;
-  el.animate([{ backgroundColor: 'color-mix(in srgb, var(--jdt-accent) 35%, transparent)', offset: 0 }], {
-    duration: duration(FLASH_MS, motion.root()),
+  animateQuick(motion, el, [{ backgroundColor: 'color-mix(in srgb, var(--jdt-accent) 35%, transparent)', offset: 0 }], {
+    ms: FLASH_MS,
     easing: 'ease-out',
   });
+}
+
+/**
+ * `value`, kept a moment after it goes away while motion is on, so what shows
+ * it can fade out. `closing` is true during that moment. Coming back while
+ * closing reuses the same value, so its element stays and reverses.
+ */
+export function useLingering<T>(
+  value: T | null | undefined,
+  motion: Motion,
+  { cancelOnScroll = false }: { cancelOnScroll?: boolean } = {},
+): { shown: T | null; closing: boolean } {
+  const [last, setLast] = useState(value);
+  const [lingering, setLingering] = useState<T | null>(null);
+  if (value !== last) {
+    setLast(value);
+    setLingering(value == null && last != null && motion.on ? last : null);
+  }
+  useEffect(() => {
+    if (lingering == null) return;
+    const timer = setTimeout(() => setLingering(null), duration(QUICK_MS, motion.root()));
+    const stop = cancelOnScroll ? motion.onUserScroll(() => setLingering(null)) : undefined;
+    return () => {
+      clearTimeout(timer);
+      stop?.();
+    };
+  }, [lingering, motion, cancelOnScroll]);
+  return { shown: value ?? lingering, closing: value == null && lingering != null };
 }

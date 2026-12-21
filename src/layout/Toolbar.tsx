@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
 import { changesText } from '../editing/editState';
-import { duration, QUICK_MS, useMotion } from '../motion/motion';
+import { useLingering, useMotion } from '../motion/motion';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
 import type { ExportRows } from '../export/types';
 import { onMenuKeys } from './menuKeys';
@@ -54,22 +53,7 @@ interface ToolbarProps {
 
 export function Toolbar(p: ToolbarProps) {
   const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
-  // With motion on, the Save bar stays a moment after the last edit is saved
-  // or discarded, inert, so it can fade out.
-  const motion = useMotion();
-  const [lastEdits, setLastEdits] = useState(p.edits);
-  const [closingEdits, setClosingEdits] = useState<ToolbarProps['edits']>(undefined);
-  if (p.edits !== lastEdits) {
-    setLastEdits(p.edits);
-    setClosingEdits(!p.edits && lastEdits && motion.on ? lastEdits : undefined);
-  }
-  useEffect(() => {
-    if (!closingEdits) return;
-    const timer = setTimeout(() => setClosingEdits(undefined), duration(QUICK_MS, motion.root()));
-    return () => clearTimeout(timer);
-  }, [closingEdits, motion]);
-  const edits = p.edits ?? closingEdits;
-  const editsClosing = !p.edits && !!closingEdits;
+  const { shown: edits, closing: editsClosing } = useLingering(p.edits, useMotion());
   return (
     <div className="jdt-toolbar">
       <input

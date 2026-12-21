@@ -57,15 +57,15 @@ export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placem
   const column = cell.column;
   const meta = column.columnDef.meta as DataTableColumnMeta | undefined;
   const isDefault = column.columnDef.cell === DEFAULT_CELL;
-  // With motion on, a value that finished saving flashes once.
   const motion = useMotion();
   const ref = useRef<HTMLDivElement>(null);
-  const lastStatus = useRef(edit?.status);
+  const status = edit?.status;
+  const lastStatus = useRef(status);
   useLayoutEffect(() => {
     const was = lastStatus.current;
-    lastStatus.current = edit?.status;
-    if (was === 'saving' && (!edit || edit.status === 'saved')) flash(motion, ref.current);
-  }, [edit, motion]);
+    lastStatus.current = status;
+    if (was === 'saving' && (status === undefined || status === 'saved')) flash(motion, ref.current);
+  }, [status, motion]);
   return (
     <div
       ref={ref}

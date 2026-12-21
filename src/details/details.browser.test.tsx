@@ -42,6 +42,21 @@ describe('row details', () => {
     expect(Math.abs(top(outerRow('p2')) - bottom(outerRow('p1')))).toBeLessThan(2);
   });
 
+  it('follows a controlled expanded prop and only proposes changes', async () => {
+    const onExpandedChange = vi.fn();
+    const screen = await renderGrid({ renderDetail: () => <Box height={40} />, expanded: { p0: true }, onExpandedChange });
+    await wait(60);
+    expect(panel('p0')).not.toBeNull();
+    chevron('p1')!.click();
+    await wait(60);
+    expect(onExpandedChange).toHaveBeenLastCalledWith({ p0: true, p1: true });
+    expect(panel('p1')).toBeNull();
+    await screen.rerender(gridElement({ renderDetail: () => <Box height={40} />, expanded: { p1: true }, onExpandedChange }));
+    await wait(60);
+    expect(panel('p0')).toBeNull();
+    expect(panel('p1')).not.toBeNull();
+  });
+
   it('treats row ids like "constructor" as ordinary ids', async () => {
     const ids = ['constructor', 'toString', 'p2'];
     await renderGrid({

@@ -45,6 +45,7 @@ The grid's virtual scrolling assumes every row has the same height, so a panel o
 - **A chevron column, any number open.** A chevron column at the left toggles each row; several rows can be open at once; Expand all and Collapse all are available to the app, and which rows are open can be controlled and saved. Governs R88–R90. (session-settled: user-approved — chosen over one open row at a time and over clicking the row)
 - **Panels stay in view sideways.** A panel is as wide as the visible grid area and stays in place while the parent's columns scroll sideways. Governs R93. (session-settled: user-approved — chosen over a panel that scrolls with the columns)
 - **The panel is one keyboard stop.** Arrow Down from a row lands on its panel, and again moves to the next row; Enter moves into the panel's content and Escape comes back out. Governs R95. (session-settled: user-approved — chosen over reaching the panel by Tab only)
+- **Expand all opens at most 10,000 rows.** Many thousands of open panels would make the scroll area taller than browsers can draw (about 33 million pixels in Chrome, 18 million in Firefox). Governs R89, R101. (session-settled: user-approved — chosen over limiting Expand all to 30,000 with the cap as the estimate, and over no limit)
 - **Recently seen panels stay alive.** A panel that scrolls away stays mounted but hidden, up to a limit of recently seen panels; older ones unmount. Governs R94. (session-settled: user-approved — chosen over unmounting offscreen panels and over keeping every open panel mounted)
 
 ---
@@ -70,7 +71,7 @@ Numbering continues from the CSV export plan's R69–R85.
 
 **Opening and closing**
 - R88. A chevron column at the left of the grid opens and closes each row; any number of rows can be open at once. An app can limit which rows can open with a per-row rule; by default every row can.
-- R89. The app can open all rows, close all rows, and control or save which rows are open, in the same way as selection and other grid state.
+- R89. The app can open all rows, close all rows, and control or save which rows are open, in the same way as selection and other grid state. Opening all rows opens at most 10,000 and reports how many it opened, so the grid stays within what browsers can scroll.
 - R90. Open rows stay open through sorting, filtering, paging and data reloads, keyed by the row's id. A panel whose row is filtered out is not shown, and shows again when the row returns.
 
 **Size and position**
@@ -92,7 +93,7 @@ Numbering continues from the CSV export plan's R69–R85.
 **Compatibility and speed**
 - R99. Every existing prop keeps its meaning.
 - R100. Grids that don't use row details behave and benchmark exactly as before.
-- R101. At 100,000 rows with 1,000 panels open, scrolling keeps every frame under 50 ms at the benchmarks' 4× CPU slowdown, and Expand all finishes in under one second.
+- R101. At 100,000 rows with 1,000 panels open, scrolling keeps every frame under 50 ms at the benchmarks' 4× CPU slowdown, and Expand all on 100,000 rows (opening its 10,000) finishes in under one second.
 
 ---
 
@@ -137,12 +138,12 @@ Numbering continues from the CSV export plan's R69–R85.
 
 ## Planning Contract
 
-Product Contract preservation: Product Contract unchanged. The planning-time refinements the user confirmed in the scoping synthesis are KTD1–KTD10; the open questions deferred to planning are resolved in KTD8 (names) and KTD6 (the toggle key).
+Product Contract preservation: Product Contract unchanged. The planning-time refinements the user confirmed in the scoping synthesis are KTD1–KTD10. Settled with the user during document review: KTD2's estimate, KTD11, and the 10,000-row Expand all limit, which also amends R89 and R101; the open questions deferred to planning are resolved in KTD8 (names) and KTD6 (the toggle key).
 
 ### Key Technical Decisions
 
 - KTD1. **One virtual item per data row, panel included.** The row virtualizer keeps one item per row. A row with an open panel is that row's height plus its panel's measured height. Item sizes are keyed by row id through the virtualizer's `getItemKey`, so sorting and filtering never hand one row's panel height to another. Governs R91, R97.
-- KTD2. **Panels are measured, capped, and assumed at the cap until seen.** A `ResizeObserver` on each rendered panel reports its content height, capped at `detailMaxHeight`; past the cap the panel scrolls inside. A panel not yet measured counts as the cap. Each measured change is reported through the virtualizer's `resizeItem`, whose built-in scroll correction keeps rows on screen in place when a panel above the visible area measures smaller or larger than assumed; the grid adds no correction of its own, which would move the view twice. Measured heights are remembered per row id while the row is open. Governs R91, R92.
+- KTD2. **Panels are measured, capped, and estimated from those measured until seen.** A `ResizeObserver` on each rendered panel reports its content height, capped at `detailMaxHeight`; past the cap the panel scrolls inside. A panel not yet measured counts as the average height of the panels measured so far, or the cap before any has been measured. (session-settled: user-approved — replaces "assumed at the cap" from the planning synthesis, so that many open panels stay within browser scroll limits) Each measured change is reported through the virtualizer's `resizeItem`, whose built-in scroll correction keeps rows on screen in place when a panel above the visible area measures smaller or larger than assumed; the grid adds no correction of its own, which would move the view twice. Measured heights are remembered per row id while the row is open. Governs R91, R92.
 - KTD3. **Panels live in their own layer, with a keep-alive list.** The grid body draws a panel layer next to the rows, keyed by row id, so a panel's lifetime doesn't follow its row's. Panels whose rows are in the rendered range are shown under their row; up to `detailKeepAlive` (default 20) most recently shown panels stay mounted but hidden with `content-visibility: hidden` and `visibility: hidden`, out of layout; older ones unmount. Hidden panels are left out of the accessibility tree. Governs R94.
 - KTD4. **Width through a sticky strip.** Each panel sits in a strip as wide as the grid's full column width; the panel inside sticks to the left edge (`position: sticky; left: 0`) at the scroll area's visible width, the same technique the empty-state message uses. Governs R93.
 - KTD5. **A built-in chevron column at the far left.** Made the same way as the selection checkbox column (`SELECT_COLUMN_ID` in `src/selection/selection.tsx`), with its own reserved id (`__expand`). With both on, the chevron is first. It can't be hidden, moved or resized, is never exported, and shows no chevron for rows the per-row rule rejects. Governs R88, R98.
@@ -154,7 +155,8 @@ Product Contract preservation: Product Contract unchanged. The planning-time ref
   Governs R95.
 - KTD7. **Panels are rows to screen readers, and row numbers count them.** A panel is `role="row"` holding one `role="gridcell"` that spans every column (`aria-colspan`) and is labelled "Details for" plus the row's name. `aria-rowcount` adds the number of open panels among the shown rows, and each row's `aria-rowindex` adds the number of open panels above it, found by binary search in the sorted list of open rows' positions. The chevron button carries `aria-expanded` and `aria-controls`. Governs R96.
 - KTD8. **API names.** Props: `renderDetail(row)`, `canExpandRow(row)` (default: every row), `detailMaxHeight` (default 400), `detailKeepAlive` (default 20), and the state trio `expanded`, `onExpandedChange`, `initialExpanded` (a `Record<rowId, true>`, like `rowSelection`). Ref: `expandAll()`, `collapseAll()`. These follow the existing prop style (`rowSelection`, `onRowSelectionChange`, `editToolbar`). Resolves the deferred naming question.
-- KTD9. **Open state follows the selection pattern.** It's controllable through the hook every release uses (`src/state/useControllableState.ts`), keyed by row id. Filtering, sorting and paging don't change it; ids no longer in the data are dropped on reload, as selection does with `pruneSelection`. Expand all opens every row the per-row rule allows in the app's data, not only the shown rows. Governs R89, R90.
+- KTD9. **Open state follows the selection pattern.** It's controllable through the hook every release uses (`src/state/useControllableState.ts`), keyed by row id. Filtering, sorting and paging don't change it; ids no longer in the data are dropped on reload, as selection does with `pruneSelection`. Expand all opens the rows the per-row rule allows in the app's data, not only the shown rows, in data order up to 10,000, and returns how many it opened. Governs R89, R90.
+- KTD11. **A grid can fit its rows.** `DataTable` accepts `height="auto"` with an optional `maxHeight`: the grid is as tall as its header and rows, up to `maxHeight`, and virtual-scrolls inside past that. A nested grid in a panel uses it with `maxHeight` at most the panel's cap, so the panel fits the nested grid and there is only one scrollbar. Without `height="auto"` a grid keeps today's fixed height. Governs R87, R91, R92. (session-settled: user-approved — chosen over apps giving nested grids a fixed height)
 - KTD10. **Grids without row details take today's path.** Without `renderDetail` the grid creates no chevron column, no panel layer, no observers and no per-row size lookups, and the virtualizer keeps its fixed-size estimate. Governs R86, R100.
 
 ### High-Level Technical Design
@@ -212,14 +214,15 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
 ### U2. API, types and open state
 
 - **Goal:** The props, ref methods and open-row state, with no visible change yet.
-- **Requirements:** R86, R88, R89, R90, R99; KTD8, KTD9, KTD10.
+- **Requirements:** R86, R87, R88, R89, R90, R99; KTD8, KTD9, KTD10, KTD11.
 - **Dependencies:** None.
-- **Files:** `src/types.ts`, `src/index.ts`, `src/DataTable.tsx`, `src/details/expanded.ts` (new: pruning and expand-all helpers), `src/details/expanded.test.ts` (new), `test/types.test-d.ts`.
-- **Approach:** Add the KTD8 props and ref methods; hold open state with `useControllableState`; prune ids missing from the data on reload, as `pruneSelection` does; `expandAll` honours `canExpandRow` over the app's data.
+- **Files:** `src/types.ts`, `src/index.ts`, `src/DataTable.tsx`, `src/layout/useGridVirtualizers.ts` (for `height="auto"`), `src/details/expanded.ts` (new: pruning and expand-all helpers), `src/details/expanded.test.ts` (new), `test/types.test-d.ts`.
+- **Approach:** Add `height="auto"` with `maxHeight` (KTD11): the scroll area's height follows the virtualizer's total size, capped at `maxHeight`. Add the KTD8 props and ref methods; hold open state with `useControllableState`; prune ids missing from the data on reload, as `pruneSelection` does; `expandAll` honours `canExpandRow` over the app's data.
 - **Test scenarios:**
   - Types: `renderDetail` receives the row type; `expanded` is `Record<string, true>`; `expandAll`/`collapseAll` exist on the handle.
   - Pruning drops ids not in the data and keeps the rest; filtering does not prune.
-  - `expandAll` skips rows `canExpandRow` rejects.
+  - `expandAll` skips rows `canExpandRow` rejects, opens at most 10,000 rows in data order, and returns how many it opened.
+  - A grid with `height="auto"` and 3 rows is as tall as its header and 3 rows; with 500 rows and `maxHeight` 400 it is 400 px tall and scrolls inside; a grid without it keeps the fixed height.
   - Controlled `expanded` with `onExpandedChange` receives each change; uncontrolled starts from `initialExpanded`.
 - **Verification:** `npm test` passes (unit and type tests).
 
@@ -238,7 +241,7 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
 - **Patterns to follow:** `withPinned` in `src/layout/useGridVirtualizers.ts` for keeping items rendered; the empty state's sticky wrapper in `src/DataTable.tsx` for KTD4.
 - **Test scenarios:**
   - AE12: opening a delegation shows its nested grid under it; the next row starts below the panel.
-  - AE13: a 2-row panel is short; a 500-row panel is at the cap and scrolls inside; a panel whose content arrives later grows and pushes the rows below down.
+  - AE13: a 2-row nested grid with `height="auto"` gives a short panel; a 500-row one is at the cap, with only the nested grid scrolling (one scrollbar); a panel whose content arrives later grows and pushes the rows below down.
   - AE14: a nested grid that fetches by id, sorted and scrolled away and back, is still sorted and its fetch ran once.
   - With 25 panels opened and scrolled past, the oldest unmounts and the 20 most recent stay mounted.
   - Scrolling sideways leaves the panel in place while the parent's cells move.
@@ -246,6 +249,7 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
   - Sorting with panels open re-lays out rows: each panel stays under its own row, with its own height.
   - Closing a measured panel returns its row to the plain row height.
   - Changing density with panels open keeps rows from overlapping.
+  - Before any panel is measured, an unmeasured panel counts as the cap; after some are measured, unmeasured ones count as their average.
   - A grid without `renderDetail` renders no panel layer and no chevron column.
 - **Verification:** `npm run build && npx vitest run --project browser src/details` passes.
 
@@ -300,7 +304,7 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
 - **Approach:** 100,000 rows with a small nested panel; open 1,000 spread through the data; scroll fast top to bottom and back, recording the longest frame; time Expand all. Same 4× CPU slowdown, production build and median-of-3 as the other benchmarks.
 - **Test scenarios:**
   - Scrolling with 1,000 panels open has no frame over 50 ms.
-  - Expand all on 100,000 rows finishes under 1,000 ms.
+  - Expand all on 100,000 rows opens 10,000 and finishes under 1,000 ms; scrolling to the last row afterwards reaches it.
   - Every existing benchmark still passes its limit.
 - **Verification:** `npm run bench` passes; `bench/README.md` records the numbers.
 

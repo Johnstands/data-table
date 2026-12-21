@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { focusablesIn, focusOutside } from './tabbables';
+import { ownedBy, ownPanelOf, PANEL_COLUMN_ID } from '../details/boundary';
 
 /** The active cell: a row id (`null` for the header row) and a column id. */
 export interface ActiveCell {
@@ -13,7 +14,8 @@ interface Options {
   rowIds: readonly string[];
   colIds: readonly string[];
   pageSize: number;
-  scrollToRow: (index: number) => void;
+  /** Bring a row into view: the row itself, or its details panel. */
+  scrollToRow: (index: number, part?: 'row' | 'panel') => void;
   scrollToColumn: (index: number) => void;
   onHeaderSort: (colId: string, multi: boolean) => void;
   onOpenFilter: (colId: string) => void;
@@ -34,6 +36,14 @@ interface Options {
    * scroll (it keeps the record focused where it is).
    */
   viewKey: unknown;
+  /** Whether a row has an open details panel, which is a focus stop under it. */
+  hasPanel?: (rowId: string) => boolean;
+  /** Changes whenever panels open or close. */
+  panelsKey?: unknown;
+  /** Where focus goes when the focused panel closes. Defaults to the first column. */
+  panelFallbackColId?: string;
+  /** Enter on a body cell, before editing or moving into its controls. Return true when handled. */
+  onEnterCell?: (cell: ActiveCell) => boolean;
 }
 
 function cellSelector(cell: ActiveCell): string {
@@ -55,6 +65,8 @@ export function useFocusController(o: Options) {
   const focusPending = useRef(false);
   const pointerDown = useRef(false);
   const lastRowIndex = useRef(0);
+  // The column focus came from when it moved onto a panel, to go back to.
+  const panelFromCol = useRef<string | null>(null);
   const lastViewKey = useRef(o.viewKey);
   const optionsRef = useRef(o);
   optionsRef.current = o;
@@ -72,17 +84,28 @@ export function useFocusController(o: Options) {
   useEffect(() => {
     if (!active) return;
     let next = active;
-    if (!colIds.includes(active.colId)) {
+    if (active.colId !== PANEL_COLUMN_ID && !colIds.includes(active.colId)) {
       if (!colIds.length) return;
       next = { ...next, colId: colIds[0] };
     }
+    const focusHere = () => {
+      const el = document.activeElement;
+      return !el || el === document.body || !!gridRef.current?.contains(el);
+    };
     if (next.rowId !== null && !rowIds.includes(next.rowId)) {
       const nearest = Math.min(lastRowIndex.current, rowIds.length - 1);
       next = { ...next, rowId: nearest >= 0 ? rowIds[nearest] : null };
-      if (gridRef.current?.contains(document.activeElement)) focusPending.current = true;
+      if (focusHere()) focusPending.current = true;
+    }
+    // A focused panel that closed hands focus to its row's chevron.
+    if (next.colId === PANEL_COLUMN_ID && (next.rowId === null || !optionsRef.current.hasPanel?.(next.rowId))) {
+      const fallback = optionsRef.current.panelFallbackColId;
+      next = { ...next, colId: fallback && colIds.includes(fallback) ? fallback : (colIds[0] ?? '') };
+      setInside(false);
+      if (focusHere()) focusPending.current = true;
     }
     if (next !== active) setActive(next);
-  }, [active, rowIds, colIds, gridRef]);
+  }, [active, rowIds, colIds, gridRef, o.panelsKey]);
 
   // After a sort, filter or search, bring the focused record into view.
   useEffect(() => {
@@ -108,7 +131,7 @@ export function useFocusController(o: Options) {
       setInside(false);
       focusPending.current = true;
       const r = cell.rowId === null ? -1 : rowIds.indexOf(cell.rowId);
-      if (r >= 0) scrollToRow(r);
+      if (r >= 0) scrollToRow(r, cell.colId === PANEL_COLUMN_ID ? 'panel' : 'row');
       const c = colIds.indexOf(cell.colId);
       if (c >= 0) scrollToColumn(c);
     },
@@ -126,6 +149,16 @@ export function useFocusController(o: Options) {
       if (!current) return;
       const grid = gridRef.current;
       if (!grid) return;
+      if (!ownedBy(event.target, grid)) {
+        // A key from a grid nested in a panel: it handles its own keys. The
+        // one it leaves, Escape, comes back out to the panel.
+        const panel = ownPanelOf(event.target, grid);
+        if (!panel || event.defaultPrevented || event.key !== 'Escape') return;
+        event.preventDefault();
+        setActive({ rowId: panel.dataset.rowId ?? null, colId: PANEL_COLUMN_ID });
+        focusActive();
+        return;
+      }
       const cellEl = (event.target as HTMLElement).closest<HTMLElement>('[data-jdt-cell]');
 
       if (event.key === 'Tab') {
@@ -154,6 +187,56 @@ export function useFocusController(o: Options) {
       }
 
       const isHeader = current.rowId === null;
+      const hasPanel = (id: string | undefined) => !!id && !!optionsRef.current.hasPanel?.(id);
+      // On a panel: Up and Down leave it, Enter goes into its content.
+      if (current.colId === PANEL_COLUMN_ID && current.rowId !== null) {
+        const back = panelFromCol.current && colIds.includes(panelFromCol.current) ? panelFromCol.current : colIds[0];
+        switch (event.key) {
+          case 'ArrowDown':
+            event.preventDefault();
+            if (rowIndex < rowIds.length - 1) moveTo({ rowId: rowIds[rowIndex + 1], colId: back });
+            return;
+          case 'ArrowUp':
+            event.preventDefault();
+            moveTo({ rowId: current.rowId, colId: back });
+            return;
+          case 'ArrowLeft':
+          case 'ArrowRight':
+          case 'Home':
+          case 'End':
+            event.preventDefault();
+            return;
+          case 'Enter':
+          case 'F2': {
+            event.preventDefault();
+            const items = cellEl ? focusablesIn(cellEl).filter((el) => el !== cellEl) : [];
+            const first = items.find((el) => el.tabIndex >= 0) ?? items[0];
+            if (first) {
+              setInside(true);
+              first.focus();
+            }
+            return;
+          }
+          default:
+            return;
+        }
+      }
+      const toPanel = (rowId: string) => {
+        panelFromCol.current = current.colId;
+        moveTo({ rowId, colId: PANEL_COLUMN_ID });
+      };
+      if (!isHeader && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (event.key === 'ArrowDown' && hasPanel(current.rowId!)) {
+          event.preventDefault();
+          toPanel(current.rowId!);
+          return;
+        }
+        if (event.key === 'ArrowUp' && rowIndex > 0 && hasPanel(rowIds[rowIndex - 1])) {
+          event.preventDefault();
+          toPanel(rowIds[rowIndex - 1]);
+          return;
+        }
+      }
       const lastRow = rowIds.length - 1;
       const lastCol = colIds.length - 1;
       const ctrl = event.ctrlKey || event.metaKey;
@@ -207,6 +290,7 @@ export function useFocusController(o: Options) {
             if (event.key === 'Enter') optionsRef.current.onHeaderSort(current.colId, event.shiftKey);
             return;
           }
+          if (event.key === 'Enter' && optionsRef.current.onEnterCell?.(current)) return;
           // On an editable cell, F2 edits; Enter edits too unless the cell has
           // its own buttons or links, which Enter still moves into .
           if (optionsRef.current.isEditable?.(current)) {
@@ -254,8 +338,18 @@ export function useFocusController(o: Options) {
     (event: React.FocusEvent<HTMLDivElement>) => {
       const grid = gridRef.current;
       const target = event.target as HTMLElement;
+      if (!grid) return;
+      if (!ownedBy(target, grid)) {
+        // Focus went into a grid nested in a panel: that panel is where this grid is.
+        const panel = ownPanelOf(target, grid);
+        if (panel) {
+          setActive({ rowId: panel.dataset.rowId ?? null, colId: PANEL_COLUMN_ID });
+          setInside(true);
+        }
+        return;
+      }
       const cellEl = target.closest<HTMLElement>('[data-jdt-cell]');
-      if (!grid || !cellEl) return;
+      if (!cellEl) return;
       const cell: ActiveCell = {
         rowId: cellEl.dataset.header === 'true' ? null : (cellEl.dataset.rowId ?? null),
         colId: cellEl.dataset.colId ?? '',

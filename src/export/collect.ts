@@ -2,7 +2,7 @@ import type { CellEditsState } from '../editing/editState';
 import type { ColumnType, DataTableColumnMeta } from '../engine/columnMeta';
 import { rawReaderOf } from '../engine/columns';
 import { displayText, isBlank } from '../engine/values';
-import { SELECT_COLUMN_ID } from '../selection/selection';
+import { isBuiltInColumn } from '../details/expanded';
 import type { CsvColumn } from './csv';
 import type { ExportCsvOptions } from './types';
 
@@ -44,7 +44,7 @@ function rowsFor(table: any, which: ExportCsvOptions['rows'], selection: Readonl
 function defaultColumns(table: any, displayIds: readonly string[]): any[] {
   const out: any[] = [];
   for (const id of displayIds) {
-    if (id === SELECT_COLUMN_ID) continue;
+    if (isBuiltInColumn(id)) continue;
     const column = table.getColumn(id);
     const meta = metaOf(column);
     if (!column || meta.exportable === false) continue;
@@ -82,7 +82,7 @@ export function collectExport(input: CollectInput, options: ExportCsvOptions = {
   const { table, edits, nameOf } = input;
   const rows = rowsFor(table, options.rows, input.rowSelection);
   const chosen = options.columns
-    ? options.columns.filter((id) => id !== SELECT_COLUMN_ID).map((id) => table.getColumn(id)).filter(Boolean)
+    ? options.columns.filter((id) => !isBuiltInColumn(id)).map((id) => table.getColumn(id)).filter(Boolean)
     : defaultColumns(table, input.displayIds);
   const formatted = options.values === 'formatted';
   const hasEdits = Object.keys(edits).length > 0;

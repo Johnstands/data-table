@@ -1,5 +1,5 @@
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual';
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 
 interface Options {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -12,6 +12,11 @@ interface Options {
   pinnedRows: readonly number[];
   /** Column indexes that must stay rendered (pinned columns, the focused column, an open menu's column). */
   pinnedColumns: readonly number[];
+  /**
+   * With row details: each row's id, in display order, and a row's total
+   * height, its panel included. Without them rows are a fixed height.
+   */
+  details?: { rowIds: readonly string[]; sizeOf: (index: number) => number };
 }
 
 /**
@@ -28,8 +33,8 @@ export function withPinned(pinned: readonly number[]) {
 }
 
 /**
- * Row and column virtualizers for the grid. Rows have a fixed
- * height per density, so nothing is measured. The focused row and column are
+ * Row and column virtualizers for the grid. Rows have a fixed height per
+ * density; with row details an open row adds its panel's height. The focused row and column are
  * always part of the rendered range, so focus never drops to the page.
  */
 export function useGridVirtualizers(o: Options) {
@@ -42,10 +47,24 @@ export function useGridVirtualizers(o: Options) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const columnExtractor = useCallback(withPinned(o.pinnedColumns), [pinnedColumnsKey]);
 
+  // With row details, sizes are keyed by row id so a sort never gives one row
+  // another's panel height. The key function changes with the row order, which
+  // is what makes the virtualizer lay the rows out again.
+  const sizeOfRef = useRef(o.details?.sizeOf);
+  sizeOfRef.current = o.details?.sizeOf;
+  const detailIds = o.details?.rowIds;
+  const getItemKey = useMemo(
+    () => (detailIds ? (i: number) => detailIds[i] ?? i : undefined),
+    [detailIds],
+  );
+  const rowHeight = o.rowHeight;
+  const estimateSize = useCallback((i: number) => sizeOfRef.current?.(i) ?? rowHeight, [rowHeight]);
+
   const rows = useVirtualizer({
     count: o.rowCount,
     getScrollElement: () => o.scrollRef.current,
-    estimateSize: () => o.rowHeight,
+    estimateSize,
+    ...(getItemKey ? { getItemKey } : null),
     overscan: 8,
     // Rows start below the sticky header.
     paddingStart: o.headerHeight,
@@ -72,10 +91,19 @@ export function useGridVirtualizers(o: Options) {
     if (oldHeight === o.rowHeight) return;
     lastRowHeight.current = o.rowHeight;
     const scroller = o.scrollRef.current;
-    // Keep the first visible row in place across a density change.
-    const firstRow = scroller ? Math.floor(scroller.scrollTop / oldHeight) : 0;
+    // Keep the first visible row in place across a density change. With row
+    // details heights vary, so the row is found from the layout, not divided out.
+    const firstRow = scroller
+      ? detailIds
+        ? (rows.getVirtualItemForOffset(scroller.scrollTop)?.index ?? 0)
+        : Math.floor(scroller.scrollTop / oldHeight)
+      : 0;
     rows.measure();
-    if (scroller) scroller.scrollTop = firstRow * o.rowHeight;
+    if (scroller) {
+      scroller.scrollTop = detailIds
+        ? (rows.getOffsetForIndex(firstRow, 'start')?.[0] ?? 0)
+        : firstRow * o.rowHeight;
+    }
   }, [rows, o.rowHeight, o.scrollRef]);
 
   const widthsKey = widths.join(',');

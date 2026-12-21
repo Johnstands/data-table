@@ -37,6 +37,7 @@ import { useFocusController, type ActiveCell } from './a11y/useFocusController';
 import type { ColumnType, DataTableColumnMeta } from './engine/columnMeta';
 import { startBackgroundSearchBuild } from './engine/backgroundSearch';
 import { detectColumnTypes, prepareColumns } from './engine/columns';
+import { positionRowId } from './engine/values';
 import { distinctValues } from './engine/distinct';
 import { dataTableFeatures } from './engine/features';
 import { GRID_TABLE_OPTIONS, gridPrivateOptions } from './engine/tableOptions';
@@ -166,6 +167,8 @@ const EMPTY_EXPANDED: ExpandedState = {};
 const NO_DATA: never[] = [];
 /** The quick search's pause in server mode, where each search is a request. */
 const SERVER_SEARCH_DELAY_MS = 300;
+/** How long the note after select-all matching ends stays on screen. */
+const MATCHING_NOTE_MS = 4000;
 const NO_POSITIONS: number[] = [];
 const NO_IDS: string[] = [];
 const NO_ROWS: Record<string, any> = {};
@@ -344,11 +347,11 @@ export function DataTable<TData extends RowData>(
         : v,
     [],
   );
-  const resetPage = useCallback(
+  const setPageIndex = useCallback(
     (pageIndex: number) => setPagination((prev) => (prev.pageIndex === pageIndex ? prev : { ...prev, pageIndex })),
     [setPagination],
   );
-  const serverRows = useServerRows(fetchRows, view, resetPage, withFilterTypes);
+  const serverRows = useServerRows(fetchRows, view, setPageIndex, withFilterTypes);
   const data: TData[] = fetchRows ? serverRows.rows : (dataProp ?? NO_DATA);
   /** Rows matching the view in server mode, as the app reports them. */
   const serverTotal = fetchRows ? serverRows.total : (props.rowCount ?? 0);
@@ -360,7 +363,7 @@ export function DataTable<TData extends RowData>(
   const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);
   // In server mode a sort, filter or search change resets the page in the same
   // update, so an app fetching on its own is told about both at once.
-  const resetPageWith = server ? () => resetPage(0) : undefined;
+  const resetPageWith = server ? () => setPageIndex(0) : undefined;
 
   // Columns: add the selection column when selection is on, detect each
   // column's type once per data set, and attach the grid's sort and filter
@@ -536,6 +539,8 @@ export function DataTable<TData extends RowData>(
   const sizes = DENSITY_SIZES[density];
   const headHeight = sizes.header * depth;
   const containerWidth = useElementWidth(scrollRef);
+  /** The visible width inside the grid's border. */
+  const viewWidth = Math.max(0, containerWidth - 2);
   const layout = useMemo(
     () =>
       computeColumnLayout(
@@ -579,7 +584,7 @@ export function DataTable<TData extends RowData>(
           rows: which,
           rowSelection: rowSelectionRef.current,
           matching: matchingRef.current,
-          rowIdOf: (getRowId ?? ((_: unknown, i: number) => String(i))) as (r: any, i: number) => string,
+          rowIdOf: (getRowId ?? positionRowId) as (r: any, i: number) => string,
           limit: exportLimit,
           signal: run.signal ?? new AbortController().signal,
           onProgress: run.onProgress ?? (() => {}),
@@ -890,7 +895,7 @@ export function DataTable<TData extends RowData>(
   }, [columnFilters, globalFilter]);
   useEffect(() => {
     if (!matchingNote) return;
-    const timer = setTimeout(() => setMatchingNote(null), 4000);
+    const timer = setTimeout(() => setMatchingNote(null), MATCHING_NOTE_MS);
     return () => clearTimeout(timer);
   }, [matchingNote]);
   // Rows that leave the data leave the selection. In server mode a row off this page still exists.
@@ -910,7 +915,6 @@ export function DataTable<TData extends RowData>(
   }, [selectionOn, getRowId]);
 
   // --- Pagination --------------------------------------------------------
-  const setPageIndex = resetPage;
   // A new sort, filter or search starts again on the first page.
   const firstView = useRef(true);
   useEffect(() => {
@@ -1531,19 +1535,10 @@ export function DataTable<TData extends RowData>(
 
   /** Server mode before its first page: placeholders while loading, or the error. */
   const firstLoad = server && !!fetchRows && !serverRows.loaded;
-  const emptyKind = firstLoad
-    ? null
-    : server
-      ? rowTotal === 0 && !serverLoading
-        ? filtered
-          ? 'no-match'
-          : 'empty'
-        : null
-      : totalRows === 0
-        ? 'empty'
-        : filteredCount === 0
-          ? 'no-match'
-          : null;
+  const noRows = !firstLoad && (server ? rowTotal === 0 && !serverLoading : filteredCount === 0);
+  // In the browser an empty data set is "empty" even with filters on.
+  const nothingAtAll = server ? !filtered : totalRows === 0;
+  const emptyKind = !noRows ? null : nothingAtAll ? 'empty' : 'no-match';
   const selectedCount = !selectionOn
     ? 0
     : matching
@@ -1688,7 +1683,7 @@ export function DataTable<TData extends RowData>(
               onRetry={retry}
               retryRef={retryRef}
               top={headHeight}
-              width={Math.max(0, containerWidth - 2)}
+              width={viewWidth}
             />
           ) : null}
           <div
@@ -1829,7 +1824,7 @@ export function DataTable<TData extends RowData>(
                         rowId={id}
                         top={vr ? vr.start - headHeight + sizes.row : 0}
                         stripWidth={layout.totalWidth}
-                        viewWidth={Math.max(0, containerWidth - 2)}
+                        viewWidth={viewWidth}
                         maxHeight={detailMaxHeight}
                         hidden={!vr}
                         isActive={activeRowId === id && activeColId === PANEL_COLUMN_ID}
@@ -1845,7 +1840,7 @@ export function DataTable<TData extends RowData>(
                 : null}
             </div>
             {firstLoad ? (
-              <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
+              <div style={{ width: viewWidth, position: 'sticky', left: 0 }}>
                 {serverError && !serverLoading ? (
                   <LoadFailed error={serverError} onRetry={retry} />
                 ) : (
@@ -1854,7 +1849,7 @@ export function DataTable<TData extends RowData>(
               </div>
             ) : null}
             {emptyKind ? (
-              <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
+              <div style={{ width: viewWidth, position: 'sticky', left: 0 }}>
                 <EmptyState
                   kind={emptyKind}
                   custom={emptyKind === 'empty' ? props.emptyState : props.noMatchState}

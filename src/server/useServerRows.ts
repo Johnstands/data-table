@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { messageOf } from '../engine/errors';
 import type { FetchRows, ServerView } from './types';
 
 const NO_ROWS: never[] = [];
@@ -21,12 +22,6 @@ function sameQuery(a: ServerView, b: ServerView): boolean {
     JSON.stringify(a.sorting) === JSON.stringify(b.sorting) &&
     JSON.stringify(a.columnFilters) === JSON.stringify(b.columnFilters)
   );
-}
-
-function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === 'string' && error) return error;
-  return 'Could not load rows';
 }
 
 /**
@@ -52,6 +47,7 @@ export function useServerRows<TData>(
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const lastRequested = useRef<ServerView | null>(null);
+  const lastRequestedKey = useRef('');
   const lastTick = useRef(0);
   const latest = useRef(0);
   const controller = useRef<AbortController | null>(null);
@@ -63,13 +59,14 @@ export function useServerRows<TData>(
   const resetRef = useRef(resetPage);
   resetRef.current = resetPage;
 
-  const key = JSON.stringify(view);
+  // Grids not in server mode skip the serialization.
+  const key = useMemo(() => (fetchRows ? JSON.stringify(view) : ''), [fetchRows, view]);
   useEffect(() => {
     const fetcher = fetchRef.current;
     if (!fetcher) return;
     const last = lastRequested.current;
     // The page reset reported below comes back as this same view: already asked for.
-    if (last && tick === lastTick.current && JSON.stringify(last) === key) return;
+    if (last && tick === lastTick.current && lastRequestedKey.current === key) return;
     lastTick.current = tick;
     let wanted = view;
     if (last && view.pageIndex !== 0 && view.pageIndex === last.pageIndex && !sameQuery(view, last)) {
@@ -77,6 +74,7 @@ export function useServerRows<TData>(
       resetRef.current(0);
     }
     lastRequested.current = wanted;
+    lastRequestedKey.current = wanted === view ? key : JSON.stringify(wanted);
     controller.current?.abort();
     const abort = new AbortController();
     controller.current = abort;
@@ -91,7 +89,7 @@ export function useServerRows<TData>(
       },
       (reason) => {
         if (id !== latest.current || abort.signal.aborted) return;
-        setError(messageOf(reason));
+        setError(messageOf(reason, 'Could not load rows'));
         setLoading(false);
       },
     );

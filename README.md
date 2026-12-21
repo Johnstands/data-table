@@ -7,6 +7,7 @@ A fast, good-looking React data grid built on [TanStack Table](https://tanstack.
 - a quick search across all columns
 - column tools: resize, move, pin, hide and group columns
 - row selection with checkboxes, and optional pagination
+- CSV export of the rows and columns on screen
 - spreadsheet-style keyboard navigation and screen-reader support
 
 It ships its own stylesheet, so it looks the same in a Mantine app, a Tailwind app or a plain React app, and needs no UI library.
@@ -231,6 +232,21 @@ const columns = [
 
 In `'save-button'` mode the toolbar shows the unsaved count with Save and Discard, and `onSaveEdits(changes)` saves them together. A failed save keeps the typed value and shows your error message on the cell. Edited rows stay in place until the next sort, filter or search. See the [cell editing guide](https://johnstands.github.io/data-table/guides/editing/).
 
+## Export
+
+`exportButton` adds an **Export CSV** button to the toolbar. It downloads the rows the filters and search show, in sort order, with the columns on screen. With rows selected, it offers the selected rows too. From your own button, use the ref:
+
+```tsx
+const ref = useRef<DataTableHandle<Delegate>>(null);
+<DataTable ref={ref} exportButton aria-label="Delegates" … />
+
+ref.current.exportCsv();                                          // Delegates-2026-12-21.csv
+ref.current.exportCsv({ rows: 'selected', values: 'formatted' }); // the text as shown
+const { csv } = await ref.current.getCsv({ rows: 'all' });        // the text, no download
+```
+
+Numbers stay numbers and dates come out as `YYYY-MM-DD`, so spreadsheets can sum and sort them. Unsaved edits are included, text that would run as a formula opens as plain text, and the file opens in Excel as UTF-8. `meta.exportable: false` leaves a column out, and `meta.exportValue` sets what it writes. See the [CSV export guide](https://johnstands.github.io/data-table/guides/export/).
+
 ## Controlling state
 
 Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server. Column widths, order, pinning and visibility, the row selection and the page work the same way: `columnSizing`, `columnOrder`, `columnPinning`, `columnVisibility`, `rowSelection` and `pagination`, each with its `on…Change` and `initial…` prop.
@@ -275,7 +291,7 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 
 ## Known limits
 
-- **No export, row details or server mode yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
+- **No row details or server mode yet.** They're planned for later releases, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
 - **Autosize** fits a column to the rows on screen, not every row, since only those are rendered.
 - **Controls that render outside their cell**, such as a dropdown that portals to `document.body`, don't work with the grid's keyboard handling yet. Ordinary buttons, links and inputs inside a cell work.
 - **Browsers:** Chromium 114+, Safari/WebKit 17+, Firefox 125+, because filter menus use the native popover. For Tauri apps on macOS, that means macOS 14 or later.

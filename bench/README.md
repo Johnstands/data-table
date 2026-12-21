@@ -184,3 +184,34 @@ Grids without `editMode` run the same code as 0.2. The mounted-grid "replace
 all data, then sort" measured 926–1,207 ms on this branch and 1,009–1,033 ms
 on 0.2 the same afternoon: the same borderline result as before, not a
 change.
+
+## CSV export (0.3)
+
+`export.bench.ts` uses its own page: 100,000 rows × 20 columns, sorted by
+name, with blank churches filtered out (96,981 rows in the view). It calls
+`getCsv()` three times and takes the median, and watches for long frames
+while it runs. Same machine and 4× slowdown; measured 2026-12-21.
+
+| Check | Result | Limit |
+|---|---|---|
+| View of 100,000 × 20 to CSV text (median of 3) | 1,274–1,322 ms | 1,000 ms |
+| Longest frame during the export | 0 ms (none over 50) | 50 ms |
+
+**The time target is missed.** The export works in 25 ms slices, so the grid
+stays responsive throughout, but the whole file takes about 1.3 seconds.
+Changes that helped:
+
+- Slices of 25 ms instead of 40, and each slice joins its own lines, so the
+  final join never lands in one long frame (it had made a 60–74 ms frame).
+- Each column's raw reader is looked up once per export, not once per cell.
+- The whitespace check runs only on text that could be blank.
+- Each calendar day's `YYYY-MM-DD` text is built once per export
+  (1,343 → about 1,300 ms).
+
+What's left is the work itself: in Node, without slowdown, the builder takes
+about 250 ms for the same rows, and joining each row's fields was already
+the fastest of the layouts tried (per-row join, one flat buffer, columns
+first). Grids that don't export run no new code; the other benchmarks
+measured within their usual range on this branch, including the two
+borderline ones ("replace all data, then sort" read 911–1,153 ms on `main`
+and 1,173–1,181 ms here the same night).

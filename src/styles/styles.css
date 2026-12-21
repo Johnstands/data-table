@@ -195,6 +195,9 @@
 .jdt-button[data-variant='subtle']:hover {
   background: var(--jdt-hover);
 }
+.jdt-button[aria-busy='true'] {
+  cursor: progress;
+}
 
 .jdt-scroll {
   box-sizing: border-box;

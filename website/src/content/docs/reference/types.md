@@ -6,7 +6,7 @@ description: Every exported type, the theme colors and the pass-through options.
 | Type | Definition |
 |---|---|
 | `DataTableProps<TData>` | The props above. |
-| `DataTableHandle<TData>` | `{ table, saveEdits, discardEdits }`; see [the ref](../datatable/#ref-datatablehandle). |
+| `DataTableHandle<TData>` | `{ table, saveEdits, discardEdits, exportCsv, getCsv }`; see [the ref](../datatable/#ref-datatablehandle). |
 | `DataTableInstance<TData>` | TanStack's `ReactTable` for `DataTableFeatures`. |
 | `DataTableFeatures` | `typeof dataTableFeatures` |
 | `DataTableColumnMeta` | The [column `meta`](../column-meta/) options. |
@@ -18,6 +18,7 @@ description: Every exported type, the theme colors and the pass-through options.
 | `SelectionMode` | `'single' \| 'multiple'` |
 | `EditMode` | `'immediate' \| 'save-button'` |
 | `CellChange`, `CellEditsState`, `CellEditorProps`, `ColumnEditConfig` | See [Cell editing](#cell-editing) below. |
+| `ExportCsvOptions`, `CsvResult`, `ExportRows` | See [CSV export](#csv-export) below. |
 | `DataTableTheme` | See below. |
 | `DataTablePassThroughOptions<TData>` | See below. |
 | `DataTableFilterValue` | `ConditionsFilterValue \| SetFilterValue` |
@@ -91,6 +92,29 @@ interface CellEdit {
   error?: string;
 }
 ```
+
+## CSV export
+
+```ts
+type ExportRows = 'view' | 'selected' | 'page' | 'all';
+
+interface ExportCsvOptions {
+  rows?: ExportRows;               // default 'view': filtered and sorted, every page
+  columns?: string[];              // column ids in order; default the visible columns as on screen
+  values?: 'data' | 'formatted';   // default 'data'; 'formatted' writes the shown text
+  fileName?: string;               // default '<aria-label or "export">-YYYY-MM-DD.csv'
+  columnGroups?: boolean;          // default false; adds a row of column-group names
+  protectFormulas?: boolean;       // default true; prefixes text starting with = + - @ with '
+}
+
+interface CsvResult {
+  csv: string;           // the CSV text, without the byte-order mark the download adds
+  rowCount: number;      // data rows written, not counting header rows
+  unsavedEdits: number;  // unsaved, saving or failed edits whose values went into the file
+}
+```
+
+See [CSV export](../../guides/export/) for what each option does.
 
 ## `DataTablePassThroughOptions`
 

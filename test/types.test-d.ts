@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { expectTypeOf, test } from 'vitest';
-import { createColumnHelper, editable, type DataTableFeatures, type DataTableProps } from '../src';
+import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableHandle, type DataTableProps, type ExportCsvOptions } from '../src';
 
 interface Row {
   id: string;
@@ -58,4 +58,21 @@ test('editMode rejects an unknown mode', () => {
   // @ts-expect-error 'autosave' is not an edit mode
   const props: DataTableProps<Row> = { columns: [], data: [], editMode: 'autosave' };
   void props;
+});
+
+test('CSV export options, meta and ref methods are typed', () => {
+  const col = createColumnHelper<Row>();
+  col.accessor('age', { meta: { exportable: false, exportValue: (row: Row) => row.age * 2 } });
+  const props: DataTableProps<Row> = { columns: [], data: [], exportButton: true };
+  void props;
+  const options: ExportCsvOptions = { rows: 'selected', values: 'formatted', columns: ['age'], fileName: 'x.csv', columnGroups: true, protectFormulas: false };
+  void options;
+  // @ts-expect-error 'everything' is not a rows option
+  const badRows: ExportCsvOptions = { rows: 'everything' };
+  // @ts-expect-error 'raw' is not a values option
+  const badValues: ExportCsvOptions = { values: 'raw' };
+  void badRows;
+  void badValues;
+  expectTypeOf<DataTableHandle<Row>['getCsv']>().returns.toEqualTypeOf<Promise<CsvResult>>();
+  expectTypeOf<DataTableHandle<Row>['exportCsv']>().parameter(0).toEqualTypeOf<ExportCsvOptions | undefined>();
 });

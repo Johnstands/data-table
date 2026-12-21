@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from 'react';
+import { onMenuKeys } from './menuKeys';
 
 export type ColumnAction =
   | 'sortAsc'
@@ -59,19 +59,6 @@ function groupsFor(s: ColumnMenuState): Item[][] {
   if (s.canHide) rest.push({ action: 'hide', label: 'Hide column' });
   rest.push({ action: 'reset', label: 'Reset columns' });
   return [sort, pin, move, size, rest].filter((g) => g.length);
-}
-
-function onMenuKeys(event: KeyboardEvent<HTMLDivElement>) {
-  const items = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-  const at = items.indexOf(document.activeElement as HTMLElement);
-  let next = -1;
-  if (event.key === 'ArrowDown') next = (at + 1) % items.length;
-  else if (event.key === 'ArrowUp') next = (at - 1 + items.length) % items.length;
-  else if (event.key === 'Home') next = 0;
-  else if (event.key === 'End') next = items.length - 1;
-  if (next < 0) return;
-  event.preventDefault();
-  items[next].focus();
 }
 
 /** The ⋮ menu for one column. Each action reports back; the grid applies it. */

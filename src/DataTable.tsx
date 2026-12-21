@@ -55,7 +55,7 @@ import { EmptyState } from './layout/EmptyState';
 import { GroupHeaderCell, HeaderCell } from './layout/HeaderCell';
 import { OverflowTooltip } from './layout/OverflowTooltip';
 import { Pager } from './layout/Pager';
-import { Toolbar } from './layout/Toolbar';
+import { ExportMenu, Toolbar } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
 import {
   allSelected,
@@ -70,7 +70,11 @@ import {
 } from './selection/selection';
 import { useControllableState } from './state/useControllableState';
 import { CellEditor, acceptsTypedKey, editorKindOf } from './editing/CellEditor';
-import { changesText } from './editing/editState';
+import { NO_EDITS, changesText } from './editing/editState';
+import { collectExport, defaultFileName } from './export/collect';
+import { buildCsv } from './export/csv';
+import { downloadCsv } from './export/download';
+import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
 
@@ -112,7 +116,7 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   danger: '--jdt-danger',
 };
 
-type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | null;
+type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | { kind: 'export' } | null;
 type AnyColumn = Column<typeof dataTableFeatures, any, unknown>;
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
@@ -206,6 +210,7 @@ export function DataTable<TData extends RowData>(
     enableColumnReordering = true,
     editMode,
     editToolbar = true,
+    exportButton = false,
   } = props;
   const editOverlay = useEditOverlay(editMode, getRowId);
   const selectionOn = selectionMode === 'single' || selectionMode === 'multiple';
@@ -216,6 +221,7 @@ export function DataTable<TData extends RowData>(
   const gridRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const columnsButtonRef = useRef<HTMLButtonElement>(null);
+  const exportButtonRef = useRef<HTMLButtonElement>(null);
 
   const [sorting, setSorting] = useControllableState(props.sorting, props.initialSorting ?? EMPTY_SORTING, props.onSortingChange);
   const [columnFilters, setColumnFilters] = useControllableState(
@@ -350,12 +356,6 @@ export function DataTable<TData extends RowData>(
     nameOf,
   });
 
-  useImperativeHandle(
-    props.ref,
-    () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits }),
-    [table, editing.saveEdits, editing.discardEdits],
-  );
-
   // Build the quick-search text in idle time after data loads, so the first
   // search doesn't pay for it.
   useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared, columnVisibility]);
@@ -424,6 +424,71 @@ export function DataTable<TData extends RowData>(
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
+
+  const rowSelectionRef = useRef(rowSelection);
+  rowSelectionRef.current = rowSelection;
+  const editsRef = useRef(editOverlay?.edits ?? NO_EDITS);
+  editsRef.current = editOverlay?.edits ?? NO_EDITS;
+  const getCsv = useCallback(
+    async (options?: ExportCsvOptions): Promise<CsvResult> => {
+      const collected = collectExport(
+        {
+          table,
+          displayIds: layoutRef.current.placements.map((p) => p.id),
+          edits: editsRef.current,
+          rowSelection: rowSelectionRef.current,
+          nameOf,
+        },
+        options,
+      );
+      const csv = await buildCsv({
+        rows: collected.rows,
+        columns: collected.columns,
+        groupRow: collected.groupRow,
+        protectFormulas: options?.protectFormulas,
+      });
+      return { csv, rowCount: collected.rows.length, unsavedEdits: collected.unsavedEdits };
+    },
+    [table, nameOf],
+  );
+  const ariaLabel = props['aria-label'];
+  const exportCsv = useCallback(
+    async (options?: ExportCsvOptions): Promise<CsvResult> => {
+      const result = await getCsv(options);
+      downloadCsv(result.csv, options?.fileName ?? defaultFileName(ariaLabel));
+      return result;
+    },
+    [getCsv, ariaLabel],
+  );
+
+  const [exporting, setExporting] = useState(false);
+  const exportingRef = useRef(false);
+  const runExport = useCallback(
+    async (rows: ExportRows) => {
+      if (exportingRef.current) return;
+      exportingRef.current = true;
+      setExporting(true);
+      // Cleared first so a repeat of the same message is still a change the live region announces.
+      setAnnouncement('');
+      try {
+        const { rowCount, unsavedEdits } = await exportCsv({ rows });
+        const what = `Exported ${rowCount.toLocaleString()} ${rowCount === 1 ? 'row' : 'rows'}`;
+        setAnnouncement(unsavedEdits ? `${what}, including ${changesText(unsavedEdits, 'unsaved')}` : what);
+      } catch {
+        setAnnouncement('Export failed');
+      } finally {
+        exportingRef.current = false;
+        setExporting(false);
+      }
+    },
+    [exportCsv],
+  );
+
+  useImperativeHandle(
+    props.ref,
+    () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits, exportCsv, getCsv }),
+    [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv],
+  );
 
   const [menu, setMenu] = useState<Menu>(null);
   const menuColId = menu && 'colId' in menu ? menu.colId : null;
@@ -825,6 +890,7 @@ export function DataTable<TData extends RowData>(
       if (!returnFocus || !current) return;
       if (current.kind === 'columns') columnsButtonRef.current?.focus();
       else if (current.kind === 'discard') discardButtonRef.current?.focus();
+      else if (current.kind === 'export') exportButtonRef.current?.focus();
       else focus.focusCell({ rowId: null, colId: current.colId });
     },
     [menu, focus],
@@ -917,6 +983,7 @@ export function DataTable<TData extends RowData>(
     if (!menu) return null;
     if (menu.kind === 'columns') return columnsButtonRef.current;
     if (menu.kind === 'discard') return discardButtonRef.current;
+    if (menu.kind === 'export') return exportButtonRef.current;
     return (
       gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(menu.colId)}"]`) ?? null
     );
@@ -1029,6 +1096,20 @@ export function DataTable<TData extends RowData>(
                   onDiscard: () => setMenu((m) => (m?.kind === 'discard' ? null : { kind: 'discard' })),
                   discardOpen: menu?.kind === 'discard',
                   discardButtonRef,
+                }
+              : undefined
+          }
+          exporter={
+            exportButton
+              ? {
+                  busy: exporting,
+                  hasMenu: selectedCount > 0,
+                  open: menu?.kind === 'export',
+                  buttonRef: exportButtonRef,
+                  onClick: () => {
+                    if (selectedCount > 0) setMenu((m) => (m?.kind === 'export' ? null : { kind: 'export' }));
+                    else void runExport('view');
+                  },
                 }
               : undefined
           }
@@ -1251,6 +1332,19 @@ export function DataTable<TData extends RowData>(
               </button>
             </div>
           </div>
+        </FilterMenu>
+      ) : null}
+      {menu?.kind === 'export' ? (
+        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu}>
+          <ExportMenu
+            viewCount={filteredIds.length}
+            selectedCount={filteredIds.reduce((n, id) => (rowSelection[id] ? n + 1 : n), 0)}
+            onPick={(rows) => {
+              closeMenu(true);
+              void runExport(rows);
+            }}
+            onClose={() => closeMenu(true)}
+          />
         </FilterMenu>
       ) : null}
       {menu?.kind === 'columns' ? (

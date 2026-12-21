@@ -18,6 +18,8 @@ Grid settings go on each column definition's `meta`. They're typed as `DataTable
 | `reorderable` | `boolean` | `true` | `false` stops the column being dragged or moved from its menu. |
 | `align` | `'start' \| 'center' \| 'end'` | `'end'` for `number`, else `'start'` | Alignment of the cell and its header. |
 | `format` | `(value: unknown) => string` | | Text for default cells and the quick search. It's not used for sorting or filtering, which use the raw value. |
+| `exportable` | `boolean` | `true` | `false` leaves the column out of [CSV exports](../../guides/export/). |
+| `exportValue` | `(row: TData) => unknown` | | What the column writes to a CSV export, from the row's record. Used in place of the data value or shown text, in both modes. A display column with `exportValue` is exported. |
 | `edit` | [`ColumnEditConfig`](#editing) | | Makes the column editable when the grid's `editMode` is set. Build it with `editable()`. |
 
 ```tsx

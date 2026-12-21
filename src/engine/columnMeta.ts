@@ -40,6 +40,10 @@ export interface DataTableColumnMeta {
   align?: 'start' | 'center' | 'end';
   /** Turns a value into the text shown in default cells and matched by search. */
   format?: (value: unknown) => string;
+  /** Set to `false` to leave this column out of CSV exports. */
+  exportable?: boolean;
+  /** The value this column writes to a CSV export, in place of its data value or shown text. */
+  exportValue?: (row: any) => unknown;
   /** Makes the column editable when the grid's `editMode` is set. Build it with `editable()`. */
   edit?: ColumnEditConfig<any, any>;
 }

@@ -1,5 +1,6 @@
 import type { CellEditsState } from './editing/editState';
 import type { CellChange, EditMode, SaveEditsResult } from './editing/types';
+import type { CsvResult, ExportCsvOptions } from './export/types';
 import type {
   ColumnDef,
   ColumnFiltersState,
@@ -53,6 +54,10 @@ export interface DataTableHandle<TData extends RowData> {
   saveEdits: () => Promise<void>;
   /** Drop every held edit without asking, restoring the old values. */
   discardEdits: () => void;
+  /** Download the grid's data as a CSV file. Resolves with what was written. */
+  exportCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;
+  /** Build the CSV text without downloading it. */
+  getCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;
 }
 
 /** Table options the grid owns. Apps set these through the grid's own props instead. */
@@ -176,6 +181,8 @@ export interface DataTableProps<TData extends RowData> {
   onSaveEdits?: (changes: CellChange<TData>[]) => SaveEditsResult | Promise<SaveEditsResult>;
   /** Show Save and Discard in the toolbar in Save-button mode. Defaults to true; use the ref's `saveEdits()` and `discardEdits()` for your own buttons. */
   editToolbar?: boolean;
+  /** Show an "Export CSV" button in the toolbar. Off by default; the ref's `exportCsv()` works either way. */
+  exportButton?: boolean;
   /** Unsaved and saving edits, by row id then column id. */
   cellEdits?: CellEditsState;
   onCellEditsChange?: (edits: CellEditsState) => void;

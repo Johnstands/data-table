@@ -2,8 +2,8 @@ import { createRef } from 'react';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { editable, type DataTableHandle } from '..';
-import { cell, gridElement, personColumns, renderGrid, scroller, wait, type Person } from '../../test/helpers';
+import { DataTable, editable, type DataTableHandle } from '..';
+import { cell, gridElement, people, personColumns, renderGrid, scroller, wait, type Person } from '../../test/helpers';
 
 const panel = (rowId: string) =>
   document.querySelector<HTMLElement>(`.jdt-body > .jdt-detail-row:not([data-hidden]) [data-jdt-panel][data-row-id="${rowId}"]`);
@@ -33,6 +33,25 @@ describe('row details with other features', () => {
     // Still sorted by age: p1 (age 11) is the third row, in view.
     expect(panel('p1')).not.toBeNull();
     expect(Math.abs(top(panel('p1')!) - bottom(outerRow('p1')))).toBeLessThan(2);
+  });
+
+  it('autosizes a column from its own cells, not a nested grid in a panel', async () => {
+    const nested = () => (
+      <DataTable<Person>
+        aria-label="Nested"
+        columns={[{ accessorKey: 'name', header: 'Name', cell: () => 'x'.repeat(120) }]}
+        data={people(2)}
+        getRowId={(r) => r.id}
+        height={120}
+        toolbar={false}
+      />
+    );
+    await renderGrid({ renderDetail: nested, initialExpanded: { p0: true }, initialColumnSizing: { name: 100 } });
+    await wait(80);
+    const header = document.querySelector<HTMLElement>('[data-header="true"][data-col-id="name"]')!;
+    header.querySelector('.jdt-resize-handle')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await wait(30);
+    expect(header.getBoundingClientRect().width).toBeLessThan(300);
   });
 
   it('keeps rows open when paging away and back', async () => {

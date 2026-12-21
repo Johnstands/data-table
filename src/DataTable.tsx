@@ -180,6 +180,8 @@ function measureColumn(grid: HTMLElement, colId: string): number {
   let need = 0;
   try {
     for (const cell of cells) {
+      // Skip cells of a nested grid in a row details panel.
+      if (!ownedBy(cell, grid)) continue;
       if (cell.dataset.header === 'true') {
         const style = getComputedStyle(cell);
         const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);

@@ -1,7 +1,7 @@
 import axe from 'axe-core';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import { header, nextFrame, renderGrid, wait } from '../../test/helpers';
+import { fakeServer, header, nextFrame, people, renderGrid, wait } from '../../test/helpers';
 
 async function violations() {
   const root = document.querySelector('.jdt-root') as HTMLElement;
@@ -36,6 +36,23 @@ describe('accessibility with row details', () => {
       selectionMode: 'multiple',
     });
     await wait(60);
+    expect(await violations()).toEqual([]);
+  });
+});
+
+describe('accessibility in server mode', () => {
+  it('has no axe violations while loading, with an error, and with placeholders', async () => {
+    const server = fakeServer(people(300), { manual: true });
+    await renderGrid({ data: undefined, fetchRows: server.fetchRows, selectionMode: 'multiple' });
+    expect(await violations()).toEqual([]);
+    server.calls[0]!.resolve();
+    await wait(20);
+    server.fail('Could not load rows');
+    document.querySelector<HTMLButtonElement>('.jdt-pager [aria-label="Next page"]')!.click();
+    await wait(10);
+    expect(await violations()).toEqual([]);
+    server.calls[1]!.resolve();
+    await wait(20);
     expect(await violations()).toEqual([]);
   });
 });

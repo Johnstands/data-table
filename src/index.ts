@@ -1,5 +1,5 @@
 export { createColumnHelper, dataTableFeatures, type DataTableFeatures } from './engine/features';
-export type { ColumnType, DataTableColumnMeta, FilterType } from './engine/columnMeta';
+export type { ColumnType, DataTableColumnMeta, FilterType, FilterValueOption, FilterValuesSource } from './engine/columnMeta';
 export {
   FILTER_STATE_VERSION,
   isConditionsFilterValue,
@@ -29,6 +29,7 @@ export {
 export type { CellEdit, CellEditStatus, CellEditsState } from './editing/editState';
 export type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 export type { ExpandedState } from './details/expanded';
+export type { FetchRows, SelectAllMatching, ServerPage, ServerView } from './server/types';
 export type {
   ColorScheme,
   DataTableHandle,

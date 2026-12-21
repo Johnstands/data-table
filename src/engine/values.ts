@@ -243,3 +243,6 @@ export function naturalCompare(a: string, b: string): number {
   }
   return a.length - i - (b.length - j);
 }
+
+/** The row id TanStack uses when the app gives no `getRowId`: the row's position. */
+export const positionRowId = (_row: unknown, index: number): string => String(index);

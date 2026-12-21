@@ -14,7 +14,7 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `columns` | `ColumnDef<DataTableFeatures, TData, any>[]` | required | TanStack column definitions. Build them with [`createColumnHelper`](../helpers/#createcolumnhelper). Keep the array stable between renders (module level or `useMemo`). |
-| `data` | `TData[]` | required | The rows. Keep the array stable; a new array rebuilds every row and resets cached sort and search keys. |
+| `data` | `TData[]` | required, unless `fetchRows` is given | The rows. Keep the array stable; a new array rebuilds every row and resets cached sort and search keys. In server mode with `rowCount`, the current page. |
 | `getRowId` | `(row: TData, index: number) => string` | row position | A stable id per row. Keyboard focus follows this id through sorting, filtering and reloads. Pass it whenever `data` can be replaced. |
 
 ```tsx
@@ -55,6 +55,7 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 |---|---|---|---|
 | `toolbar` | `boolean` | `true` | Show the toolbar above the grid: the quick search, and while filtered, a row count and Clear all. `false` hides it; column filters still work. |
 | `searchPlaceholder` | `string` | `'Search…'` | Placeholder text of the quick search. |
+| `searchDelay` | `number` | `150`, or `300` in server mode | Milliseconds the quick search waits after typing stops before it applies. |
 | `emptyState` | `ReactNode` | "No data to show" | Shown when `data` is empty, even if filters are active. `null` shows nothing. |
 | `noMatchState` | `ReactNode` | "No rows match the current filters" plus a Clear filters button | Shown when filters or the search leave no rows. `null` shows nothing. |
 
@@ -139,7 +140,7 @@ See [Row selection](../../guides/selection/).
 | Prop | Type | Default | Description |
 |---|---|---|---|
 | `selectionMode` | [`SelectionMode`](../types/) | off | `'multiple'` adds a checkbox column pinned at the left; `'single'` uses radio buttons. Needs `getRowId`. |
-| `rowSelection` / `onRowSelectionChange` / `initialRowSelection` | `RowSelectionState` | `{}` | Selected row ids: `{ d12: true, d40: true }`. Rows that leave `data` leave the selection. |
+| `rowSelection` / `onRowSelectionChange` / `initialRowSelection` | `RowSelectionState` | `{}` | Selected row ids: `{ d12: true, d40: true }`. Rows that leave `data` leave the selection, except in server mode, where rows on other pages stay selected. |
 
 To make some rows unselectable, pass `enableRowSelection: (row) => boolean` in `tableOptions`.
 
@@ -183,9 +184,24 @@ See [CSV export](../../guides/export/).
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `exportButton` | `boolean` | `false` | Show an **Export CSV** button in the toolbar. With rows selected it offers the visible rows or the selected ones. The ref's `exportCsv()` works either way. |
+| `exportButton` | `boolean` | `false` | Show an **Export CSV** button in the toolbar. With rows selected it offers the visible rows or the selected ones. The ref's `exportCsv()` works either way. In server mode it needs `fetchRows`. |
+| `exportLimit` | `number` | `100000` | Server mode: the most rows an export fetches and writes. Past it the export says how many rows were left out. |
 
 `ColumnSizingState`, `ColumnOrderState`, `ColumnPinningState`, `ColumnVisibilityState`, `RowSelectionState` and `PaginationState` are TanStack's types; import them from `@tanstack/react-table`. All of them are plain JSON.
+
+## Server mode
+
+Either prop below turns server mode on. See [Server mode](../../guides/server-mode/).
+
+| Prop | Type | Default | Description |
+|---|---|---|---|
+| `fetchRows` | [`FetchRows<TData>`](../types/#server-mode) | | The grid calls it with each new view (page, sort, filters, search) and shows the rows and total it returns. It aborts requests the user has moved on from. |
+| `rowCount` | `number` | | For apps that fetch their own data: the total matching rows, with the current page passed as `data`. |
+| `loading` | `boolean` | `false` | With `rowCount`: a page is loading. Shows the progress bar and dims the rows. |
+| `loadError` | `string \| null` | `null` | With `rowCount`: the last request failed. Shows this message under the header. |
+| `selectAllMatching` / `onSelectAllMatchingChange` / `initialSelectAllMatching` | [`SelectAllMatching \| null`](../types/#server-mode) | `null` | Every row matching a view is selected, minus the ids the user unticked since. Set when the user picks "Select all N matching rows". |
+
+In server mode pages are always on, sorting and filtering are your query's job, and selected rows, open rows and edits on other pages are kept.
 
 ## TanStack options
 
@@ -218,6 +234,7 @@ interface DataTableHandle<TData> {
   getCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;     // Build the CSV text only
   expandAll: () => number;         // Open every row that can open, up to 10,000; returns how many
   collapseAll: () => void;         // Close every row
+  refresh: () => void;             // Server mode: fetch the current view again
 }
 ```
 

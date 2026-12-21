@@ -106,3 +106,30 @@ test('the chevron and an open panel look the same in plain React, Tailwind 4 and
   expect(looks.tailwind4).toEqual(looks.plain);
   expect(looks.mantine7).toEqual(looks.plain);
 });
+
+test('server mode progress and error bars look the same in plain React, Tailwind 4 and Mantine 7', async ({ page }) => {
+  const looks: Record<string, unknown> = {};
+  for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
+    await open(page, name);
+    await page.waitForSelector('.jdt-progress');
+    await page.waitForSelector('.jdt-load-error');
+    looks[name] = await page.evaluate(() => {
+      const css = (sel: string, props: string[]) => {
+        const s = getComputedStyle(document.querySelector(sel)!);
+        return Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)]));
+      };
+      const progress = document.querySelector('.jdt-progress')!.getBoundingClientRect();
+      const header = document.querySelector('[aria-label="Loading fixture"] .jdt-header-row')!.getBoundingClientRect();
+      return {
+        progressHeight: progress.height,
+        underHeader: Math.round(progress.top - header.bottom),
+        progress: css('.jdt-progress', ['background-color']),
+        error: css('.jdt-load-error', ['color', 'background-color', 'padding-left', 'font-size', 'border-bottom-color']),
+        dimmed: css('[aria-label="Loading fixture"] .jdt-body', ['opacity', 'pointer-events']),
+      };
+    });
+  }
+  expect(looks.plain).toMatchObject({ progressHeight: 2, underHeader: 0 });
+  expect(looks.tailwind4).toEqual(looks.plain);
+  expect(looks.mantine7).toEqual(looks.plain);
+});

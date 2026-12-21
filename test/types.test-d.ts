@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { expectTypeOf, test } from 'vitest';
-import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableHandle, type DataTableProps, type ExpandedState, type ExportCsvOptions } from '../src';
+import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableHandle, type DataTableProps, type ExpandedState, type ExportCsvOptions, type FetchRows, type SelectAllMatching, type ServerView } from '../src';
 
 interface Row {
   id: string;
@@ -99,4 +99,28 @@ test('row details props, open state and ref methods are typed', () => {
   void bad;
   expectTypeOf<DataTableHandle<Row>['expandAll']>().returns.toEqualTypeOf<number>();
   expectTypeOf<DataTableHandle<Row>['collapseAll']>().returns.toEqualTypeOf<void>();
+});
+
+test('server mode props', () => {
+  const fetchRows: FetchRows<Row> = async (view, { signal }) => {
+    expectTypeOf(view).toEqualTypeOf<ServerView>();
+    expectTypeOf(signal).toEqualTypeOf<AbortSignal>();
+    return { rows: [] as Row[], total: 0 };
+  };
+  const props: DataTableProps<Row> = {
+    'aria-label': 'People',
+    columns: [],
+    fetchRows,
+    searchDelay: 300,
+    selectionMode: 'multiple',
+    onSelectAllMatchingChange: (value) => expectTypeOf(value).toEqualTypeOf<SelectAllMatching | null>(),
+    initialSelectAllMatching: { view: { columnFilters: [], globalFilter: '' }, excluded: ['a'] },
+  };
+  void props;
+  const controlled: DataTableProps<Row> = { 'aria-label': 'People', columns: [], data: [], rowCount: 10, loading: true, loadError: null };
+  void controlled;
+  // @ts-expect-error a fetch must return the total as well as the rows
+  const bad: FetchRows<Row> = async () => ({ rows: [] as Row[] });
+  void bad;
+  expectTypeOf<DataTableHandle<Row>['refresh']>().returns.toEqualTypeOf<void>();
 });

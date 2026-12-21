@@ -9,8 +9,11 @@ interface ToolbarProps {
   onSearch: (value: string) => void;
   placeholder: string;
   filtered: boolean;
+  /** Milliseconds the search waits after typing stops before it applies. */
+  searchDelay?: number;
   shownRows: number;
-  totalRows: number;
+  /** Unfiltered row count; unknown in server mode, where the note gives just the matching count. */
+  totalRows?: number;
   onClearAll: () => void;
   gridId: string;
   /** Changes on Clear all, cancelling a search that hasn't committed yet. */
@@ -33,6 +36,11 @@ interface ToolbarProps {
   };
   /** The Export CSV button, when the grid's `exportButton` is on. */
   exporter?: {
+    /** Server mode: the export's progress, or how it ended. */
+    status: ExportStatus | null;
+    onCancel: () => void;
+    onRetry: (rows: ExportRows) => void;
+    onDismiss: () => void;
     busy: boolean;
     /** With rows selected the button opens a menu; otherwise it exports the view. */
     hasMenu: boolean;
@@ -43,7 +51,7 @@ interface ToolbarProps {
 }
 
 export function Toolbar(p: ToolbarProps) {
-  const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey);
+  const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
   return (
     <div className="jdt-toolbar">
       <input
@@ -94,7 +102,9 @@ export function Toolbar(p: ToolbarProps) {
         {p.filtered ? (
           <>
             <span className="jdt-filtered-note">
-              {p.shownRows.toLocaleString()} of {p.totalRows.toLocaleString()} rows
+              {p.totalRows === undefined
+                ? `${p.shownRows.toLocaleString()} matching rows`
+                : `${p.shownRows.toLocaleString()} of ${p.totalRows.toLocaleString()} rows`}
             </span>
             <button type="button" className="jdt-button" data-variant="subtle" onClick={p.onClearAll}>
               Clear all
@@ -131,8 +141,48 @@ export function Toolbar(p: ToolbarProps) {
             Export CSV
           </button>
         ) : null}
+        {p.exporter?.status ? <ExportStatusNote status={p.exporter.status} exporter={p.exporter} /> : null}
       </div>
     </div>
+  );
+}
+
+/** A server-mode export in progress, failed, or stopped at the limit. */
+export type ExportStatus =
+  | { kind: 'exporting'; done: number; of: number }
+  | { kind: 'failed'; message: string; rows: ExportRows }
+  | { kind: 'limited'; message: string };
+
+function ExportStatusNote({ status, exporter }: { status: ExportStatus; exporter: NonNullable<ToolbarProps['exporter']> }) {
+  return (
+    <span className="jdt-export-status" data-kind={status.kind}>
+      {status.kind === 'exporting' ? (
+        <>
+          <span>
+            {status.of
+              ? `Exporting ${status.done.toLocaleString()} of ${status.of.toLocaleString()} rows`
+              : 'Exporting…'}
+          </span>
+          <button type="button" className="jdt-button" data-variant="subtle" onClick={exporter.onCancel}>
+            Cancel
+          </button>
+        </>
+      ) : status.kind === 'failed' ? (
+        <>
+          <span role="alert">{status.message}</span>
+          <button type="button" className="jdt-button" data-variant="subtle" onClick={() => exporter.onRetry(status.rows)}>
+            Retry
+          </button>
+        </>
+      ) : (
+        <>
+          <span>{status.message}</span>
+          <button type="button" className="jdt-button" data-variant="subtle" aria-label="Dismiss" onClick={exporter.onDismiss}>
+            ×
+          </button>
+        </>
+      )}
+    </span>
   );
 }
 

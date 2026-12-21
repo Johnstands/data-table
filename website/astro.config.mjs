@@ -39,6 +39,7 @@ export default defineConfig({
             { label: 'Cell editing', slug: 'guides/editing' },
             { label: 'CSV export', slug: 'guides/export' },
             { label: 'Row details', slug: 'guides/row-details' },
+            { label: 'Server mode', slug: 'guides/server-mode' },
             { label: 'Keyboard and screen readers', slug: 'guides/keyboard' },
             { label: 'Theming', slug: 'guides/theming' },
             { label: 'Saved views', slug: 'guides/saved-views' },

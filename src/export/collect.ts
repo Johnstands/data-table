@@ -19,6 +19,8 @@ export interface CollectInput {
   edits: CellEditsState;
   rowSelection: Readonly<Record<string, boolean>>;
   nameOf: (columnId: string) => string;
+  /** Server mode: the fetched records to write, in place of the rows the grid holds. */
+  records?: ExportRow[];
 }
 
 export interface CollectedExport {
@@ -80,7 +82,7 @@ function groupRowOf(columns: any[], nameOf: (id: string) => string): { label: st
  */
 export function collectExport(input: CollectInput, options: ExportCsvOptions = {}): CollectedExport {
   const { table, edits, nameOf } = input;
-  const rows = rowsFor(table, options.rows, input.rowSelection);
+  const rows = input.records ?? rowsFor(table, options.rows, input.rowSelection);
   const chosen = options.columns
     ? options.columns.filter((id) => !isBuiltInColumn(id)).map((id) => table.getColumn(id)).filter(Boolean)
     : defaultColumns(table, input.displayIds);

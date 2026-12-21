@@ -8,6 +8,7 @@ A fast, good-looking React data grid built on [TanStack Table](https://tanstack.
 - column tools: resize, move, pin, hide and group columns
 - row selection with checkboxes, and optional pagination
 - CSV export of the rows and columns on screen
+- server mode, for tables too big for the browser: your code fetches each page, sort, filter and search from the database
 - spreadsheet-style keyboard navigation and screen-reader support
 
 It ships its own stylesheet, so it looks the same in a Mantine app, a Tailwind app or a plain React app, and needs no UI library.
@@ -247,9 +248,25 @@ const { csv } = await ref.current.getCsv({ rows: 'all' });        // the text, n
 
 Numbers stay numbers and dates come out as `YYYY-MM-DD`, so spreadsheets can sum and sort them. Unsaved edits are included, text that would run as a formula opens as plain text, and the file opens in Excel as UTF-8. `meta.exportable: false` leaves a column out, and `meta.exportValue` sets what it writes. See the [CSV export guide](https://johnstands.github.io/data-table/guides/export/).
 
+## Server mode
+
+When a table is too big to load into the browser, pass `fetchRows` instead of `data`. The grid calls it with the page, sort, column filters and quick search the user picked, and shows the rows and total it returns:
+
+```tsx
+const fetchRows: FetchRows<Delegate> = async (view, { signal }) => {
+  // view: { pageIndex, pageSize, sorting, columnFilters, globalFilter }
+  const { rows, total } = await api.delegates(view, { signal });
+  return { rows, total };
+};
+
+<DataTable aria-label="Delegates" columns={columns} fetchRows={fetchRows} getRowId={(r) => r.id} exportButton />
+```
+
+The grid handles loading, errors with Retry, and requests the user has moved on from. Apps that fetch for themselves pass the page as `data` with `rowCount`, `loading` and `loadError` instead. Checklist filters take their values from `meta.filterValues`. Selection, row details and edits are kept across pages; "Select all N matching rows" reports the view plus the unticked ids; and CSV export fetches every page. See the [server mode guide](https://johnstands.github.io/data-table/guides/server-mode/), which includes a Supabase query.
+
 ## Controlling state
 
-Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or, in a later release, to fetch data from a server. Column widths, order, pinning and visibility, the row selection and the page work the same way: `columnSizing`, `columnOrder`, `columnPinning`, `columnVisibility`, `rowSelection` and `pagination`, each with its `on…Change` and `initial…` prop.
+Sorting, column filters and the quick search can each be uncontrolled (start from `initialSorting`, `initialColumnFilters` or `initialGlobalFilter`) or controlled (`value` plus `on…Change`). Use controlled state to save and restore a user's view, or to fetch data yourself in [server mode](#server-mode). Column widths, order, pinning and visibility, the row selection and the page work the same way: `columnSizing`, `columnOrder`, `columnPinning`, `columnVisibility`, `rowSelection` and `pagination`, each with its `on…Change` and `initial…` prop.
 
 ```tsx
 const [sorting, setSorting] = useState<SortingState>([{ id: 'name', desc: false }]);
@@ -291,7 +308,7 @@ Other TanStack options can go through `tableOptions`, such as `meta`. The option
 
 ## Known limits
 
-- **No server mode yet.** It's planned for a later release, which will keep this API; see the [roadmap](https://johnstands.github.io/data-table/roadmap/).
+- **Server mode pages; it doesn't scroll endlessly.** Infinite scroll, live updates from the database and caching visited pages aren't included.
 - **Autosize** fits a column to the rows on screen, not every row, since only those are rendered.
 - **Controls that render outside their cell**, such as a dropdown that portals to `document.body`, don't work with the grid's keyboard handling yet. Ordinary buttons, links and inputs inside a cell work.
 - **Browsers:** Chromium 114+, Safari/WebKit 17+, Firefox 125+, because filter menus use the native popover. For Tauri apps on macOS, that means macOS 14 or later.

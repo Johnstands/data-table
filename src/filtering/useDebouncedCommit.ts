@@ -9,7 +9,12 @@ export const COMMIT_DELAY_MS = 150;
  * text still waiting to commit and empties the box, so the pending commit
  * can't bring the search back.
  */
-export function useDebouncedCommit(committed: string, commit: (value: string) => void, resetKey?: unknown) {
+export function useDebouncedCommit(
+  committed: string,
+  commit: (value: string) => void,
+  resetKey?: unknown,
+  delay: number = COMMIT_DELAY_MS,
+) {
   const [text, setText] = useState(committed);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<string | null>(null);
@@ -40,8 +45,8 @@ export function useDebouncedCommit(committed: string, commit: (value: string) =>
     timer.current = setTimeout(() => {
       pending.current = null;
       commitRef.current(value);
-    }, COMMIT_DELAY_MS);
-  }, []);
+    }, delay);
+  }, [delay]);
 
   const flush = useCallback(() => {
     if (pending.current === null) return;

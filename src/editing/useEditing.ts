@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { rawValueOf } from '../engine/columns';
-import { sameValue } from '../engine/values';
+import { messageOf } from '../engine/errors';
+import { positionRowId, sameValue } from '../engine/values';
 import { applyEdits, createEditOverlay, freezeOrder, type EditOverlay } from '../engine/editOverlay';
 import { useControllableState } from '../state/useControllableState';
 import {
@@ -39,6 +40,8 @@ interface Options<TData> {
   editMode: EditMode | undefined;
   getRowId: ((row: TData, index: number) => string) | undefined;
   data: TData[];
+  /** Server mode: rows missing from `data` are on another page, so their edits are kept. */
+  keepMissingRows?: boolean;
   cellEdits: CellEditsState | undefined;
   initialCellEdits: CellEditsState | undefined;
   onCellEditsChange: ((edits: CellEditsState) => void) | undefined;
@@ -52,11 +55,8 @@ export function editConfigOf(column: any): ColumnEditConfig | undefined {
   return (column?.columnDef?.meta as DataTableColumnMeta | undefined)?.edit;
 }
 
-function messageOf(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === 'string' && error) return error;
-  return 'Could not save this change';
-}
+
+const copyKey = (rowId: string, colId: string) => `${rowId}\u0000${colId}`;
 
 const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
 
@@ -90,7 +90,7 @@ export function useEditOverlay<TData>(
 ): EditOverlay | undefined {
   const ref = useRef<EditOverlay | null>(null);
   if (!editMode) return undefined;
-  const rowIdOf = (getRowId ?? ((_: TData, index: number) => String(index))) as (row: any, index: number) => string;
+  const rowIdOf = (getRowId ?? positionRowId) as (row: any, index: number) => string;
   if (!ref.current) ref.current = createEditOverlay(rowIdOf);
   ref.current.rowIdOf = rowIdOf;
   return ref.current;
@@ -113,6 +113,12 @@ export function useEditing<TData>(o: Options<TData>) {
   const overlay = o.overlay;
 
   const [open, setOpen] = useState<OpenEditor | null>(null);
+  /**
+   * Each edit's row record and previous value, copied when the edit is made,
+   * so a save can still send it after its row has left the loaded page
+   * (server mode). Kept out of the public edits state.
+   */
+  const copies = useRef(new Map<string, { rowId: string; colId: string; row: TData; previousValue: unknown }>());
   const [saving, setSaving] = useState(false);
   // Set synchronously, so a second Save in the same tick sends nothing.
   const savingRef = useRef(false);
@@ -133,10 +139,19 @@ export function useEditing<TData>(o: Options<TData>) {
     const current = editsRef.current;
     if (current === NO_EDITS || !Object.keys(current).length) return;
     const byId = table.getCoreRowModel().rowsById;
-    const next = pruneEdits(current, (id) => !!byId[id]);
+    const keep = optionsRef.current.keepMissingRows;
+    const next = pruneEdits(current, (id) => keep || !!byId[id]);
     if (next !== current) setEdits(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [o.data]);
+
+  // Copies outlive nothing: an edit that is gone takes its copy with it.
+  useEffect(() => {
+    for (const key of copies.current.keys()) {
+      const copy = copies.current.get(key)!;
+      if (!getEdit(edits, copy.rowId, copy.colId)) copies.current.delete(key);
+    }
+  }, [edits]);
 
   const rowOf = useCallback((rowId: string) => table.getCoreRowModel().rowsById[rowId], [table]);
 
@@ -180,7 +195,11 @@ export function useEditing<TData>(o: Options<TData>) {
   const changeOf = useCallback(
     (rowId: string, colId: string, value: unknown): CellChange<TData> | null => {
       const row = rowOf(rowId);
-      if (!row) return null;
+      if (!row) {
+        // Off the loaded page: use the copy made with the edit, if there is one.
+        const copy = copies.current.get(copyKey(rowId, colId));
+        return copy ? { rowId, columnId: colId, row: copy.row, value, previousValue: copy.previousValue } : null;
+      }
       const previousValue = rawValueOf(table.getColumn(colId), row.original, row.index);
       return { rowId, columnId: colId, row: row.original, value, previousValue };
     },
@@ -196,7 +215,7 @@ export function useEditing<TData>(o: Options<TData>) {
         setEdits((prev) => dropIfInData(settleSave(prev, rowId, columnId, value, { value, status: 'saved' }), rowId, columnId, value));
         announce(`${nameOf(columnId)} saved`);
       } catch (error) {
-        const message = messageOf(error);
+        const message = messageOf(error, 'Could not save this change');
         setEdits((prev) => settleSave(prev, rowId, columnId, value, { value, status: 'failed', error: message }));
         announce(`${nameOf(columnId)} not saved: ${message}`);
       }
@@ -225,6 +244,9 @@ export function useEditing<TData>(o: Options<TData>) {
       if (sameEditValue(current, value) && existing?.status !== 'failed') return null;
       const change = changeOf(rowId, colId, value);
       if (!change) return null;
+      if (optionsRef.current.keepMissingRows) {
+        copies.current.set(copyKey(rowId, colId), { rowId, colId, row: change.row, previousValue: change.previousValue });
+      }
       // Only a held edit can be undone by typing the old value back: a saved
       // one has already reached the app, so reverting it is a new change.
       const backToSaved = existing?.status === 'held' && sameEditValue(change.previousValue, value);
@@ -250,8 +272,10 @@ export function useEditing<TData>(o: Options<TData>) {
     const { onSaveEdits, announce } = optionsRef.current;
     const pending = listEdits(editsRef.current).filter(({ edit }) => isUnsaved(edit));
     if (!pending.length || savingRef.current) return;
+    // An edit whose row was never loaded (restored state for another page)
+    // has no record to send, so it stays held until that page loads.
     const changes = pending.map(({ rowId, columnId, edit }) => changeOf(rowId, columnId, edit.value)).filter(Boolean) as CellChange<TData>[];
-    const key = (rowId: string, columnId: string) => `${rowId}\u0000${columnId}`;
+    if (!changes.length) return;
     const markSaving = () =>
       setEdits((prev) => {
         let next = prev;
@@ -264,7 +288,7 @@ export function useEditing<TData>(o: Options<TData>) {
       setEdits((prev) => {
         let next = prev;
         for (const { rowId, columnId, value } of changes) {
-          const error = errorOf(key(rowId, columnId));
+          const error = errorOf(copyKey(rowId, columnId));
           next = settleSave(next, rowId, columnId, value, error ? { value, status: 'failed', error } : { value, status: 'saved' });
           if (!error) next = dropIfInData(next, rowId, columnId, value);
         }
@@ -275,7 +299,7 @@ export function useEditing<TData>(o: Options<TData>) {
     markSaving();
     try {
       const result = await onSaveEdits?.(changes);
-      const failed = new Map((result && result.failed ? result.failed : []).map((f) => [key(f.rowId, f.columnId), f.error || 'Could not save this change']));
+      const failed = new Map((result && result.failed ? result.failed : []).map((f) => [copyKey(f.rowId, f.columnId), f.error || 'Could not save this change']));
       settle((k) => failed.get(k));
       const saved = changes.length - failed.size;
       announce(
@@ -284,7 +308,7 @@ export function useEditing<TData>(o: Options<TData>) {
           : `${changesText(saved)} saved`,
       );
     } catch (error) {
-      const message = messageOf(error);
+      const message = messageOf(error, 'Could not save this change');
       settle(() => message);
       announce(`Changes not saved: ${message}`);
     } finally {

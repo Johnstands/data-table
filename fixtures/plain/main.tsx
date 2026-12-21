@@ -24,5 +24,23 @@ createRoot(document.getElementById('root')!).render(
         initialExpanded={{ r0: true }}
         renderDetail={(r) => <div className="host-detail">Details for {r.name}</div>}
       />
+      <DataTable
+        aria-label="Loading fixture"
+        columns={columns}
+        data={data}
+        getRowId={(r) => r.id}
+        height={300}
+        rowCount={500}
+        loading
+      />
+      <DataTable
+        aria-label="Error fixture"
+        columns={columns}
+        data={data}
+        getRowId={(r) => r.id}
+        height={300}
+        rowCount={500}
+        loadError="Could not load rows"
+      />
   </div>,
 );

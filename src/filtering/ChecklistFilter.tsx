@@ -15,6 +15,8 @@ export function checklistLabel(value: ChecklistValue): string {
 interface Props {
   label: string;
   values: readonly ChecklistValue[];
+  /** Row counts shown next to values, from the app in server mode. */
+  counts?: ReadonlyMap<ChecklistValue, number>;
   value: unknown;
   /** Takes a value, or an updater applied to the latest filter value. */
   onChange: (value: SetFilterValue | undefined | ((previous: unknown) => SetFilterValue | undefined)) => void;
@@ -37,7 +39,7 @@ function setOf(values: readonly ChecklistValue[]) {
  * what the user did: unticking from all-selected stores exclude mode,
  * ticking from none-selected or select all over a search stores include mode.
  */
-export function ChecklistFilter({ label, values, value, onChange, menuId }: Props) {
+export function ChecklistFilter({ label, values, counts, value, onChange, menuId }: Props) {
   const current = isSetFilterValue(value) ? value : undefined;
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -177,6 +179,7 @@ export function ChecklistFilter({ label, values, value, onChange, menuId }: Prop
                 <span className={v === null ? 'jdt-option-label jdt-option-blank' : 'jdt-option-label'}>
                   {checklistLabel(v)}
                 </span>
+                {counts?.has(v) ? <span className="jdt-option-count">{counts.get(v)!.toLocaleString()}</span> : null}
               </div>
             );
           })}

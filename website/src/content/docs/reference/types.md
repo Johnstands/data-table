@@ -111,10 +111,41 @@ interface CsvResult {
   csv: string;           // the CSV text, without the byte-order mark the download adds
   rowCount: number;      // data rows written, not counting header rows
   unsavedEdits: number;  // unsaved, saving or failed edits whose values went into the file
+  rowsLeftOut: number;   // server mode: rows past exportLimit, not written; 0 otherwise
 }
 ```
 
 See [CSV export](../../guides/export/) for what each option does.
+
+## Server mode
+
+```ts
+interface ServerView {
+  pageIndex: number;                  // counted from 0
+  pageSize: number;
+  sorting: SortingState;              // first key first
+  columnFilters: ColumnFiltersState;  // values in the filter format, each with the column's `type`
+  globalFilter: string;               // the quick search text
+}
+
+interface ServerPage<TData> {
+  rows: TData[];   // the requested page
+  total: number;   // every row matching the view
+}
+
+type FetchRows<TData> = (view: ServerView, context: { signal: AbortSignal }) => Promise<ServerPage<TData>>;
+
+interface SelectAllMatching {
+  view: { columnFilters: ColumnFiltersState; globalFilter: string };  // what the selection matched
+  excluded: string[];                                                  // ids unticked since
+}
+
+// ChecklistValue is string | number | boolean | null; null stands for blanks.
+type FilterValueOption = ChecklistValue | { value: ChecklistValue; count?: number };
+type FilterValuesSource = readonly FilterValueOption[] | (() => Promise<readonly FilterValueOption[]>);
+```
+
+See [Server mode](../../guides/server-mode/).
 
 ## Row details
 

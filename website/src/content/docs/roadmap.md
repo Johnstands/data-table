@@ -33,15 +33,14 @@ This is the current plan, not a promise of dates or of order.
 - [Row details](../guides/row-details/): a panel under any row with a nested grid or your own content, sized to fit, kept in view while columns scroll sideways, and reachable by keyboard
 - `height="auto"`, so a small grid is as tall as its rows
 
+**0.5:**
+- [Server mode](../guides/server-mode/): your code fetches each page, sort, filter and search from a database, through a fetch function or your own fetching; loading and error states with Retry; checklist values from your app; select all matching rows; CSV export that fetches every page
+
 ## Planned
 
-| Release | What it adds |
-|---|---|
-| **0.5: server mode** | Your code fetches each sort, filter or page from a database; the grid shows what it returns |
+Not yet assigned to a release:
 
-Also planned, not yet assigned to a release:
-
-- A loading overlay, and saving a user's view between visits (saving is already possible with [controlled state](../guides/saved-views/))
+- Saving a user's view between visits (saving is already possible with [controlled state](../guides/saved-views/))
 - Controls inside a cell that render outside it, such as a dropdown that portals to `document.body`, working with the grid's keyboard handling
 
 ## Not planned

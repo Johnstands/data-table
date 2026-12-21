@@ -29,4 +29,6 @@ export interface CsvResult {
   rowCount: number;
   /** Unsaved, saving or failed edits whose values went into the file. */
   unsavedEdits: number;
+  /** Server mode: rows the export left out because the view had more than `exportLimit`. 0 otherwise. */
+  rowsLeftOut: number;
 }

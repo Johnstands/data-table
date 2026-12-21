@@ -1,0 +1,71 @@
+---
+title: Row details
+description: Open a panel under a row to show a nested grid or any content.
+tableOfContents: false
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import RowDetails from '../../../examples/RowDetails.tsx';
+import source from '../../../examples/RowDetails.tsx?raw';
+
+Give the grid a `renderDetail` function and every row gets a chevron at its left edge. Clicking it opens a panel under the row with whatever `renderDetail` returns: another `DataTable`, a form, a card. Any number of rows can be open at once.
+
+Try it below. Each church opens to a grid of its delegates. The nested grid has every feature, so you can sort or filter it inside the panel:
+
+<Demo>
+  <RowDetails client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="RowDetails.tsx" />
+
+Row details need `getRowId`: open rows are remembered by row id, so they stay open through sorting, filtering, paging and data reloads.
+
+## Which rows can open
+
+`canExpandRow(row)` returns whether a row can open. Rows that can't show no chevron. By default every row can open.
+
+## Panel height
+
+A panel is as tall as its content and follows it as it changes, for example when a nested grid finishes loading. It stops growing at `detailMaxHeight` (400 px by default), and past that its content scrolls inside it.
+
+A nested grid inside a panel should use `height="auto"`. The grid is then as tall as its rows, up to `maxHeight` (480 px by default), and scrolls its rows inside itself past that. Two delegates make a short panel, and 500 stay fast, with one scrollbar. Set `maxHeight` below `detailMaxHeight` so the toolbar fits too: `maxHeight` sizes only the rows' scroll area, not the toolbar above it.
+
+`height="auto"` works anywhere, not only in panels, for a small grid that should fit its rows.
+
+## Panel width
+
+A panel is as wide as the visible part of the grid, and stays in place when the grid's columns scroll sideways. A nested grid is always fully on screen.
+
+## Panels out of view
+
+Panels that scroll out of view stay mounted, just hidden, so scrolling back shows them at once with their sort, scroll position and fetched data intact. The 20 most recently seen stay mounted; older ones unmount and mount again when they return. Set `detailKeepAlive` to change the number, lower for heavy panels.
+
+## Open rows from your code
+
+| Prop or ref method | What it does |
+|---|---|
+| `initialExpanded` | The rows open at first, as `{ [rowId]: true }`. |
+| `expanded`, `onExpandedChange` | Control the open rows yourself, for example to save them with a view. |
+| `ref.current.expandAll()` | Opens every row that can open, up to 10,000, and returns how many it opened. |
+| `ref.current.collapseAll()` | Closes every row. |
+
+Expand all stops at 10,000 rows because browsers can't scroll an area much taller than that many panels.
+
+## Keyboard and screen readers
+
+The panel is one stop under its row:
+
+| Key | On the chevron cell | On a panel |
+|---|---|---|
+| Enter | Opens or closes the row | Moves into the panel's content |
+| Arrow Down / Up | Next / previous row, or the panel in between | Next row / its own row |
+| Escape | | Inside the content: back to the panel |
+
+Tab leaves the grid as usual, without stepping through panels. Keys and clicks inside a nested grid stay in that grid. When the focused panel closes, focus moves to its row's chevron.
+
+Screen readers hear the chevron as "Show details" or "Hide details", expanded or collapsed. A panel is announced as a row named after its parent, such as "Details for Grace Bible Church", and row numbers count open panels.
+
+## With other features
+
+Sorting, filtering, search, paging, pinned and resized columns, selection and editing all work with open rows. CSV export leaves the chevron column and the panels out.

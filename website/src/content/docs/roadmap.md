@@ -29,11 +29,14 @@ This is the current plan, not a promise of dates or of order.
 - [Cell editing](../guides/editing/): text, number, date and select editors, or your own; saved right away or with a Save button; validation; failed saves kept with their message
 - [CSV export](../guides/export/) from a toolbar button or the ref: the rows and columns on screen, or the selected rows, as spreadsheet-ready values
 
+**0.4:**
+- [Row details](../guides/row-details/): a panel under any row with a nested grid or your own content, sized to fit, kept in view while columns scroll sideways, and reachable by keyboard
+- `height="auto"`, so a small grid is as tall as its rows
+
 ## Planned
 
 | Release | What it adds |
 |---|---|
-| **0.4: row details** | Expandable rows that show a nested grid or any custom panel |
 | **0.5: server mode** | Your code fetches each sort, filter or page from a database; the grid shows what it returns |
 
 Also planned, not yet assigned to a release:

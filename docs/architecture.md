@@ -30,6 +30,7 @@ flowchart LR
 | `src/state/` | `useControllableState`: one state slice that is either the app's or the grid's. |
 | `src/layout/` | Header and body cells, the toolbar, empty states, the overflow tooltip, and the virtualizers. |
 | `src/filtering/` | The filter menu host and its two bodies: conditions (text, number, date) and the checklist. |
+| `src/details/` | Row details: open-row state, the chevron column, panel heights and keep-alive, the panel layer, row numbering with panels, and the boundary between a grid and a grid nested in a panel. |
 | `src/export/` | CSV export: `collect.ts` picks the rows, columns and values; `csv.ts` builds the text; `download.ts` saves the file. |
 | `src/a11y/` | The focus controller, Tab-stop helpers and the live region for announcements. |
 | `src/styles/styles.css` | The whole stylesheet. Copied to `dist/styles.css` on build. |
@@ -117,7 +118,10 @@ That matters because every state change goes through `startTransition`: the rend
 
 ## Layout and virtualization
 
-- **Fixed row heights.** Each density has a fixed row and header height (`DENSITY_SIZES` in `DataTable.tsx`), written to `--jdt-row-height` and `--jdt-header-height` inline. Nothing is measured, which keeps scrolling cheap. It's also why cells are one line and long text is cut off with "…".
+- **Fixed row heights.** Each density has a fixed row and header height (`DENSITY_SIZES` in `DataTable.tsx`), written to `--jdt-row-height` and `--jdt-header-height` inline. Rows are never measured, which keeps scrolling cheap. It's also why cells are one line and long text is cut off with "…".
+- **Row details make a row and its panel one virtual item.** With `renderDetail`, an open row's size is the row height plus its panel's measured height (`details/useDetailSizes.ts`; unmeasured panels count as the average measured so far). Sizes are keyed by row id (`getItemKey`), so a sort never gives one row another's panel height. A layout effect in `DataTable.tsx` passes each size change to the virtualizer's `resizeItem`, which keeps the rows on screen still when a panel above them changes. It runs only when the open rows or a measured height change, never per scroll frame.
+- **Panels are a separate layer** after the rows in `.jdt-body` (`details/DetailPanel.tsx`), positioned at their row's offset and sticky at the left, so they stay in view while columns scroll sideways. Hidden panels stay mounted with `content-visibility: hidden`, up to `detailKeepAlive`.
+- **Grids nested in a panel are separate grids.** The parent ignores keys, focus and clicks whose target's closest `role="grid"` isn't its own (`details/boundary.ts`), except Escape, which brings focus back to the panel stop.
 - **Both axes are virtualized** (`layout/useGridVirtualizers.ts`, TanStack Virtual). The focused row and column, and the column whose filter menu is open, are always kept in the rendered range, so focus and the menu's anchor never disappear while scrolling.
 - **The header row is inside the scroll container**, sticky at the top, so it scrolls sideways with the body. With column groups there is one header row per level; the virtualizer's header height is the header size times the depth.
 - **Display order** is start-pinned, then unpinned, then end-pinned columns (`displayColumns`), memoized on the column state, not rebuilt every scroll frame. `cellIndexes` maps each displayed column to its index in `row.getAllCells()`, because TanStack's `getAllCellsByColumnId()` builds a new object on every call, which was measurable at scroll speed.
@@ -171,6 +175,7 @@ CI runs everything except the benchmarks, whose timings on shared runners aren't
 | Sorting, filtering or search in `src/engine/` | Run `npm test` and `npm run bench`. Keep the reference-order tests passing; they compare against independent sorts. Don't switch back to TanStack's default row models (see the learning linked at the top). |
 | Anything that sets sort, filter or search state | Pass an updater, not a value built from the rendered state. |
 | Row or header heights | Change `DENSITY_SIZES` only; the CSS reads it. Re-run the scroll benchmark. |
+| Row details | Keep anything built from `canExpand` or `isOpen` stable across renders: the TanStack `table` object is new on every render, so depending on it rebuilds per scroll frame. Run `bench/details.bench.ts`. |
 | `styles.css` | Keep the `.jdt-` prefix and no `:where()`. Run `npm run test:fixtures`. |
 | A public prop, option or export | Update `src/types.ts`/`src/index.ts`, `test/types.test-d.ts`, and the reference pages in `website/src/content/docs/reference/`. Add or update a guide example if users will reach for it. |
 | The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |

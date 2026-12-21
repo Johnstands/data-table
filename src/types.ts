@@ -1,6 +1,7 @@
 import type { CellEditsState } from './editing/editState';
 import type { CellChange, EditMode, SaveEditsResult } from './editing/types';
 import type { CsvResult, ExportCsvOptions } from './export/types';
+import type { ExpandedState } from './details/expanded';
 import type {
   ColumnDef,
   ColumnFiltersState,
@@ -58,6 +59,10 @@ export interface DataTableHandle<TData extends RowData> {
   exportCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;
   /** Build the CSV text without downloading it. */
   getCsv: (options?: ExportCsvOptions) => Promise<CsvResult>;
+  /** Open every row that can open, up to 10,000 in data order. Returns how many it opened. */
+  expandAll: () => number;
+  /** Close every open row. */
+  collapseAll: () => void;
 }
 
 /** Table options the grid owns. Apps set these through the grid's own props instead. */
@@ -101,8 +106,14 @@ export interface DataTableProps<TData extends RowData> {
    */
   getRowId?: (row: TData, index: number) => string;
 
-  /** Height of the scrolling area. Defaults to 480 pixels. */
+  /**
+   * Height of the scrolling area. Defaults to 480 pixels. `'auto'` makes the
+   * grid as tall as its header and rows, up to `maxHeight`, scrolling inside
+   * past that.
+   */
   height?: number | string;
+  /** With `height="auto"`, the most the grid grows to, in pixels. Defaults to 480. */
+  maxHeight?: number;
   density?: Density;
   radius?: Radius;
   colorScheme?: ColorScheme;
@@ -187,6 +198,23 @@ export interface DataTableProps<TData extends RowData> {
   cellEdits?: CellEditsState;
   onCellEditsChange?: (edits: CellEditsState) => void;
   initialCellEdits?: CellEditsState;
+
+  /**
+   * Turn on row details: a chevron column opens a panel under the row with
+   * whatever this returns, such as a nested `DataTable`. Off when unset. Needs
+   * `getRowId`.
+   */
+  renderDetail?: (row: TData) => ReactNode;
+  /** Which rows can open. Defaults to every row. */
+  canExpandRow?: (row: TData) => boolean;
+  /** The tallest a panel grows, in pixels, before its content scrolls inside. Defaults to 400. */
+  detailMaxHeight?: number;
+  /** How many panels that scrolled out of view stay mounted, keeping their state. Defaults to 20. */
+  detailKeepAlive?: number;
+  /** Open row ids, as `{ [rowId]: true }`. */
+  expanded?: ExpandedState;
+  onExpandedChange?: (expanded: ExpandedState) => void;
+  initialExpanded?: ExpandedState;
 
   /** Other TanStack table options, passed through. */
   tableOptions?: DataTablePassThroughOptions<TData>;

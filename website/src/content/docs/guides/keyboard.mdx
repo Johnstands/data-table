@@ -29,6 +29,8 @@ The grid is a single Tab stop with one active cell, like a spreadsheet. Click a 
 | Enter or F2 on a cell | Move into the cell's buttons or links; Tab cycles them; Escape returns to the cell |
 | Enter, F2 or typing on an editable cell | [Edit it](../editing/). On a cell with its own buttons or links, Enter still moves into them and F2 edits |
 | While editing: Enter / Shift+Enter, Tab / Shift+Tab, Escape | Save and move down or up, save and move right or left, cancel |
+| Enter on a row's chevron | Open or close its [details](../row-details/) |
+| Arrow Down / Up next to an open row | Stop on its panel; Enter moves into the panel's content, Escape comes back out |
 | Tab / Shift+Tab | Leave the grid |
 
 ## Focus follows the record
@@ -37,4 +39,4 @@ Pass `getRowId` and focus stays on the same record when the list is sorted, filt
 
 ## Screen readers
 
-Screen readers hear the grid's total row and column counts, each header's sort state, and the active cell's position, even though only the visible rows are in the page. Sort, filter, page and column changes are announced, and so is the count after Select all. Selected rows are marked as selected, which screen readers read with the row. Give each grid an `aria-label`.
+Screen readers hear the grid's total row and column counts, each header's sort state, and the active cell's position, even though only the visible rows are in the page. Sort, filter, page and column changes are announced, and so is the count after Select all. Selected rows are marked as selected, which screen readers read with the row. A row's chevron is read as expanded or collapsed, and an open panel as a row named after its parent row. Give each grid an `aria-label`.

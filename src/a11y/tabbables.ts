@@ -27,7 +27,11 @@ export function focusablesIn(container: Element): HTMLElement[] {
  * Moves focus to the next (or previous) Tab stop outside `region`, so the
  * whole grid is one Tab stop no matter what controls its cells contain.
  */
-export function focusOutside(region: Element, direction: 'next' | 'previous'): void {
+export function focusOutside(start: Element, direction: 'next' | 'previous'): void {
+  // A grid nested in a row details panel is part of the grid around it, so
+  // leave the outermost one rather than landing in a sibling panel.
+  let region = start;
+  for (let up = region.parentElement?.closest('[role="grid"]'); up; up = up.parentElement?.closest('[role="grid"]')) region = up;
   const all = Array.from(document.querySelectorAll<HTMLElement>(TABBABLE)).filter(
     (el) => el.tabIndex >= 0 && !region.contains(el) && !el.closest('[inert]') && isVisible(el),
   );

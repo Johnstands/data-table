@@ -27,6 +27,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { LiveRegion } from './a11y/LiveRegion';
@@ -57,6 +58,19 @@ import { OverflowTooltip } from './layout/OverflowTooltip';
 import { Pager } from './layout/Pager';
 import { ExportMenu, Toolbar } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
+import { ExpandContext, expandColumn, type ExpandApi } from './details/expandColumn';
+import {
+  EXPAND_COLUMN_ID,
+  expandAllOf,
+  isExpanded,
+  isBuiltInColumn,
+  pruneExpanded,
+  type ExpandedState,
+} from './details/expanded';
+import { countBefore, openPositions } from './details/rowIndex';
+import { ownedBy, PANEL_COLUMN_ID, type ScrollPart } from './details/boundary';
+import { DetailPanel } from './details/DetailPanel';
+import { useDetailSizes } from './details/useDetailSizes';
 import {
   allSelected,
   allStateOf,
@@ -142,9 +156,15 @@ function metaOf(column: AnyColumn | undefined): DataTableColumnMeta | undefined 
   return column?.columnDef.meta as DataTableColumnMeta | undefined;
 }
 
-/** Pinning without the selection column, which the grid pins itself. */
-function withoutSelect(p: ColumnPinningState): ColumnPinningState {
-  return { start: p.start.filter((x) => x !== SELECT_COLUMN_ID), end: p.end.filter((x) => x !== SELECT_COLUMN_ID) };
+const EMPTY_EXPANDED: ExpandedState = {};
+const NO_POSITIONS: number[] = [];
+const NO_IDS: string[] = [];
+const NO_ROWS: Record<string, any> = {};
+const DEFAULT_HEIGHT = 480;
+
+/** Pinning without the grid's own columns, which the grid pins itself. */
+function withoutBuiltIns(p: ColumnPinningState): ColumnPinningState {
+  return { start: p.start.filter((x) => !isBuiltInColumn(x)), end: p.end.filter((x) => !isBuiltInColumn(x)) };
 }
 
 /**
@@ -161,6 +181,8 @@ function measureColumn(grid: HTMLElement, colId: string): number {
   let need = 0;
   try {
     for (const cell of cells) {
+      // Skip cells of a nested grid in a row details panel.
+      if (!ownedBy(cell, grid)) continue;
       if (cell.dataset.header === 'true') {
         const style = getComputedStyle(cell);
         const padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
@@ -211,7 +233,14 @@ export function DataTable<TData extends RowData>(
     editMode,
     editToolbar = true,
     exportButton = false,
+    maxHeight = DEFAULT_HEIGHT,
+    renderDetail,
+    canExpandRow,
+    detailMaxHeight = 400,
+    detailKeepAlive = 20,
   } = props;
+  const detailsOn = !!renderDetail;
+  const autoHeight = height === 'auto';
   const editOverlay = useEditOverlay(editMode, getRowId);
   const selectionOn = selectionMode === 'single' || selectionMode === 'multiple';
 
@@ -264,16 +293,23 @@ export function DataTable<TData extends RowData>(
     props.initialPagination ?? DEFAULT_PAGINATION,
     props.onPaginationChange,
   );
+  const [expanded, setExpanded] = useControllableState(
+    props.expanded,
+    props.initialExpanded ?? EMPTY_EXPANDED,
+    props.onExpandedChange,
+  );
 
   // Columns: add the selection column when selection is on, detect each
   // column's type once per data set, and attach the grid's sort and filter
   // functions. The engine works on a looser column type than the app's, whose
   // filter and sort names are tied to the grid's feature set, hence the casts
   // at this boundary.
-  const allColumns = useMemo(
-    () => (selectionOn ? [selectionColumn(), ...(columns as any[])] : (columns as any[])),
-    [columns, selectionOn],
-  );
+  const allColumns = useMemo(() => {
+    const own: any[] = [];
+    if (detailsOn) own.push(expandColumn());
+    if (selectionOn) own.push(selectionColumn());
+    return own.length ? [...own, ...(columns as any[])] : (columns as any[]);
+  }, [columns, selectionOn, detailsOn]);
   const [types, typesKey] = useMemo(() => {
     const detected = detectColumnTypes(allColumns, data);
     return [detected, JSON.stringify(detected)] as const;
@@ -281,12 +317,14 @@ export function DataTable<TData extends RowData>(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const prepared = useMemo(() => prepareColumns(allColumns, types, editOverlay), [allColumns, typesKey, editOverlay]);
 
-  // The selection column is always first among the start-pinned columns.
-  const userPinning = useMemo(() => withoutSelect(columnPinning), [columnPinning]);
-  const effectivePinning = useMemo<ColumnPinningState>(
-    () => (selectionOn ? { start: [SELECT_COLUMN_ID, ...userPinning.start], end: userPinning.end } : userPinning),
-    [selectionOn, userPinning],
-  );
+  // The chevron and selection columns are always first among the start-pinned columns.
+  const userPinning = useMemo(() => withoutBuiltIns(columnPinning), [columnPinning]);
+  const effectivePinning = useMemo<ColumnPinningState>(() => {
+    const own: string[] = [];
+    if (detailsOn) own.push(EXPAND_COLUMN_ID);
+    if (selectionOn) own.push(SELECT_COLUMN_ID);
+    return own.length ? { start: [...own, ...userPinning.start], end: userPinning.end } : userPinning;
+  }, [selectionOn, detailsOn, userPinning]);
   const effectivePinningRef = useRef(effectivePinning);
   effectivePinningRef.current = effectivePinning;
 
@@ -322,7 +360,7 @@ export function DataTable<TData extends RowData>(
     onColumnSizingChange: (u: Updater<ColumnSizingState>) => setColumnSizing((prev) => functionalUpdate(u, prev) ?? {}),
     onColumnOrderChange: (u: Updater<ColumnOrderState>) => setColumnOrder((prev) => functionalUpdate(u, prev) ?? []),
     onColumnPinningChange: (u: Updater<ColumnPinningState>) =>
-      setColumnPinning((prev) => withoutSelect(functionalUpdate(u, effectivePinningRef.current) ?? prev)),
+      setColumnPinning((prev) => withoutBuiltIns(functionalUpdate(u, effectivePinningRef.current) ?? prev)),
     onColumnVisibilityChange: (u: Updater<ColumnVisibilityState>) =>
       setColumnVisibility((prev) => functionalUpdate(u, prev) ?? {}),
     onRowSelectionChange: (u: Updater<RowSelectionState>) => setRowSelection((prev) => functionalUpdate(u, prev) ?? {}),
@@ -415,7 +453,7 @@ export function DataTable<TData extends RowData>(
           id: c.id,
           meta: metaOf(c),
           pin: (c.getIsPinned() || false) as 'start' | 'end' | false,
-          fixed: c.id === SELECT_COLUMN_ID,
+          fixed: isBuiltInColumn(c.id),
         })),
         columnSizing,
         containerWidth - 2,
@@ -484,10 +522,75 @@ export function DataTable<TData extends RowData>(
     [exportCsv],
   );
 
+  // --- Row details ------------------------------------------------------
+  const canExpandRef = useRef(canExpandRow);
+  canExpandRef.current = canExpandRow;
+  // Keyed on the core rows, which change only with the data: the table object
+  // itself is new on every render, and everything built from canExpand (open
+  // rows, their positions and sizes) would be rebuilt on every scroll frame.
+  const coreRowsById = detailsOn ? (table.getCoreRowModel().rowsById as Record<string, any>) : NO_ROWS;
+  const canExpand = useCallback(
+    (id: string) => {
+      if (!detailsOn) return false;
+      const row = Object.hasOwn(coreRowsById, id) ? coreRowsById[id] : undefined;
+      return !!row && (!canExpandRef.current || canExpandRef.current(row.original));
+    },
+    [coreRowsById, detailsOn],
+  );
+  const toggleExpanded = useCallback(
+    (id: string) => {
+      if (!canExpand(id)) return;
+      setExpanded((prev) => {
+        const next = { ...prev };
+        if (isExpanded(next, id)) delete next[id];
+        else next[id] = true;
+        return next;
+      });
+    },
+    [canExpand, setExpanded],
+  );
+  const expandAll = useCallback((): number => {
+    if (!detailsOn) return 0;
+    const { expanded: next, count } = expandAllOf(table.getCoreRowModel().rows as any[], canExpandRef.current);
+    setExpanded(next);
+    setAnnouncement(`${count.toLocaleString()} rows expanded`);
+    return count;
+  }, [detailsOn, table, setExpanded]);
+  const collapseAll = useCallback(() => {
+    setExpanded(EMPTY_EXPANDED);
+  }, [setExpanded]);
+  const expandApi = useMemo<ExpandApi | null>(
+    () =>
+      detailsOn
+        ? { expanded, toggle: toggleExpanded, canExpand, panelId: (rowId) => `${gridId}-detail-${rowId}` }
+        : null,
+    [detailsOn, expanded, toggleExpanded, canExpand, gridId],
+  );
+  useEffect(() => {
+    if (!Object.keys(expanded).length) return;
+    const rowsById = table.getCoreRowModel().rowsById as Record<string, unknown>;
+    const next = pruneExpanded(expanded, { has: (id) => Object.hasOwn(rowsById, id) });
+    if (next !== expanded) setExpanded(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  useEffect(() => {
+    if (detailsOn && !getRowId) {
+      console.warn('[@jxyeverfight/data-table] `renderDetail` needs `getRowId`, so open rows follow records, not positions.');
+    }
+  }, [detailsOn, getRowId]);
+
   useImperativeHandle(
     props.ref,
-    () => ({ table: table as any, saveEdits: editing.saveEdits, discardEdits: editing.discardEdits, exportCsv, getCsv }),
-    [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv],
+    () => ({
+      table: table as any,
+      saveEdits: editing.saveEdits,
+      discardEdits: editing.discardEdits,
+      exportCsv,
+      getCsv,
+      expandAll,
+      collapseAll,
+    }),
+    [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv, expandAll, collapseAll],
   );
 
   const [menu, setMenu] = useState<Menu>(null);
@@ -582,9 +685,29 @@ export function DataTable<TData extends RowData>(
   }, [pagination.pageIndex]);
 
   // --- Focus and virtualization -----------------------------------------
-  const scrollHeight = typeof height === 'number' ? height : 480;
+  const scrollHeight = typeof height === 'number' ? height : autoHeight ? maxHeight : DEFAULT_HEIGHT;
   const pageSize = Math.max(1, Math.floor((scrollHeight - headHeight) / sizes.row) - 1);
   const virtualRef = useRef<ReturnType<typeof useGridVirtualizers> | null>(null);
+  const isOpen = useCallback((id: string) => detailsOn && isExpanded(expanded, id) && canExpand(id), [detailsOn, expanded, canExpand]);
+  const detailSizes = useDetailSizes(detailMaxHeight);
+  // With panels a row and its panel are one item, which can be taller than the
+  // view; focus brings just the part it lands on into view, a panel top first.
+  const scrollRowIntoView = (index: number, part: ScrollPart) => {
+    const v = virtualRef.current;
+    const scroller = scrollRef.current;
+    if (!v) return;
+    const item = detailsOn ? v.rows.measurementsCache[index] : undefined;
+    if (!item || !scroller) {
+      v.rows.scrollToIndex(index, { align: 'auto' });
+      return;
+    }
+    const from = part === 'panel' ? item.start + sizes.row : item.start;
+    const to = part === 'panel' ? item.end : item.start + sizes.row;
+    const top = scroller.scrollTop + headHeight;
+    const bottom = scroller.scrollTop + scroller.clientHeight;
+    if (from < top) scroller.scrollTop = from - headHeight;
+    else if (to > bottom) scroller.scrollTop = Math.min(to - scroller.clientHeight, from - headHeight);
+  };
   const viewKey = useMemo(() => ({}), [sorting, columnFilters, globalFilter, pagination.pageIndex]);
   const focus = useFocusController({
     viewKey,
@@ -592,7 +715,15 @@ export function DataTable<TData extends RowData>(
     rowIds,
     colIds,
     pageSize,
-    scrollToRow: (i) => virtualRef.current?.rows.scrollToIndex(i, { align: 'auto' }),
+    scrollToRow: (i, part) => scrollRowIntoView(i, part ?? 'row'),
+    hasPanel: isOpen,
+    panelsKey: expanded,
+    panelFallbackColId: detailsOn ? EXPAND_COLUMN_ID : undefined,
+    onEnterCell: (cell) => {
+      if (cell.colId !== EXPAND_COLUMN_ID || cell.rowId === null || !canExpand(cell.rowId)) return false;
+      toggleExpanded(cell.rowId);
+      return true;
+    },
     scrollToColumn: (i) => virtualRef.current?.columns.scrollToIndex(i, { align: 'auto' }),
     onHeaderSort: (colId, multi) => {
       const column = table.getColumn(colId);
@@ -603,7 +734,7 @@ export function DataTable<TData extends RowData>(
       if (table.getColumn(colId)?.getCanFilter()) setMenu({ kind: 'filter', colId });
     },
     onOpenMenu: (colId) => {
-      if (colId !== SELECT_COLUMN_ID) setMenu({ kind: 'column', colId });
+      if (!isBuiltInColumn(colId)) setMenu({ kind: 'column', colId });
     },
     isEditable: (cell: ActiveCell) => cell.rowId !== null && editing.canEdit(cell.rowId, cell.colId),
     onStartEdit: (cell: ActiveCell, typed?: string) => {
@@ -615,7 +746,7 @@ export function DataTable<TData extends RowData>(
       return editing.startEdit(cell.rowId, cell.colId, kind === 'date' ? undefined : typed);
     },
     onSpace: (cell: ActiveCell, shift: boolean) => {
-      if (!selectionOn) return false;
+      if (!selectionOn || cell.colId === PANEL_COLUMN_ID) return false;
       if (cell.rowId === null) {
         if (cell.colId !== SELECT_COLUMN_ID || selectionMode !== 'multiple') return false;
         toggleAll();
@@ -674,8 +805,10 @@ export function DataTable<TData extends RowData>(
   );
   // On touch, tapping the cell that already has focus edits.
   const cellAt = (target: EventTarget): { rowId: string; colId: string } | null => {
+    if (!ownedBy(target, gridRef.current)) return null;
     const el = (target as HTMLElement).closest?.<HTMLElement>('[data-jdt-cell]');
     if (!el || el.dataset.header === 'true' || el.hasAttribute('data-editing')) return null;
+    if (el.dataset.colId === PANEL_COLUMN_ID) return null;
     if ((target as HTMLElement).closest('.jdt-editor')) return null;
     return { rowId: el.dataset.rowId ?? '', colId: el.dataset.colId ?? '' };
   };
@@ -704,8 +837,45 @@ export function DataTable<TData extends RowData>(
     columnWidths: layout.widths,
     pinnedRows: focus.rowIndex >= 0 ? [focus.rowIndex] : [],
     pinnedColumns: [...pinnedIndexes, focus.colIndex, menuColIndex].filter((i) => i >= 0),
+    details: detailsOn
+      ? { rowIds, sizeOf: (i: number) => sizes.row + (isOpen(rowIds[i]) ? detailSizes.heightOf(rowIds[i]) : 0) }
+      : undefined,
   });
   virtualRef.current = virtual;
+
+  // Tell the virtualizer about each row whose size changed: opened, closed or
+  // measured. Its resize keeps the rows on screen in place when the change is
+  // above them. Many at once (Expand all) lay everything out again instead.
+  const appliedSizes = useRef(new Map<string, number>());
+  const rowIndexById = useMemo(() => {
+    if (!detailsOn) return null;
+    const m = new Map<string, number>();
+    rowIds.forEach((id, i) => m.set(id, i));
+    return m;
+  }, [detailsOn, rowIds]);
+  useLayoutEffect(() => {
+    if (!rowIndexById) return;
+    detailSizes.forget((id) => isExpanded(expanded, id));
+    const applied = appliedSizes.current;
+    const want = new Map<string, number>();
+    for (const id of Object.keys(expanded)) {
+      if (rowIndexById.has(id) && isOpen(id)) want.set(id, sizes.row + detailSizes.heightOf(id));
+    }
+    const changes: [number, number][] = [];
+    for (const [id, size] of want) if (applied.get(id) !== size) changes.push([rowIndexById.get(id)!, size]);
+    for (const id of applied.keys()) {
+      if (want.has(id)) continue;
+      const i = rowIndexById.get(id);
+      // A closed row out of view keeps its entry until it is back, so its old size is undone then.
+      if (i === undefined) want.set(id, applied.get(id)!);
+      else changes.push([i, sizes.row]);
+    }
+    if (changes.length > 200) virtual.rows.measure();
+    else for (const [i, size] of changes) virtual.rows.resizeItem(i, size);
+    appliedSizes.current = want;
+    // Only when a size can have changed, not on every scroll frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowIndexById, expanded, isOpen, detailSizes.version, sizes.row]);
 
   const firstSort = useRef(true);
   useEffect(() => {
@@ -739,7 +909,7 @@ export function DataTable<TData extends RowData>(
   const frozenSizing = useCallback((prev: ColumnSizingState): ColumnSizingState => {
     if (Object.keys(prev).length) return prev;
     const frozen: ColumnSizingState = {};
-    for (const p of layoutRef.current.placements) if (p.id !== SELECT_COLUMN_ID) frozen[p.id] = p.width;
+    for (const p of layoutRef.current.placements) if (!isBuiltInColumn(p.id)) frozen[p.id] = p.width;
     return frozen;
   }, []);
   const setWidth = useCallback(
@@ -750,9 +920,9 @@ export function DataTable<TData extends RowData>(
     [table, frozenSizing, setColumnSizing],
   );
   const canResize = (column: AnyColumn) =>
-    enableColumnResizing && column.id !== SELECT_COLUMN_ID && metaOf(column)?.resizable !== false;
+    enableColumnResizing && !isBuiltInColumn(column.id) && metaOf(column)?.resizable !== false;
   const canReorder = (column: AnyColumn | undefined) =>
-    !!column && enableColumnReordering && column.id !== SELECT_COLUMN_ID && metaOf(column)?.reorderable !== false;
+    !!column && enableColumnReordering && !isBuiltInColumn(column.id) && metaOf(column)?.reorderable !== false;
 
   const [resizing, setResizing] = useState<string | null>(null);
   const startResize = (colId: string, event: ReactPointerEvent<HTMLElement>) => {
@@ -805,7 +975,7 @@ export function DataTable<TData extends RowData>(
   /** The displayed columns that share a pin zone with `colId`, in display order. */
   const zoneOf = (colId: string): string[] => {
     const pin = layout.placements.find((p) => p.id === colId)?.pin ?? false;
-    return layout.placements.filter((p) => p.pin === pin && p.id !== SELECT_COLUMN_ID).map((p) => p.id);
+    return layout.placements.filter((p) => p.pin === pin && !isBuiltInColumn(p.id)).map((p) => p.id);
   };
 
   const [drag, setDrag] = useState<{ id: string; x: number } | null>(null);
@@ -863,7 +1033,7 @@ export function DataTable<TData extends RowData>(
     window.addEventListener('pointercancel', onUp);
   };
 
-  const visibleCount = displayColumns.filter((c) => c.id !== SELECT_COLUMN_ID).length;
+  const visibleCount = displayColumns.filter((c) => !isBuiltInColumn(c.id)).length;
   const menuStateFor = (colId: string): ColumnMenuState | null => {
     const column = table.getColumn(colId) as AnyColumn | undefined;
     if (!column) return null;
@@ -918,7 +1088,7 @@ export function DataTable<TData extends RowData>(
       case 'pinEnd':
       case 'unpin':
         setColumnPinning((prev) => {
-          const p = withoutSelect(prev);
+          const p = withoutBuiltIns(prev);
           const start = p.start.filter((x) => x !== colId);
           const end = p.end.filter((x) => x !== colId);
           if (action === 'pinStart') start.push(colId);
@@ -970,14 +1140,14 @@ export function DataTable<TData extends RowData>(
   const chooserColumns =
     menu?.kind === 'columns'
       ? fullOrder()
-          .filter((id) => id !== SELECT_COLUMN_ID)
+          .filter((id) => !isBuiltInColumn(id))
           .map((id) => {
             const column = table.getColumn(id)!;
             return { id, label: nameOf(id), visible: column.getIsVisible(), canHide: column.getCanHide() };
           })
       : [];
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const columnsButton = useMemo(() => table.getAllLeafColumns().some((c) => c.id !== SELECT_COLUMN_ID && c.getCanHide()), [table, prepared]);
+  const columnsButton = useMemo(() => table.getAllLeafColumns().some((c) => !isBuiltInColumn(c.id) && c.getCanHide()), [table, prepared]);
 
   const getMenuAnchor = useCallback(() => {
     if (!menu) return null;
@@ -1003,6 +1173,47 @@ export function DataTable<TData extends RowData>(
   }, [sizes, accentColor, theme, props.style]);
 
   const virtualRows = virtual.rows.getVirtualItems();
+  const positionById = useMemo(() => {
+    if (!detailsOn) return null;
+    // Without pages the filtered rows are the rows shown, already indexed.
+    if (filteredIds === rowIds) return rowIndexById;
+    const m = new Map<string, number>();
+    filteredIds.forEach((id, i) => m.set(id, i));
+    return m;
+  }, [detailsOn, filteredIds, rowIds, rowIndexById]);
+  const openRowPositions = useMemo(
+    () => (positionById ? openPositions(Object.keys(expanded), positionById, isOpen) : NO_POSITIONS),
+    [positionById, expanded, isOpen],
+  );
+  const rowIndexOf = (index: number) => {
+    const position = pageStart + index;
+    return depth + position + countBefore(openRowPositions, position) + 1;
+  };
+  const shownPanels = new Map<string, (typeof virtualRows)[number]>();
+  if (detailsOn) for (const vr of virtualRows) {
+    const id = rowIds[vr.index];
+    if (id !== undefined && isOpen(id)) shownPanels.set(id, vr);
+  }
+  // The rendered content of each kept panel, reused while its record and
+  // renderDetail stay the same, so scroll frames don't render it again.
+  const detailCache = useRef(new Map<string, { original: unknown; render: unknown; node: ReactNode }>());
+  const detailContent = (id: string, original: TData): ReactNode => {
+    const hit = detailCache.current.get(id);
+    if (hit && hit.original === original && hit.render === renderDetail) return hit.node;
+    const node = renderDetail!(original);
+    detailCache.current.set(id, { original, render: renderDetail, node });
+    return node;
+  };
+  const keptPanels = detailsOn ? detailSizes.keep([...shownPanels.keys()], detailKeepAlive, isOpen) : NO_IDS;
+  if (detailCache.current.size > keptPanels.length) {
+    const kept = new Set(keptPanels);
+    for (const id of detailCache.current.keys()) if (!kept.has(id)) detailCache.current.delete(id);
+  }
+  const firstDataColId = colIds.find((id) => !isBuiltInColumn(id));
+  const panelLabelOf = (row: any): string => {
+    const value = firstDataColId ? row.getValue(firstDataColId) : undefined;
+    return value == null || value === '' ? 'row' : String(value);
+  };
   const virtualCols = virtual.columns.getVirtualItems();
   const firstCol = virtualCols.length ? virtualCols[0].index : 0;
   const lastCol = virtualCols.length ? virtualCols[virtualCols.length - 1].index : -1;
@@ -1115,15 +1326,20 @@ export function DataTable<TData extends RowData>(
           }
         />
       ) : null}
+      <ExpandContext.Provider value={expandApi}>
       <SelectionContext.Provider value={selectionApi}>
-        <div ref={scrollRef} className="jdt-scroll" style={{ height }}>
+        <div
+          ref={scrollRef}
+          className="jdt-scroll"
+          style={autoHeight ? { height: 'auto', maxHeight } : { height }}
+        >
           <div
             ref={gridRef}
             id={gridId}
             role="grid"
             className="jdt-grid"
             aria-label={props['aria-label']}
-            aria-rowcount={filteredCount + depth}
+            aria-rowcount={filteredCount + depth + openRowPositions.length}
             aria-colcount={colIds.length}
             aria-multiselectable={selectionMode === 'multiple' || undefined}
             style={{ width: layout.totalWidth, ['--jdt-template' as any]: layout.template }}
@@ -1168,7 +1384,7 @@ export function DataTable<TData extends RowData>(
                       isFiltered={column.getIsFiltered()}
                       filterOpen={menu?.kind === 'filter' && menu.colId === column.id}
                       menuOpen={menu?.kind === 'column' && menu.colId === column.id}
-                      showMenu={column.id !== SELECT_COLUMN_ID}
+                      showMenu={!isBuiltInColumn(column.id)}
                       canResize={canResize(column)}
                       canReorder={canReorder(column)}
                       dragging={drag?.id === column.id}
@@ -1212,7 +1428,7 @@ export function DataTable<TData extends RowData>(
                     key={row.id}
                     role="row"
                     className="jdt-row"
-                    aria-rowindex={depth + pageStart + vr.index + 1}
+                    aria-rowindex={rowIndexOf(vr.index)}
                     aria-selected={selected}
                     data-selected={selected || undefined}
                     style={{ transform: `translateY(${vr.start - headHeight}px)`, width: layout.totalWidth }}
@@ -1242,6 +1458,32 @@ export function DataTable<TData extends RowData>(
                   </div>
                 );
               })}
+              {detailsOn
+                ? keptPanels.map((id) => {
+                    const vr = shownPanels.get(id);
+                    const row = vr ? rows[vr.index] : coreRowsById[id];
+                    if (!row) return null;
+                    return (
+                      <DetailPanel
+                        key={id}
+                        id={`${gridId}-detail-${id}`}
+                        rowId={id}
+                        top={vr ? vr.start - headHeight + sizes.row : 0}
+                        stripWidth={layout.totalWidth}
+                        viewWidth={Math.max(0, containerWidth - 2)}
+                        maxHeight={detailMaxHeight}
+                        hidden={!vr}
+                        isActive={activeRowId === id && activeColId === PANEL_COLUMN_ID}
+                        rowIndex={vr ? rowIndexOf(vr.index) + 1 : 0}
+                        colCount={colIds.length}
+                        label={`Details for ${panelLabelOf(row)}`}
+                        onSize={detailSizes.report}
+                      >
+                        {detailContent(id, row.original)}
+                      </DetailPanel>
+                    );
+                  })
+                : null}
             </div>
             {emptyKind ? (
               <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
@@ -1255,6 +1497,7 @@ export function DataTable<TData extends RowData>(
           </div>
         </div>
       </SelectionContext.Provider>
+      </ExpandContext.Provider>
       {paginated ? (
         <Pager
           pageIndex={pagination.pageIndex}

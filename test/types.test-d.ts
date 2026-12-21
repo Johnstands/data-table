@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { expectTypeOf, test } from 'vitest';
-import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableHandle, type DataTableProps, type ExportCsvOptions } from '../src';
+import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableHandle, type DataTableProps, type ExpandedState, type ExportCsvOptions } from '../src';
 
 interface Row {
   id: string;
@@ -75,4 +75,28 @@ test('CSV export options, meta and ref methods are typed', () => {
   void badValues;
   expectTypeOf<DataTableHandle<Row>['getCsv']>().returns.toEqualTypeOf<Promise<CsvResult>>();
   expectTypeOf<DataTableHandle<Row>['exportCsv']>().parameter(0).toEqualTypeOf<ExportCsvOptions | undefined>();
+});
+
+test('row details props, open state and ref methods are typed', () => {
+  const props: DataTableProps<Row> = {
+    columns: [],
+    data: [],
+    renderDetail: (row) => {
+      expectTypeOf(row).toEqualTypeOf<Row>();
+      return null;
+    },
+    canExpandRow: (row) => row.age > 0,
+    detailMaxHeight: 300,
+    detailKeepAlive: 10,
+    expanded: { a: true },
+    onExpandedChange: (expanded) => expectTypeOf(expanded).toEqualTypeOf<ExpandedState>(),
+    height: 'auto',
+    maxHeight: 200,
+  };
+  void props;
+  // @ts-expect-error open state holds only `true`
+  const bad: ExpandedState = { a: false };
+  void bad;
+  expectTypeOf<DataTableHandle<Row>['expandAll']>().returns.toEqualTypeOf<number>();
+  expectTypeOf<DataTableHandle<Row>['collapseAll']>().returns.toEqualTypeOf<void>();
 });

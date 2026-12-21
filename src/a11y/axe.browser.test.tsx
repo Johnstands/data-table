@@ -27,3 +27,15 @@ describe('accessibility', () => {
     });
   }
 });
+
+describe('accessibility with row details', () => {
+  it('has no axe violations with panels open', async () => {
+    await renderGrid({
+      renderDetail: (r) => <button type="button">Action for {r.name}</button>,
+      initialExpanded: { p0: true, p2: true },
+      selectionMode: 'multiple',
+    });
+    await wait(60);
+    expect(await violations()).toEqual([]);
+  });
+});

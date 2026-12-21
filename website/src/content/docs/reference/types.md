@@ -116,6 +116,14 @@ interface CsvResult {
 
 See [CSV export](../../guides/export/) for what each option does.
 
+## Row details
+
+```ts
+type ExpandedState = Record<string, true>;  // open rows by row id: { c1: true, c4: true }
+```
+
+See [Row details](../../guides/row-details/).
+
 ## `DataTablePassThroughOptions`
 
 TanStack's `TableOptions` for `DataTableFeatures`, all optional, minus the options the grid owns. Passing an owned option is a type error:

@@ -32,7 +32,7 @@ test('the grid looks the same in plain React, Tailwind 4 and Mantine 7 (AE6)', a
   for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
     await open(page, name);
     looks[name] = await gridLook(page);
-    await page.locator('.jdt-scroll').screenshot({ path: `test-results/fixture-${name}.png` });
+    await page.locator('.jdt-scroll').first().screenshot({ path: `test-results/fixture-${name}.png` });
   }
   expect(looks.tailwind4).toEqual(looks.plain);
   expect(looks.mantine7).toEqual(looks.plain);
@@ -79,3 +79,30 @@ for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
     expect(await probe()).toBe(withGrid);
   });
 }
+
+test('the chevron and an open panel look the same in plain React, Tailwind 4 and Mantine 7', async ({ page }) => {
+  const looks: Record<string, unknown> = {};
+  for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
+    await open(page, name);
+    await page.waitForSelector('.jdt-detail');
+    looks[name] = await page.evaluate(() => {
+      const css = (el: Element, props: string[]) => {
+        const s = getComputedStyle(el);
+        return Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)]));
+      };
+      const grid = document.querySelector('[aria-label="Details fixture"]')!;
+      const chevron = grid.querySelector('.jdt-expand')!;
+      const panel = grid.querySelector('.jdt-detail')!;
+      const row = grid.querySelector('.jdt-row')!.getBoundingClientRect();
+      const box = panel.getBoundingClientRect();
+      return {
+        chevron: { ...css(chevron, ['width', 'height', 'color', 'background-color', 'border-top-width']), w: chevron.getBoundingClientRect().width },
+        panel: css(panel, ['padding-top', 'padding-left', 'background-color', 'border-bottom-width', 'border-bottom-color']),
+        gap: Math.round(box.top - row.bottom),
+        height: Math.round(box.height),
+      };
+    });
+  }
+  expect(looks.tailwind4).toEqual(looks.plain);
+  expect(looks.mantine7).toEqual(looks.plain);
+});

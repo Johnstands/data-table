@@ -9,6 +9,7 @@ stand-in for "an ordinary laptop". There are three benchmarks:
 - `scroll.bench.ts` scrolls the mounted grid with the mouse wheel, down and sideways.
 - `columns.bench.ts` times selecting all rows, dragging a column edge, and scrolling sideways past pinned columns.
 - `editing.bench.ts` times opening an editor, saving and moving down, a save that reloads one row, and a full refetch, on a sorted, editable grid.
+- `details.bench.ts` scrolls 100,000 rows with 1,000 row-detail panels open (every 100th row) at 6,000 px/s, once with simple panels and once with a small grid in each, then times Expand all and checks the last row is still reachable. Each action runs three times on a fresh grid and reports the median.
 
 Every gated action must finish in under 1,000 ms, and scrolling must never
 paint a blank row or take a frame over 50 ms. A production build matters: React's development build alone pushes
@@ -215,3 +216,35 @@ first). Grids that don't export run no new code; the other benchmarks
 measured within their usual range on this branch, including the two
 borderline ones ("replace all data, then sort" read 911–1,153 ms on `main`
 and 1,173–1,181 ms here the same night).
+
+## Row details numbers
+
+Measured on 2026-12-21, same machine and settings.
+
+| Action | Result | Target |
+|---|---:|---|
+| Expand all on 100,000 rows (opens 10,000), median of 3 | 152 ms | under 1,000 ms: yes |
+| Last row reachable after Expand all | yes | yes |
+| Longest frame scrolling with 1,000 panels open, median of 3 | 139–340 ms | reported only (see below) |
+| The same with a small grid in each panel, median of 3 | 116–424 ms | reported only |
+| The same with row details on and no panel open, median of 3 | 111–345 ms | reported only |
+
+The plan's first scroll target, no frame over 50 ms, was dropped for 0.4: the
+pinned chevron column alone misses it, and the user accepted that rather than
+changing how pinned columns are laid out first. The benchmark reports the
+scroll numbers without gating them. Across four runs on 2026-12-21 the median
+longest frame moved between about 110 and 350 ms even with no panel open, so a
+panels-versus-none comparison would pass or fail by chance.
+
+The scroll misses 50 ms because of the pinned chevron column, not the
+panels. The same scroll with row details on and no row open gives 118–122 ms.
+With row details off and selection on (its checkbox column is pinned the same
+way, as in 0.2), it gives 93–160 ms. With one ordinary pinned column, 84–102 ms.
+With nothing pinned, no frame reaches 50 ms. Pinned cells are `position: sticky`,
+and at this speed laying them out on every frame is what costs the time.
+
+Panels with a grid in them cost about the same as simple ones, because a
+panel's content is only rendered again when its record changes, not on every
+scroll frame. Single runs vary: in one of two benchmark runs the slowest of
+the three nested-grid scrolls reached 378 ms.
+

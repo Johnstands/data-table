@@ -185,4 +185,4 @@ The Export CSV button fetches every page of the view, 500 rows a request, with t
 
 An export stops at 100,000 rows and says how many were left out. Change the limit with `exportLimit`. Export needs `fetchRows`. A grid that fetches its own data shows no Export button, because the grid can't ask for the other pages.
 
-`ref.current.getCsv({ rows: 'page' })` writes the loaded page without fetching. `rows: 'selected'` writes selected rows from every page, or every row of an all-matching selection except the excluded ones.
+`ref.current.getCsv({ rows: 'page' })` writes the loaded page without fetching. `rows: 'selected'` writes the selected rows the view shows, from every page, or every row of an all-matching selection except the excluded ones.

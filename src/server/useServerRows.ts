@@ -80,7 +80,14 @@ export function useServerRows<TData>(
     controller.current = abort;
     const id = ++latest.current;
     setLoading(true);
-    fetcher(prepareRef.current ? prepareRef.current(wanted) : wanted, { signal: abort.signal }).then(
+    // A fetcher that throws before returning a promise fails like one that rejects.
+    let request: ReturnType<FetchRows<TData>>;
+    try {
+      request = Promise.resolve(fetcher(prepareRef.current ? prepareRef.current(wanted) : wanted, { signal: abort.signal }));
+    } catch (error) {
+      request = Promise.reject(error);
+    }
+    request.then(
       (page) => {
         if (id !== latest.current) return;
         setState({ rows: page.rows, total: page.total, loaded: true });

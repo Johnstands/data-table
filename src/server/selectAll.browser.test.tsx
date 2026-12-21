@@ -110,4 +110,21 @@ describe('server mode: select all matching', () => {
     expect(headerBox().indeterminate).toBe(true);
     expect(toolbar()).toContain('51 selected');
   });
+
+  it('does not offer select all matching while a new query loads', async () => {
+    const server = fakeServer(rows, { manual: true });
+    await renderGrid({ data: undefined, fetchRows: server.fetchRows, selectionMode: 'multiple' });
+    server.calls[0]!.resolve();
+    await expect.poll(() => cell('p0', 'name')).not.toBeNull();
+    headerBox().click();
+    await wait(20);
+    expect(barButton('Select all').disabled).toBe(false);
+    header('age').click();
+    await wait(20);
+    expect(server.calls).toHaveLength(2);
+    expect(barButton('Select all').disabled).toBe(true);
+    barButton('Select all').click();
+    await wait(20);
+    expect(bar()!.textContent).not.toContain('matching rows selected');
+  });
 });

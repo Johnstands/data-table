@@ -39,7 +39,13 @@ export function ServerChecklist({ label, source, value, onChange, menuId }: Prop
     }
     let live = true;
     setState({ kind: 'loading' });
-    source().then(
+    let request: ReturnType<typeof source>;
+    try {
+      request = Promise.resolve(source());
+    } catch (error) {
+      request = Promise.reject(error);
+    }
+    request.then(
       (options) => live && setState({ kind: 'ready', ...normalize(options) }),
       (error: unknown) =>
         live &&

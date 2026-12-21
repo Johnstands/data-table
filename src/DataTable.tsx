@@ -579,7 +579,8 @@ export function DataTable<TData extends RowData>(
       if (server && which !== 'page') {
         if (!fetchRows) throw new Error('Exporting in server mode needs `fetchRows`');
         fetched = await fetchAllRows({
-          fetchRows,
+          // Export requests describe their filters exactly as page requests do.
+          fetchRows: (v, context) => fetchRows(withFilterTypes(v), context),
           view: viewRef.current,
           rows: which,
           rowSelection: rowSelectionRef.current,
@@ -615,7 +616,7 @@ export function DataTable<TData extends RowData>(
         rowsLeftOut: fetched?.limited ? fetched.total - collected.rows.length : 0,
       };
     },
-    [table, nameOf, server, fetchRows, getRowId, exportLimit],
+    [table, nameOf, server, fetchRows, withFilterTypes, getRowId, exportLimit],
   );
   const getCsv = useCallback((options?: ExportCsvOptions) => buildExport(options), [buildExport]);
   const ariaLabel = props['aria-label'];
@@ -867,6 +868,8 @@ export function DataTable<TData extends RowData>(
   const canMatchAll = server && selectionMode === 'multiple';
   const [matchingNote, setMatchingNote] = useState<string | null>(null);
   const selectAllMatching = useCallback(() => {
+    // The total on screen still belongs to the previous query while loading.
+    if (serverLoadingRef.current) return;
     setMatching({ view: { columnFilters, globalFilter }, excluded: [] });
     setAnnouncement(`All ${serverTotal.toLocaleString()} matching rows selected`);
   }, [setMatching, columnFilters, globalFilter, serverTotal]);
@@ -1177,6 +1180,16 @@ export function DataTable<TData extends RowData>(
     wasLoading.current = false;
     if (serverError) {
       announceAfterLoad.current = null;
+      // Retry failed again: focus that the old button took with it goes to
+      // the new one, and a later load the user didn't start from Retry
+      // leaves focus where it is.
+      if (retryFocused.current) {
+        retryFocused.current = false;
+        requestAnimationFrame(() => {
+          const lost = !document.activeElement || document.activeElement === document.body;
+          if (lost) retryRef.current?.focus();
+        });
+      }
       return;
     }
     const kind = announceAfterLoad.current;
@@ -1662,7 +1675,13 @@ export function DataTable<TData extends RowData>(
           ) : (
             <>
               <span>All {filteredIds.length.toLocaleString()} rows on this page are selected.</span>
-              <button type="button" className="jdt-button" data-variant="subtle" onClick={selectAllMatching}>
+              <button
+                type="button"
+                className="jdt-button"
+                data-variant="subtle"
+                disabled={serverLoading}
+                onClick={selectAllMatching}
+              >
                 Select all {serverTotal.toLocaleString()} matching rows
               </button>
             </>

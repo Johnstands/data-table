@@ -170,4 +170,54 @@ describe('server mode: CSV export', () => {
     expect(server.calls.length).toBe(before);
     void userEvent;
   });
+
+  it('sends export requests the same typed filters the page requests carry', async () => {
+    const server = fakeServer(people(2_000));
+    const ref = createRef<DataTableHandle<Person>>();
+    await renderGrid({ data: undefined, fetchRows: server.fetchRows, initialColumnFilters: hope, ...({ ref } as object) });
+    await expect.poll(() => server.calls.length).toBeGreaterThan(0);
+    const pageFilters = server.calls[0]!.view.columnFilters;
+    expect((pageFilters[0]!.value as any).type).toBe('text');
+    await ref.current!.getCsv();
+    const exportCalls = server.calls.filter((c) => c.view.pageSize === 500);
+    expect(exportCalls.length).toBeGreaterThan(0);
+    for (const c of exportCalls) expect(c.view.columnFilters).toEqual(pageFilters);
+  });
+
+  it('exports every row for rows: "all", ignoring filters, search and sort', async () => {
+    const server = fakeServer(people(1_200));
+    const ref = createRef<DataTableHandle<Person>>();
+    await renderGrid({
+      data: undefined,
+      fetchRows: server.fetchRows,
+      initialColumnFilters: hope,
+      initialSorting: [{ id: 'age', desc: true }],
+      ...({ ref } as object),
+    });
+    await expect.poll(() => server.calls.length).toBeGreaterThan(0);
+    const { rowCount } = await ref.current!.getCsv({ rows: 'all' });
+    expect(rowCount).toBe(1_200);
+    for (const c of server.calls.filter((call) => call.view.pageSize === 500)) {
+      expect(c.view.columnFilters).toEqual([]);
+      expect(c.view.globalFilter).toBe('');
+      expect(c.view.sorting).toEqual([]);
+    }
+  });
+
+  it('stops a selected export at the limit when selected rows are outside the view', async () => {
+    const server = fakeServer(people(20_000));
+    const ref = createRef<DataTableHandle<Person>>();
+    await renderGrid({
+      data: undefined,
+      fetchRows: server.fetchRows,
+      selectionMode: 'multiple',
+      initialRowSelection: { p0: true, 'no-longer-here': true },
+      exportLimit: 1_000,
+      ...({ ref } as object),
+    });
+    await expect.poll(() => server.calls.length).toBeGreaterThan(0);
+    const result = await ref.current!.getCsv({ rows: 'selected' });
+    expect(result.rowCount).toBe(1);
+    expect(server.calls.filter((c) => c.view.pageSize === 500)).toHaveLength(2);
+  });
 });

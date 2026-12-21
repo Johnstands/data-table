@@ -157,4 +157,38 @@ describe('server mode: loading and errors', () => {
     await expect.poll(() => status()).toBe('111 matching rows');
     expect(document.querySelector('.jdt-toolbar')!.textContent).toContain('111 matching rows');
   });
+
+  it('shows the error bar when fetchRows throws instead of rejecting', async () => {
+    const fetchRows = () => {
+      throw new Error('Bad query');
+    };
+    await renderGrid({ data: undefined, fetchRows: fetchRows as any });
+    await expect.poll(() => document.querySelector('.jdt-empty')?.textContent ?? '').toContain('Bad query');
+    expect(document.querySelector('[role="grid"]')).not.toBeNull();
+  });
+
+  it('keeps focus on Retry when it fails again, and leaves a later search alone', async () => {
+    const server = fakeServer(people(300), { delay: 30 });
+    await renderGrid({ data: undefined, fetchRows: server.fetchRows });
+    await wait(30);
+    server.fail('Could not load rows');
+    header('name').click();
+    await expect.poll(() => errorBar()?.querySelector('button') ?? null).not.toBeNull();
+    const retry = errorBar()!.querySelector('button')!;
+    retry.focus();
+    const before = server.calls.length;
+    retry.click();
+    await expect.poll(() => server.calls.length).toBe(before + 1);
+    await wait(80);
+    expect(errorBar()?.querySelector('button')).toBeTruthy();
+    await expect.poll(() => document.activeElement).toBe(errorBar()!.querySelector('button'));
+    server.fail(null);
+    const search = document.querySelector<HTMLInputElement>('.jdt-search input, input[type="search"]')!;
+    search.focus();
+    await userEvent.keyboard('Person 1');
+    await expect.poll(() => errorBar()).toBeNull();
+    await expect.poll(() => server.calls.at(-1)!.view.globalFilter).toBe('Person 1');
+    await wait(60);
+    expect(document.activeElement).toBe(search);
+  });
 });

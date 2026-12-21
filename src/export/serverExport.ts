@@ -84,10 +84,13 @@ export async function fetchAllRows(input: FetchAllInput): Promise<FetchedAll> {
     }
     seen += page.rows.length;
     onProgress(Math.min(records.length, target), target);
-    if (records.length >= target || records.length >= limit || seen >= total) break;
+    // Selected rows the view no longer shows are never found, so the scan
+    // also stops after `limit` rows, as every export does.
+    if (records.length >= target || records.length >= limit || seen >= total || seen >= limit) break;
     if (page.rows.length < view.pageSize) throw new ShortPageError();
     view = { ...view, pageIndex: view.pageIndex + 1 };
   }
   const writable = which === 'selected' ? (matching ? total - excluded!.size : wanted) : total;
-  return { records, total: writable, limited: writable > records.length && records.length >= limit };
+  const cut = records.length >= limit || (seen >= limit && seen < total);
+  return { records, total: writable, limited: writable > records.length && cut };
 }

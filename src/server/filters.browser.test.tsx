@@ -116,4 +116,14 @@ describe('server mode: filters and search', () => {
     expect(server.calls.length).toBe(2);
     expect(server.calls[1]!.view.globalFilter).toBe('mar');
   });
+
+  it('shows the error with Retry when the values function throws instead of rejecting', async () => {
+    const server = fakeServer(people(50));
+    const load = () => {
+      throw new Error('Values unavailable');
+    };
+    await renderGrid({ data: undefined, fetchRows: server.fetchRows, columns: churchColumns(load) });
+    await openMenu('church');
+    await expect.poll(() => menu()!.querySelector('[role="alert"]')?.textContent).toBe('Values unavailable');
+  });
 });

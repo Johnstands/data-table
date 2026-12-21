@@ -3,6 +3,19 @@ import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent
 import { focusablesIn, focusOutside } from './tabbables';
 import { ownedBy, ownPanelOf, PANEL_COLUMN_ID, type ScrollPart } from '../details/boundary';
 
+// Whether Tab is down, so focus that arrives from outside can tell the
+// browser's Tab order apart from a click or a script. The browser moves focus
+// between the key's down and up.
+let tabDown = false;
+let tabTracking = false;
+function trackTabKey() {
+  if (tabTracking || typeof document === 'undefined') return;
+  tabTracking = true;
+  document.addEventListener('keydown', (e) => (tabDown = e.key === 'Tab'), true);
+  document.addEventListener('keyup', () => (tabDown = false), true);
+  document.addEventListener('pointerdown', () => (tabDown = false), true);
+}
+
 /** The active cell: a row id (`null` for the header row) and a column id. */
 export interface ActiveCell {
   rowId: string | null;
@@ -64,6 +77,7 @@ export function useFocusController(o: Options) {
   const [inside, setInside] = useState(false);
   const focusPending = useRef(false);
   const pointerDown = useRef(false);
+  useEffect(trackTabKey, []);
   const lastRowIndex = useRef(0);
   // The column focus came from when it moved onto a panel, to go back to.
   const panelFromCol = useRef<string | null>(null);
@@ -74,6 +88,8 @@ export function useFocusController(o: Options) {
   // The cell that holds the Tab stop, even before the user has focused anything.
   const current: ActiveCell | null =
     active ?? (colIds.length ? { rowId: rowIds.length ? rowIds[0] : null, colId: colIds[0] } : null);
+  const currentRef = useRef(current);
+  currentRef.current = current;
   const activeRowId = current?.rowId;
   const rowIndex = useMemo(() => (activeRowId == null ? -1 : rowIds.indexOf(activeRowId)), [rowIds, activeRowId]);
   const colIndex = current ? colIds.indexOf(current.colId) : -1;
@@ -141,7 +157,9 @@ export function useFocusController(o: Options) {
   const focusActive = useCallback(() => {
     focusPending.current = true;
     setInside(false);
-    setActive((a) => (a ? { ...a } : a));
+    // A new object, so the focus effect runs even when nothing else changes;
+    // with no active cell yet, the cell that shows as the Tab stop.
+    setActive((a) => (a ? { ...a } : currentRef.current && { ...currentRef.current }));
   }, []);
 
   const onKeyDown = useCallback(
@@ -339,6 +357,13 @@ export function useFocusController(o: Options) {
       const grid = gridRef.current;
       const target = event.target as HTMLElement;
       if (!grid) return;
+      const fromOutside = !event.relatedTarget || !grid.contains(event.relatedTarget as Node);
+      // The browser's Tab order can reach panel content; the grid is one Tab stop.
+      const tabbedIntoPanel = fromOutside && tabDown && !!target.closest('[data-jdt-panel]');
+      if (tabbedIntoPanel) {
+        focusActive();
+        return;
+      }
       if (!ownedBy(target, grid)) {
         // Focus went into a grid nested in a panel: that panel is where this grid is.
         const panel = ownPanelOf(target, grid);
@@ -368,7 +393,6 @@ export function useFocusController(o: Options) {
         setInside(true);
         return;
       }
-      const fromOutside = !event.relatedTarget || !grid.contains(event.relatedTarget as Node);
       if (fromOutside && !inside) {
         // Keyboard focus from outside never stops on a cell's control.
         focusActive();

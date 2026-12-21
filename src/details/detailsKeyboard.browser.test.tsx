@@ -128,6 +128,57 @@ describe('row details keyboard', () => {
     expect(active().textContent).toBe('after');
   });
 
+  it('Shift+Tab from after the grid stops at its Tab stop, not in a panel', async () => {
+    await render(
+      <div>
+        {gridElement({ renderDetail: () => <button type="button">inside</button>, initialExpanded: { p0: true, p1: true } })}
+        <button type="button">after</button>
+      </div>,
+    );
+    await settle(60);
+    cell('p0', 'name')!.focus();
+    await settle();
+    await userEvent.keyboard('{Tab}');
+    await settle();
+    expect(active().textContent).toBe('after');
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    await settle();
+    expect(pos()).toBe('p0:name');
+  });
+
+  it('Shift+Tab from after the grid does not land in a nested grid', async () => {
+    await render(
+      <div>
+        {gridElement({ renderDetail: nested, initialExpanded: { p0: true } })}
+        <button type="button">after</button>
+      </div>,
+    );
+    await settle(60);
+    [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'after')!.focus();
+    await settle();
+    await userEvent.keyboard('{Shift>}{Tab}{/Shift}');
+    await settle();
+    expect(pos()).not.toBe('nested');
+    expect(outerGrid().contains(active())).toBe(true);
+  });
+
+  it('Tab from a nested grid leaves the outer grid', async () => {
+    await render(
+      <div>
+        {gridElement({ renderDetail: nested, initialExpanded: { p0: true, p1: true } })}
+        <button type="button">after</button>
+      </div>,
+    );
+    await settle(60);
+    const inner = [...panel('p0')!.querySelectorAll<HTMLElement>('[data-jdt-cell]')].find((c) => c.dataset.rowId === 'p0' && c.dataset.colId === 'name')!;
+    inner.focus();
+    await settle();
+    expect(pos()).toBe('nested');
+    await userEvent.keyboard('{Tab}');
+    await settle();
+    expect(active().textContent).toBe('after');
+  });
+
   it('keeps the row in view when Arrow Down lands on a row with a tall panel', async () => {
     await renderGrid({ height: 300, renderDetail: () => <div style={{ height: 600 }} />, initialExpanded: { p6: true } });
     await settle(60);

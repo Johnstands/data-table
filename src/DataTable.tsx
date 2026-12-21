@@ -27,6 +27,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type ReactElement,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { LiveRegion } from './a11y/LiveRegion';
@@ -1193,7 +1194,21 @@ export function DataTable<TData extends RowData>(
     const id = rowIds[vr.index];
     if (id !== undefined && isOpen(id)) shownPanels.set(id, vr);
   }
+  // The rendered content of each kept panel, reused while its record and
+  // renderDetail stay the same, so scroll frames don't render it again.
+  const detailCache = useRef(new Map<string, { original: unknown; render: unknown; node: ReactNode }>());
+  const detailContent = (id: string, original: TData): ReactNode => {
+    const hit = detailCache.current.get(id);
+    if (hit && hit.original === original && hit.render === renderDetail) return hit.node;
+    const node = renderDetail!(original);
+    detailCache.current.set(id, { original, render: renderDetail, node });
+    return node;
+  };
   const keptPanels = detailsOn ? detailSizes.keep([...shownPanels.keys()], detailKeepAlive, isOpen) : NO_IDS;
+  if (detailCache.current.size > keptPanels.length) {
+    const kept = new Set(keptPanels);
+    for (const id of detailCache.current.keys()) if (!kept.has(id)) detailCache.current.delete(id);
+  }
   const firstDataColId = colIds.find((id) => !isBuiltInColumn(id));
   const panelLabelOf = (row: any): string => {
     const value = firstDataColId ? row.getValue(firstDataColId) : undefined;
@@ -1464,7 +1479,7 @@ export function DataTable<TData extends RowData>(
                         label={`Details for ${panelLabelOf(row)}`}
                         onSize={detailSizes.report}
                       >
-                        {renderDetail!(row.original)}
+                        {detailContent(id, row.original)}
                       </DetailPanel>
                     );
                   })

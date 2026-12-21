@@ -42,6 +42,28 @@ describe('row details', () => {
     expect(Math.abs(top(outerRow('p2')) - bottom(outerRow('p1')))).toBeLessThan(2);
   });
 
+  it('does not render panel content again while scrolling, only when its row changes', async () => {
+    let renders = 0;
+    function Counted({ name }: { name: string }) {
+      renders++;
+      return <div style={{ height: 40 }}>{name}</div>;
+    }
+    const renderDetail = (r: Person) => <Counted name={r.name} />;
+    const screen = await renderGrid({ renderDetail, initialExpanded: { p0: true, p1: true } });
+    await wait(80);
+    const before = renders;
+    for (let i = 1; i <= 6; i++) {
+      scroller().scrollTop = i * 120;
+      await wait(30);
+    }
+    expect(renders).toBe(before);
+    const data = people(100).map((p) => (p.id === 'p0' ? { ...p, name: 'Renamed' } : p));
+    scroller().scrollTop = 0;
+    await screen.rerender(gridElement({ renderDetail, data, initialExpanded: { p0: true, p1: true } }));
+    await wait(80);
+    expect(panel('p0')!.textContent).toContain('Renamed');
+  });
+
   it('follows a controlled expanded prop and only proposes changes', async () => {
     const onExpandedChange = vi.fn();
     const screen = await renderGrid({ renderDetail: () => <Box height={40} />, expanded: { p0: true }, onExpandedChange });

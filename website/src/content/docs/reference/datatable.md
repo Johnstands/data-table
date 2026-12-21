@@ -171,7 +171,7 @@ See [Row details](../../guides/row-details/). Needs `getRowId`.
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `renderDetail` | `(row: TData) => ReactNode` | | Turns row details on: adds a chevron column pinned at the left, and renders this under each open row. |
+| `renderDetail` | `(row: TData) => ReactNode` | | Turns row details on: adds a chevron column pinned at the left, and renders this under each open row. A panel's content is rendered again only when its record or the `renderDetail` function changes; content that depends on other state should get it from props, context or its own hooks. |
 | `canExpandRow` | `(row: TData) => boolean` | every row | Which rows can open. Rows that can't show no chevron. |
 | `detailMaxHeight` | `number` | `400` | The most a panel grows to fit its content; past it the content scrolls inside the panel. |
 | `detailKeepAlive` | `number` | `20` | How many recently seen panels stay mounted, hidden, after scrolling out of view. |

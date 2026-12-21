@@ -357,9 +357,9 @@ export function DataTable<TData extends RowData>(
   const serverTotal = fetchRows ? serverRows.total : (props.rowCount ?? 0);
   const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
-  /** Whether a total has been reported, so the last-page clamp can trust it. */
   const serverLoadingRef = useRef(serverLoading);
   serverLoadingRef.current = serverLoading;
+  /** Whether a total has been reported, so the last-page clamp can trust it. */
   const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);
   // In server mode a sort, filter or search change resets the page in the same
   // update, so an app fetching on its own is told about both at once.

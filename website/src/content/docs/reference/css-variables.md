@@ -23,10 +23,11 @@ The [`DataTableTheme`](../types/#datatabletheme) table lists the color propertie
 | `--jdt-header-font-size` | `11px` | Header label size. |
 | `--jdt-badge-bg` | 14% `accent` | Sort-position badge and pressed AND/OR button. |
 | `--jdt-shadow` | soft shadow | Menu and tooltip shadow. |
+| `--jdt-motion-scale` | `1` | Multiplies every [motion](../../guides/motion/) duration. Set by `theme.motionScale`. |
 
 Don't set `--jdt-row-height` or `--jdt-header-height` yourself. The grid writes them from `density`, and its scroll calculations depend on them matching.
 
-The root element also carries `data-density`, `data-radius` and `data-color-scheme` attributes, if you want to target a mode in your own CSS:
+The root element also carries `data-density`, `data-radius` and `data-color-scheme` attributes, and `data-motion` while motion is on, if you want to target a mode in your own CSS:
 
 ```css
 .jdt-root[data-color-scheme='dark'] { --jdt-accent: #38bdf8; }

@@ -36,6 +36,9 @@ This is the current plan, not a promise of dates or of order.
 **0.5:**
 - [Server mode](../guides/server-mode/): your code fetches each page, sort, filter and search from a database, through a fetch function or your own fetching; loading and error states with Retry; checklist values from your app; select all matching rows; CSV export that fetches every page
 
+**0.6:**
+- [Motion](../guides/motion/), off by default: menus fade in and out, row details slide open, and small feedback on sorting, ticking, saving and new pages; follows the system's reduced-motion setting
+
 ## Planned
 
 Not yet assigned to a release:

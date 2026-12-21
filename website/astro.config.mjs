@@ -42,6 +42,7 @@ export default defineConfig({
             { label: 'Server mode', slug: 'guides/server-mode' },
             { label: 'Keyboard and screen readers', slug: 'guides/keyboard' },
             { label: 'Theming', slug: 'guides/theming' },
+            { label: 'Motion', slug: 'guides/motion' },
             { label: 'Saved views', slug: 'guides/saved-views' },
             { label: 'Large data', slug: 'guides/large-data' },
           ],

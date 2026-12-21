@@ -29,6 +29,7 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 | `maxHeight` | `number` | `480` | With `height="auto"`, the most the scrolling area grows to before its rows scroll inside it. The toolbar is extra. |
 | `density` | [`Density`](../types/) | `'normal'` | Row height: `compact` 32 px, `normal` 40 px, `comfortable` 52 px. The header is 32, 36 or 44 px. |
 | `radius` | [`Radius`](../types/) | `'md'` | Corner roundness of the grid, search box, menus and buttons. |
+| `motion` | `boolean` | `false` | Short animation for menus, row details and feedback. Stays off when the operating system asks for reduced motion. See [Motion](../../guides/motion/). |
 | `colorScheme` | [`ColorScheme`](../types/) | `'light'` | `'auto'` follows the operating system's setting. |
 | `accentColor` | `string` (CSS color) | `#4f6bed` light, `#7c93ff` dark | Sort arrows, focus outline, ticked checkboxes, filter dots. |
 | `theme` | `Partial<`[`DataTableTheme`](../types/#datatabletheme)`>` | | Override individual colors. Applied after `accentColor`. |

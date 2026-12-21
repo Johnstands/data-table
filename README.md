@@ -159,9 +159,12 @@ Screen readers hear the grid's total row and column counts, each header's sort s
   colorScheme="dark"    // 'light' | 'dark' | 'auto' (follows the OS)
   accentColor="#0ea5e9" // sort arrows, focus outline, ticked boxes
   theme={{ border: '#d0d7de', hover: '#f6f8fa' }}
+  motion                // short animation; off by default
   …
 />
 ```
+
+**Motion** is off by default. With `motion` on, menus fade in and out, row details slide open and closed, and the sort arrow, checkboxes, saved cells and new server pages get small feedback. It stays off when the operating system asks for reduced motion. `theme.motionScale` (or `--jdt-motion-scale`) speeds it up or slows it down.
 
 `theme` accepts `background`, `foreground`, `muted`, `headerForeground`, `divider`, `border`, `hover`, `accent`, `focus`, `surface`, `inputBackground` and `inputBorder`. You can also set them in CSS on `.jdt-root` as `--jdt-bg`, `--jdt-fg`, `--jdt-muted`, `--jdt-header-fg`, `--jdt-divider`, `--jdt-border`, `--jdt-hover`, `--jdt-accent`, `--jdt-focus`, `--jdt-surface`, `--jdt-input-bg` and `--jdt-input-border`.
 

@@ -10,7 +10,8 @@ interface ToolbarProps {
   placeholder: string;
   filtered: boolean;
   shownRows: number;
-  totalRows: number;
+  /** Unfiltered row count; unknown in server mode, where the note gives just the matching count. */
+  totalRows?: number;
   onClearAll: () => void;
   gridId: string;
   /** Changes on Clear all, cancelling a search that hasn't committed yet. */
@@ -94,7 +95,9 @@ export function Toolbar(p: ToolbarProps) {
         {p.filtered ? (
           <>
             <span className="jdt-filtered-note">
-              {p.shownRows.toLocaleString()} of {p.totalRows.toLocaleString()} rows
+              {p.totalRows === undefined
+                ? `${p.shownRows.toLocaleString()} matching rows`
+                : `${p.shownRows.toLocaleString()} of ${p.totalRows.toLocaleString()} rows`}
             </span>
             <button type="button" className="jdt-button" data-variant="subtle" onClick={p.onClearAll}>
               Clear all

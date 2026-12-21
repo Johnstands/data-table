@@ -23,15 +23,13 @@ describe('server mode: fetching', () => {
   it('shows the fetched page and total, and fetches a sort once (AE17)', async () => {
     const server = fakeServer(people(50_000));
     await renderGrid({ data: undefined, fetchRows: server.fetchRows });
-    await wait(30);
-    expect(rangeText()).toBe('1–50 of 50,000');
+    await expect.poll(() => rangeText()).toBe('1–50 of 50,000');
     expect(columnText('name')[0]).toBe('Person 0');
     expect(server.calls).toHaveLength(1);
     header('church').click();
-    await wait(30);
+    await expect.poll(() => columnText('church')[0]).toBe('Faith Fellowship');
     expect(server.calls).toHaveLength(2);
     expect(server.calls[1]!.view).toMatchObject({ pageIndex: 0, sorting: [{ id: 'church', desc: false }] });
-    expect(columnText('church')[0]).toBe('Faith Fellowship');
   });
 
   it('ends on the last page asked for when replies arrive out of order (AE18)', async () => {

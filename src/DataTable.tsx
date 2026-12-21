@@ -57,6 +57,7 @@ import { DEFAULT_CELL } from './layout/defaultCell';
 import { EmptyState } from './layout/EmptyState';
 import { GroupHeaderCell, HeaderCell } from './layout/HeaderCell';
 import { OverflowTooltip } from './layout/OverflowTooltip';
+import { LoadBar, LoadFailed, PlaceholderRows } from './layout/LoadBar';
 import { Pager } from './layout/Pager';
 import { ExportMenu, Toolbar } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
@@ -328,6 +329,8 @@ export function DataTable<TData extends RowData>(
   const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
   /** Whether a total has been reported, so the last-page clamp can trust it. */
+  const serverLoadingRef = useRef(serverLoading);
+  serverLoadingRef.current = serverLoading;
   const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);
   // In server mode a sort, filter or search change resets the page in the same
   // update, so an app fetching on its own is told about both at once.
@@ -730,7 +733,8 @@ export function DataTable<TData extends RowData>(
     if (!paginated) return;
     // A new page starts at its first row.
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
+    if (server) announceAfterLoad.current ??= 'page';
+    else setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pagination.pageIndex]);
 
@@ -788,6 +792,8 @@ export function DataTable<TData extends RowData>(
     },
     isEditable: (cell: ActiveCell) => cell.rowId !== null && editing.canEdit(cell.rowId, cell.colId),
     onStartEdit: (cell: ActiveCell, typed?: string) => {
+      // Rows that are about to be replaced can't be edited.
+      if (serverLoadingRef.current) return false;
       if (cell.rowId === null || !editing.canEdit(cell.rowId, cell.colId)) return false;
       const column = table.getColumn(cell.colId) as AnyColumn | undefined;
       const kind = editorKindOf(editConfigOf(column)!, metaOf(column)?.type ?? 'text');
@@ -796,6 +802,7 @@ export function DataTable<TData extends RowData>(
       return editing.startEdit(cell.rowId, cell.colId, kind === 'date' ? undefined : typed);
     },
     onSpace: (cell: ActiveCell, shift: boolean) => {
+      if (serverLoadingRef.current) return true;
       if (!selectionOn || cell.colId === PANEL_COLUMN_ID) return false;
       if (cell.rowId === null) {
         if (cell.colId !== SELECT_COLUMN_ID || selectionMode !== 'multiple') return false;
@@ -942,9 +949,47 @@ export function DataTable<TData extends RowData>(
       firstFilter.current = false;
       return;
     }
-    setAnnouncement(`${filteredCount.toLocaleString()} of ${totalRows.toLocaleString()} rows shown`);
+    // In server mode the count is known only once that view's rows arrive.
+    if (server) announceAfterLoad.current = 'filter';
+    else setAnnouncement(`${filteredCount.toLocaleString()} of ${totalRows.toLocaleString()} rows shown`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnFilters, globalFilter]);
+
+  // Server mode: say when rows are loading, then what arrived.
+  const announceAfterLoad = useRef<'filter' | 'page' | null>(null);
+  const wasLoading = useRef(false);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const retryFocused = useRef(false);
+  useEffect(() => {
+    if (!server) return;
+    if (serverLoading) {
+      if (!wasLoading.current) setAnnouncement('Loading rows');
+      wasLoading.current = true;
+      return;
+    }
+    if (!wasLoading.current) return;
+    wasLoading.current = false;
+    if (serverError) {
+      announceAfterLoad.current = null;
+      return;
+    }
+    const kind = announceAfterLoad.current;
+    announceAfterLoad.current = null;
+    if (kind === 'filter') setAnnouncement(`${serverTotal.toLocaleString()} matching rows`);
+    else setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}, ${rows.length.toLocaleString()} rows`);
+    // Retry was pressed: the bar has gone, so focus goes back to the grid.
+    if (retryFocused.current) {
+      retryFocused.current = false;
+      focus.focusActive();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [server, serverLoading, serverError]);
+  const retry = fetchRows
+    ? () => {
+        retryFocused.current = document.activeElement === retryRef.current;
+        serverRows.refresh();
+      }
+    : undefined;
 
   // Bumped on Clear all so the toolbar drops a search still waiting to commit.
   const [clearCount, setClearCount] = useState(0);
@@ -1282,7 +1327,21 @@ export function DataTable<TData extends RowData>(
   );
   const columnMenuState = menu?.kind === 'column' ? menuStateFor(menu.colId) : null;
 
-  const emptyKind = totalRows === 0 ? 'empty' : filteredCount === 0 ? 'no-match' : null;
+  /** Server mode before its first page: placeholders while loading, or the error. */
+  const firstLoad = server && !!fetchRows && !serverRows.loaded;
+  const emptyKind = firstLoad
+    ? null
+    : server
+      ? rowTotal === 0 && !serverLoading
+        ? filtered
+          ? 'no-match'
+          : 'empty'
+        : null
+      : totalRows === 0
+        ? 'empty'
+        : filteredCount === 0
+          ? 'no-match'
+          : null;
   const selectedCount = selectionOn ? Object.keys(rowSelection).length : 0;
 
   // Group header rows: one per level above the leaf headers. Columns outside
@@ -1330,6 +1389,7 @@ export function DataTable<TData extends RowData>(
       data-radius={radius}
       data-color-scheme={colorScheme}
       data-resizing={resizing ? '' : undefined}
+      data-loading={serverLoading ? '' : undefined}
       style={rootStyle}
     >
       {toolbar ? (
@@ -1338,8 +1398,8 @@ export function DataTable<TData extends RowData>(
           onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
           filtered={filtered}
-          shownRows={filteredCount}
-          totalRows={totalRows}
+          shownRows={server ? serverTotal : filteredCount}
+          totalRows={server ? undefined : totalRows}
           onClearAll={clearAll}
           gridId={gridId}
           resetKey={clearCount}
@@ -1383,13 +1443,24 @@ export function DataTable<TData extends RowData>(
           className="jdt-scroll"
           style={autoHeight ? { height: 'auto', maxHeight } : { height }}
         >
+          {server ? (
+            <LoadBar
+              loading={serverLoading}
+              error={firstLoad ? null : serverError}
+              onRetry={retry}
+              retryRef={retryRef}
+              top={headHeight}
+              width={Math.max(0, containerWidth - 2)}
+            />
+          ) : null}
           <div
             ref={gridRef}
             id={gridId}
             role="grid"
             className="jdt-grid"
             aria-label={props['aria-label']}
-            aria-rowcount={filteredCount + depth + openRowPositions.length}
+            aria-rowcount={rowTotal + depth + openRowPositions.length}
+            aria-busy={serverLoading || undefined}
             aria-colcount={colIds.length}
             aria-multiselectable={selectionMode === 'multiple' || undefined}
             style={{ width: layout.totalWidth, ['--jdt-template' as any]: layout.template }}
@@ -1535,6 +1606,15 @@ export function DataTable<TData extends RowData>(
                   })
                 : null}
             </div>
+            {firstLoad ? (
+              <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
+                {serverError && !serverLoading ? (
+                  <LoadFailed error={serverError} onRetry={retry} />
+                ) : (
+                  <PlaceholderRows count={8} height={sizes.row} />
+                )}
+              </div>
+            ) : null}
             {emptyKind ? (
               <div style={{ width: Math.max(0, containerWidth - 2), position: 'sticky', left: 0 }}>
                 <EmptyState

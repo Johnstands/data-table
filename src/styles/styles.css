@@ -1062,3 +1062,78 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* --- Server mode: loading and errors -------------------------------------- */
+
+/* Outside the grid element, drawn just under the column header. */
+.jdt-load-layer {
+  position: sticky;
+  top: 0;
+  left: 0;
+  height: 0;
+  z-index: 4;
+}
+.jdt-load-anchor {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.jdt-progress {
+  height: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--jdt-accent) 20%, transparent);
+}
+.jdt-progress::after {
+  content: '';
+  display: block;
+  width: 30%;
+  height: 100%;
+  background: var(--jdt-accent);
+  animation: jdt-progress 1.1s ease-in-out infinite;
+}
+@keyframes jdt-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jdt-progress::after {
+    width: 100%;
+    animation: none;
+  }
+}
+.jdt-load-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  color: var(--jdt-danger);
+  background: var(--jdt-background);
+  border-bottom: 1px solid var(--jdt-divider);
+  font-size: 0.875em;
+}
+.jdt-root[data-loading] .jdt-body {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.jdt-placeholders {
+  position: sticky;
+  left: 0;
+}
+.jdt-placeholder-row {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--jdt-divider);
+}
+.jdt-placeholder-bar {
+  display: block;
+  width: 60%;
+  height: 0.6em;
+  border-radius: 4px;
+  background: var(--jdt-hover);
+}

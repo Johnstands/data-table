@@ -98,6 +98,8 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
+import { MotionContext, useMotionController } from './motion/motion';
+import { useReducedMotion } from './motion/useReducedMotion';
 
 /** Row and header heights per density, in pixels. The CSS reads them from inline variables. */
 export const DENSITY_SIZES: Record<Density, { row: number; header: number }> = {
@@ -135,6 +137,7 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   inputBorder: '--jdt-input-border',
   warning: '--jdt-warning',
   danger: '--jdt-danger',
+  motionScale: '--jdt-motion-scale',
 };
 
 type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | { kind: 'export' } | null;
@@ -231,6 +234,7 @@ export function DataTable<TData extends RowData>(
     height = 480,
     density = 'normal',
     radius = 'md',
+    motion = false,
     colorScheme = 'light',
     accentColor,
     theme,
@@ -263,6 +267,10 @@ export function DataTable<TData extends RowData>(
   const gridId = useId();
   const menuId = `${gridId}-menu`;
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const reducedMotion = useReducedMotion(motion);
+  const motionOn = motion && !reducedMotion;
+  const motionCtl = useMotionController(motionOn, rootRef, scrollRef);
   const gridRef = useRef<HTMLDivElement>(null);
   const headRef = useRef<HTMLDivElement>(null);
   const columnsButtonRef = useRef<HTMLButtonElement>(null);
@@ -941,7 +949,10 @@ export function DataTable<TData extends RowData>(
     }
     if (!paginated) return;
     // A new page starts at its first row.
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    if (scrollRef.current && scrollRef.current.scrollTop !== 0) {
+      motionCtl.markOwnScroll();
+      scrollRef.current.scrollTop = 0;
+    }
     if (server) announceAfterLoad.current ??= 'page';
     else setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -961,15 +972,22 @@ export function DataTable<TData extends RowData>(
     if (!v) return;
     const item = detailsOn ? v.rows.measurementsCache[index] : undefined;
     if (!item || !scroller) {
+      const before = scroller?.scrollTop;
       v.rows.scrollToIndex(index, { align: 'auto' });
+      if (scroller && scroller.scrollTop !== before) motionCtl.markOwnScroll();
       return;
     }
     const from = part === 'panel' ? item.start + sizes.row : item.start;
     const to = part === 'panel' ? item.end : item.start + sizes.row;
     const top = scroller.scrollTop + headHeight;
     const bottom = scroller.scrollTop + scroller.clientHeight;
-    if (from < top) scroller.scrollTop = from - headHeight;
-    else if (to > bottom) scroller.scrollTop = Math.min(to - scroller.clientHeight, from - headHeight);
+    if (from < top) {
+      motionCtl.markOwnScroll();
+      scroller.scrollTop = from - headHeight;
+    } else if (to > bottom) {
+      motionCtl.markOwnScroll();
+      scroller.scrollTop = Math.min(to - scroller.clientHeight, from - headHeight);
+    }
   };
   const viewKey = useMemo(() => ({}), [sorting, columnFilters, globalFilter, pagination.pageIndex]);
   const focus = useFocusController({
@@ -1600,10 +1618,13 @@ export function DataTable<TData extends RowData>(
   );
 
   return (
+    <MotionContext.Provider value={motionCtl}>
     <div
       className={props.className ? `jdt-root ${props.className}` : 'jdt-root'}
+      ref={rootRef}
       data-density={density}
       data-radius={radius}
+      data-motion={motionOn ? '' : undefined}
       data-color-scheme={colorScheme}
       data-resizing={resizing ? '' : undefined}
       data-loading={serverLoading ? '' : undefined}
@@ -2003,5 +2024,6 @@ export function DataTable<TData extends RowData>(
       <LiveRegion message={announcement} />
       <OverflowTooltip gridRef={gridRef} scrollRef={scrollRef} />
     </div>
+    </MotionContext.Provider>
   );
 }

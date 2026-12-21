@@ -43,6 +43,11 @@ export interface DataTableTheme {
   warning: string;
   /** Marks failed saves and rejected values. */
   danger: string;
+  /**
+   * How long the grid's motion takes, as a multiple of its normal speed: 2 is
+   * twice as slow, 0.5 twice as fast. Applies only with `motion` on.
+   */
+  motionScale: number;
 }
 
 /** The TanStack table the grid runs on. */
@@ -122,6 +127,11 @@ export interface DataTableProps<TData extends RowData> {
   maxHeight?: number;
   density?: Density;
   radius?: Radius;
+  /**
+   * Short motion for menus, row details and feedback on changes. Off by
+   * default; when the OS asks for reduced motion it stays off.
+   */
+  motion?: boolean;
   colorScheme?: ColorScheme;
   /** Accent color for sort indicators, focus outlines and ticked checkboxes. */
   accentColor?: string;

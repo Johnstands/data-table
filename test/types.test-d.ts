@@ -124,3 +124,14 @@ test('server mode props', () => {
   void bad;
   expectTypeOf<DataTableHandle<Row>['refresh']>().returns.toEqualTypeOf<void>();
 });
+
+test('motion props', () => {
+  const props: DataTableProps<Row> = { 'aria-label': 'People', columns: [], data: [], motion: true, theme: { motionScale: 1.5 } };
+  void props;
+  // @ts-expect-error motion is on or off
+  const badMotion: DataTableProps<Row> = { 'aria-label': 'People', columns: [], data: [], motion: 'fast' };
+  void badMotion;
+  // @ts-expect-error the speed is a number
+  const badScale: DataTableProps<Row> = { 'aria-label': 'People', columns: [], data: [], theme: { motionScale: 'slow' } };
+  void badScale;
+});

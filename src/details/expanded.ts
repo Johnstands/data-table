@@ -8,6 +8,11 @@ export const EXPAND_COLUMN_ID = '__expand';
 /** The most rows Expand all opens, so the scroll area stays within what browsers can draw. */
 export const EXPAND_ALL_LIMIT = 10_000;
 
+/** Whether `id` is open. Ignores inherited keys, so ids like "constructor" work. */
+export function isExpanded(expanded: ExpandedState, id: string): boolean {
+  return Object.hasOwn(expanded, id);
+}
+
 /** Drop ids that are no longer in the data. Returns the same object when nothing changed. */
 export function pruneExpanded(expanded: ExpandedState, present: { has(id: string): boolean }): ExpandedState {
   let changed = false;

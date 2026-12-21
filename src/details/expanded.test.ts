@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { expandAllOf, pruneExpanded } from './expanded';
+import { expandAllOf, isExpanded, pruneExpanded } from './expanded';
 
 const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, original: { n: i } }));
+
+describe('isExpanded', () => {
+  it('ignores inherited object keys', () => {
+    expect(isExpanded({}, 'constructor')).toBe(false);
+    expect(isExpanded({ constructor: true as const }, 'constructor')).toBe(true);
+  });
+});
 
 describe('pruneExpanded', () => {
   it('drops ids not in the data and keeps the rest', () => {

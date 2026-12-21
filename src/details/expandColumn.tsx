@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { ChevronIcon } from '../layout/icons';
-import { EXPAND_COLUMN_ID, type ExpandedState } from './expanded';
+import { EXPAND_COLUMN_ID, isExpanded, type ExpandedState } from './expanded';
 
 export const EXPAND_COLUMN_WIDTH = 44;
 
@@ -29,7 +29,7 @@ const EXPAND_META: DataTableColumnMeta = {
 function ExpandButton({ rowId }: { rowId: string }) {
   const api = useContext(ExpandContext);
   if (!api || !api.canExpand(rowId)) return null;
-  const open = !!api.expanded[rowId];
+  const open = isExpanded(api.expanded, rowId);
   return (
     <button
       type="button"

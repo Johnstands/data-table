@@ -42,6 +42,23 @@ describe('row details', () => {
     expect(Math.abs(top(outerRow('p2')) - bottom(outerRow('p1')))).toBeLessThan(2);
   });
 
+  it('treats row ids like "constructor" as ordinary ids', async () => {
+    const ids = ['constructor', 'toString', 'p2'];
+    await renderGrid({
+      data: people(3).map((p, i) => ({ ...p, id: ids[i] })),
+      renderDetail: () => <Box height={40} />,
+    });
+    expect(chevron('constructor')!.getAttribute('aria-expanded')).toBe('false');
+    expect(panel('constructor')).toBeNull();
+    chevron('constructor')!.click();
+    await wait(60);
+    expect(panel('constructor')).not.toBeNull();
+    chevron('constructor')!.click();
+    await wait(60);
+    expect(panel('constructor')).toBeNull();
+    expect(chevron('toString')!.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('fits short content and caps tall content, which scrolls inside (AE13)', async () => {
     await renderGrid({
       renderDetail: (r) => <Box height={r.id === 'p0' ? 40 : 900} />,

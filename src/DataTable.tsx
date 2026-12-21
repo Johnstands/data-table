@@ -61,6 +61,7 @@ import { ExpandContext, expandColumn, type ExpandApi } from './details/expandCol
 import {
   EXPAND_COLUMN_ID,
   expandAllOf,
+  isExpanded,
   isBuiltInColumn,
   pruneExpanded,
   type ExpandedState,
@@ -528,7 +529,7 @@ export function DataTable<TData extends RowData>(
   const canExpand = useCallback(
     (id: string) => {
       if (!detailsOn) return false;
-      const row = coreRowsById[id];
+      const row = Object.hasOwn(coreRowsById, id) ? coreRowsById[id] : undefined;
       return !!row && (!canExpandRef.current || canExpandRef.current(row.original));
     },
     [coreRowsById, detailsOn],
@@ -538,7 +539,7 @@ export function DataTable<TData extends RowData>(
       if (!canExpand(id)) return;
       setExpanded((prev) => {
         const next = { ...prev };
-        if (next[id]) delete next[id];
+        if (isExpanded(next, id)) delete next[id];
         else next[id] = true;
         return next;
       });
@@ -565,7 +566,7 @@ export function DataTable<TData extends RowData>(
   useEffect(() => {
     if (!Object.keys(expanded).length) return;
     const rowsById = table.getCoreRowModel().rowsById as Record<string, unknown>;
-    const next = pruneExpanded(expanded, { has: (id) => id in rowsById });
+    const next = pruneExpanded(expanded, { has: (id) => Object.hasOwn(rowsById, id) });
     if (next !== expanded) setExpanded(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
@@ -684,7 +685,7 @@ export function DataTable<TData extends RowData>(
   const scrollHeight = typeof height === 'number' ? height : autoHeight ? maxHeight : DEFAULT_HEIGHT;
   const pageSize = Math.max(1, Math.floor((scrollHeight - headHeight) / sizes.row) - 1);
   const virtualRef = useRef<ReturnType<typeof useGridVirtualizers> | null>(null);
-  const isOpen = useCallback((id: string) => detailsOn && !!expanded[id] && canExpand(id), [detailsOn, expanded, canExpand]);
+  const isOpen = useCallback((id: string) => detailsOn && isExpanded(expanded, id) && canExpand(id), [detailsOn, expanded, canExpand]);
   const detailSizes = useDetailSizes(detailMaxHeight);
   // With panels a row and its panel are one item, which can be taller than the
   // view; focus brings just the part it lands on into view, a panel top first.
@@ -851,7 +852,7 @@ export function DataTable<TData extends RowData>(
   }, [detailsOn, rowIds]);
   useLayoutEffect(() => {
     if (!rowIndexById) return;
-    detailSizes.forget((id) => !!expanded[id]);
+    detailSizes.forget((id) => isExpanded(expanded, id));
     const applied = appliedSizes.current;
     const want = new Map<string, number>();
     for (const id of Object.keys(expanded)) {

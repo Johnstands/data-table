@@ -434,6 +434,7 @@ export function DataTable<TData extends RowData>(
     editMode,
     getRowId,
     data,
+    keepMissingRows: server,
     cellEdits: props.cellEdits,
     initialCellEdits: props.initialCellEdits,
     onCellEditsChange: props.onCellEditsChange,
@@ -620,8 +621,9 @@ export function DataTable<TData extends RowData>(
         : null,
     [detailsOn, expanded, toggleExpanded, canExpand, gridId],
   );
+  // Rows that leave the data close. In server mode a row off this page still exists, so it stays open.
   useEffect(() => {
-    if (!Object.keys(expanded).length) return;
+    if (server || !Object.keys(expanded).length) return;
     const rowsById = table.getCoreRowModel().rowsById as Record<string, unknown>;
     const next = pruneExpanded(expanded, { has: (id) => Object.hasOwn(rowsById, id) });
     if (next !== expanded) setExpanded(next);
@@ -691,9 +693,9 @@ export function DataTable<TData extends RowData>(
     () => (selectionOn ? { mode: selectionMode!, selection: rowSelection, toggle: toggleRow, allState, toggleAll } : null),
     [selectionOn, selectionMode, rowSelection, toggleRow, allState, toggleAll],
   );
-  // Rows that leave the data leave the selection.
+  // Rows that leave the data leave the selection. In server mode a row off this page still exists.
   useEffect(() => {
-    if (!Object.keys(rowSelection).length) return;
+    if (server || !Object.keys(rowSelection).length) return;
     const present = new Set(table.getCoreRowModel().rows.map((r) => r.id));
     const next = pruneSelection(rowSelection, present);
     if (next !== rowSelection) setRowSelection(next);

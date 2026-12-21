@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test';
 
 /** The plan's row details targets (R101), with the CPU slowed 4× to stand in for an ordinary laptop. */
 const LIMITS: Record<string, number> = {
-  'details: longest frame scrolling with 1,000 panels open': 50,
-  'details: Expand all on 100,000 rows': 1000,
+  'details: longest frame scrolling with 1,000 panels open (median of 3)': 50,
+  'details: longest frame scrolling with 1,000 panels open, a grid in each (median of 3)': 50,
+  'details: Expand all on 100,000 rows (median of 3)': 1000,
 };
 const CPU_SLOWDOWN = 4;
 

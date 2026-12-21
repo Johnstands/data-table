@@ -1,5 +1,6 @@
 import { createRef } from 'react';
-import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
 import { DataTable, type DataTableHandle, type ExpandedState } from '../src';
 import '../src/styles/styles.css';
 import { BENCH_COLUMNS, generateRows, type BenchRow } from './generate';
@@ -20,7 +21,26 @@ function Detail({ row }: { row: BenchRow }) {
   );
 }
 
-function Bench({ data }: { data: BenchRow[] }) {
+const NESTED_COLUMNS = [{ accessorKey: 'name' }, { accessorKey: 'church' }, { accessorKey: 'email' }];
+
+/** A small grid per panel, the main use of row details: the row and four rows near it. */
+function NestedDetail({ row, data }: { row: BenchRow; data: BenchRow[] }) {
+  const at = Number(row.id.slice(1));
+  return (
+    <DataTable
+      aria-label={`Near ${row.name}`}
+      columns={NESTED_COLUMNS as any}
+      data={data.slice(at, at + 5)}
+      getRowId={(r) => r.id}
+      height="auto"
+      toolbar={false}
+    />
+  );
+}
+
+type Panel = 'simple' | 'nested';
+
+function Bench({ data, panel }: { data: BenchRow[]; panel: Panel }) {
   return (
     <DataTable
       ref={ref}
@@ -29,10 +49,22 @@ function Bench({ data }: { data: BenchRow[] }) {
       getRowId={(r) => r.id}
       height={700}
       initialExpanded={OPEN}
-      renderDetail={(row) => <Detail row={row} />}
+      renderDetail={panel === 'nested' ? (row) => <NestedDetail row={row} data={data} /> : (row) => <Detail row={row} />}
     />
   );
 }
+
+let root: Root;
+let data: BenchRow[];
+/** A fresh grid, so every run starts with the same 1,000 rows open and nothing measured. */
+async function mount(panel: Panel) {
+  flushSync(() => root.render(null));
+  await settle(100);
+  flushSync(() => root.render(<Bench key={Math.random()} data={data} panel={panel} />));
+  await settle();
+}
+
+const median = (runs: number[]) => [...runs].sort((x, y) => x - y)[Math.floor(runs.length / 2)];
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 async function settle(ms = 300) {
@@ -61,12 +93,10 @@ async function longestFrameDuring(run: () => Promise<void>): Promise<number> {
   return longest;
 }
 
-async function runDetailsBench() {
+/** Fast scrolling at the scroll benchmark's pace, 6,000 px a second, down 60,000 px (past about 50 open panels) and back. */
+async function scrollRun(): Promise<number> {
   const scroller = document.querySelector('.jdt-scroll') as HTMLElement;
-  await settle();
-  // Fast scrolling at the scroll benchmark's pace, 6,000 px a second, down
-  // 60,000 px (past about 50 open panels) and back.
-  const scrollFrame = await longestFrameDuring(async () => {
+  return longestFrameDuring(async () => {
     const t0 = performance.now();
     for (;;) {
       await frame();
@@ -82,16 +112,38 @@ async function runDetailsBench() {
       if (y <= 0) break;
     }
   });
-  const panelsShown = document.querySelectorAll('.jdt-detail-row:not([data-hidden])').length;
+}
 
-  await settle();
-  const t0 = performance.now();
-  const opened = ref.current!.expandAll();
-  await frame();
-  await frame();
-  const expandAllMs = Math.round(performance.now() - t0);
+// Each action runs three times on a fresh grid and reports the median, like
+// the other benchmarks' garbage-collection-sensitive actions.
+async function runDetailsBench() {
+  const results: Record<string, number> = {};
+  const info: Record<string, number> = {};
+  for (const panel of ['simple', 'nested'] as const) {
+    const runs: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      await mount(panel);
+      runs.push(await scrollRun());
+    }
+    const name = panel === 'simple' ? '' : ', a grid in each';
+    results[`details: longest frame scrolling with 1,000 panels open${name} (median of 3)`] = median(runs);
+    info[`${panel} scroll, slowest of 3`] = Math.max(...runs);
+  }
+
+  const expandRuns: number[] = [];
+  let opened = 0;
+  for (let i = 0; i < 3; i++) {
+    await mount('simple');
+    const t0 = performance.now();
+    opened = ref.current!.expandAll();
+    await frame();
+    await frame();
+    expandRuns.push(Math.round(performance.now() - t0));
+  }
+  results['details: Expand all on 100,000 rows (median of 3)'] = median(expandRuns);
 
   // After Expand all the last row is still reachable.
+  const scroller = document.querySelector('.jdt-scroll') as HTMLElement;
   await settle();
   scroller.scrollTop = scroller.scrollHeight;
   await settle(400);
@@ -100,16 +152,15 @@ async function runDetailsBench() {
   const lastRowShown = !!document.querySelector('[data-row-id="r99999"]');
 
   return {
-    results: {
-      'details: longest frame scrolling with 1,000 panels open': scrollFrame,
-      'details: Expand all on 100,000 rows': expandAllMs,
-    },
-    info: { longFrames: longFrames.length, opened, panelsShown, lastRowShown: lastRowShown ? 1 : 0, scrollHeight: scroller.scrollHeight },
+    results,
+    info: { ...info, longFrames: longFrames.length, opened, lastRowShown: lastRowShown ? 1 : 0, scrollHeight: scroller.scrollHeight },
   };
 }
 
 export function start() {
-  createRoot(document.getElementById('root')!).render(<Bench data={generateRows()} />);
+  data = generateRows();
+  root = createRoot(document.getElementById('root')!);
+  root.render(<Bench data={data} panel="simple" />);
   (window as any).runDetailsBench = runDetailsBench;
   (window as any).benchReady = true;
 }

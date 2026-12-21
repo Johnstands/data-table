@@ -1,7 +1,7 @@
 import { createRef } from 'react';
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
-import type { DataTableHandle } from '..';
+import { DataTable, type DataTableHandle } from '..';
 import { cell, renderGrid, scroller, wait, type Person } from '../../test/helpers';
 
 const chevron = (rowId: string) => cell(rowId, '__expand')!.querySelector('button')!;
@@ -88,11 +88,48 @@ describe('row details motion', () => {
     await renderGrid({ motion: true, renderDetail });
     chevron('p1').click();
     await wait(30);
+    const animated = () => [...document.querySelectorAll('.jdt-body > *')].some((el) => running(el).length > 0);
+    expect(animated()).toBe(true);
     scroller().scrollTop = 40;
     scroller().dispatchEvent(new Event('scroll'));
     await wait(20);
-    const animated = [...document.querySelectorAll('.jdt-body > *')].some((el) => running(el).length > 0);
-    expect(animated).toBe(false);
+    expect(animated()).toBe(false);
+  });
+
+  it('a toggle right after a user scroll opens without a slide', async () => {
+    await renderGrid({ motion: true, renderDetail });
+    scroller().scrollTop = 10;
+    scroller().dispatchEvent(new Event('scroll'));
+    chevron('p1').click();
+    await wait(30);
+    expect(panelRow('p1')).not.toBeNull();
+    expect([...document.querySelectorAll('.jdt-body > *')].some((el) => running(el).length > 0)).toBe(false);
+  });
+
+  it('a nested grid with the same row ids does not take the outer slide', async () => {
+    const nested = () => (
+      <DataTable<Person>
+        data={[{ id: 'p2', name: 'Nested', age: 1 } as Person]}
+        columns={[{ accessorKey: 'name', header: 'Name' }]}
+        getRowId={(r) => r.id}
+        renderDetail={() => <div style={{ height: 40 }}>inner</div>}
+        initialExpanded={{ p2: true }}
+        height={160}
+      />
+    );
+    await renderGrid({ motion: true, renderDetail: nested, initialExpanded: { p0: true } } as any);
+    await wait(50);
+    const inner = document.querySelector<HTMLElement>('.jdt-body .jdt-body > .jdt-detail-row')!;
+    expect(inner).not.toBeNull();
+    // The outer grid's own row p2 and panel, not the nested grid's.
+    const outer = document.querySelector<HTMLElement>('.jdt-root')!;
+    const outerBody = outer.querySelector<HTMLElement>('.jdt-body')!;
+    const outerChevron = [...outerBody.querySelectorAll<HTMLElement>(':scope > .jdt-row > [data-row-id="p2"][data-col-id="__expand"] button')][0]!;
+    outerChevron.click();
+    await wait(30);
+    expect(running(inner)).toEqual([]);
+    const outerPanel = outerBody.querySelector<HTMLElement>(':scope > .jdt-detail-row > [data-jdt-panel][data-row-id="p2"]')!.parentElement!;
+    expect(running(outerPanel).length).toBeGreaterThan(0);
   });
 
   it('opens and closes without motion when motion is off', async () => {

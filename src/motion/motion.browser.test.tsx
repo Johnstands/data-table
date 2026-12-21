@@ -102,6 +102,28 @@ describe("motion switch", () => {
     expect(root().hasAttribute("data-motion")).toBe(false);
   });
 
+  it("stops running motion at once when the OS asks for reduced motion mid-slide", async () => {
+    const stub = stubReducedMotion(false);
+    restore = stub.restore;
+    await renderGrid({
+      motion: true,
+      theme: { motionScale: 6 },
+      renderDetail: () => <div style={{ height: 80 }}>details</div>,
+    });
+    chevron("p1").click();
+    await wait(30);
+    const running = () => newAnimations().filter((a) => a.playState === "running");
+    expect(running().length).toBeGreaterThan(0);
+    stub.set(true);
+    await wait(20);
+    expect(running()).toEqual([]);
+  });
+
+  it("accepts a speed of 0", async () => {
+    await renderGrid({ motion: true, theme: { motionScale: 0 } });
+    expect(root().style.getPropertyValue("--jdt-motion-scale")).toBe("0");
+  });
+
   it("writes the speed setting to its CSS variable (R126)", async () => {
     await renderGrid({ motion: true, theme: { motionScale: 2 } });
     expect(root().style.getPropertyValue("--jdt-motion-scale")).toBe("2");

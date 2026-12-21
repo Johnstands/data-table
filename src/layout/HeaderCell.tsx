@@ -48,11 +48,9 @@ export function HeaderCell(p: HeaderCellProps) {
   useLayoutEffect(() => {
     const was = lastDirection.current;
     lastDirection.current = sortDirection;
-    if (!sortDirection || was === sortDirection) return;
-    const keyframes = was
-      ? [{ transform: 'rotate(180deg)' }, { transform: 'rotate(0deg)' }]
-      : [{ transform: 'scale(0.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }];
-    animateQuick(motion, sortRef.current?.firstElementChild, keyframes);
+    // Only a flip turns the arrow; an arrow that first appears does not move.
+    if (!was || !sortDirection || was === sortDirection) return;
+    animateQuick(motion, sortRef.current?.firstElementChild, [{ transform: 'rotate(180deg)' }, { transform: 'rotate(0deg)' }]);
   }, [sortDirection, motion]);
   const name = headerText(header);
   return (

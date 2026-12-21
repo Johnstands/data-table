@@ -24,7 +24,7 @@ function keyOf(el: Element): string | null {
 
 export function panelRowOf(body: HTMLElement, rowId: string): HTMLElement | null {
   return (
-    body.querySelector<HTMLElement>(`:scope > .jdt-detail-row [data-jdt-panel][data-row-id="${CSS.escape(rowId)}"]`)
+    body.querySelector<HTMLElement>(`:scope > .jdt-detail-row > [data-jdt-panel][data-row-id="${CSS.escape(rowId)}"]`)
       ?.parentElement ?? null
   );
 }

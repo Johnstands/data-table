@@ -2,7 +2,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createColumnHelper, editable, type DataTableFeatures } from '..';
-import { cell, header, renderGrid, wait, type Person } from '../../test/helpers';
+import { cell, header, renderGrid, scroller, wait, type Person } from '../../test/helpers';
 
 const menuButton = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name} column menu"]`)!;
 const popovers = () => [...document.querySelectorAll<HTMLElement>('.jdt-popover')];
@@ -36,10 +36,23 @@ describe('menu motion', () => {
     expect(popovers()).toEqual([]);
   });
 
-  it('reopening the same menu while it fades out reuses it without a flash (AE26)', async () => {
-    await renderGrid({ motion: true });
+  it('a user scroll removes a fading menu at once', async () => {
+    await renderGrid({ motion: true, theme: { motionScale: 6 } });
     menuButton('Name').click();
-    await wait(200);
+    await wait(50);
+    await userEvent.keyboard('{Escape}');
+    expect(popovers()).toHaveLength(1);
+    scroller().scrollTop = 30;
+    scroller().dispatchEvent(new Event('scroll'));
+    await wait(10);
+    expect(popovers()).toEqual([]);
+  });
+
+  it('reopening the same menu while it fades out reuses it without a flash (AE26)', async () => {
+    // Slowed down, so a loaded machine still reopens it early in the fade.
+    await renderGrid({ motion: true, theme: { motionScale: 6 } });
+    menuButton('Name').click();
+    await expect.poll(() => getComputedStyle(popovers()[0]!).opacity, { timeout: 3000 }).toBe('1');
     await userEvent.keyboard('{Escape}');
     const first = popovers()[0]!;
     menuButton('Name').click();

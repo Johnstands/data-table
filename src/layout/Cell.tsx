@@ -1,6 +1,5 @@
 import { flexRender, type Cell as TanStackCell } from '@tanstack/react-table';
-import { memo, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { flash, useMotion } from '../motion/motion';
+import { memo, type ReactNode } from 'react';
 import type { CellEdit, CellEditStatus } from '../editing/editState';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { displayText } from '../engine/values';
@@ -57,18 +56,8 @@ export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placem
   const column = cell.column;
   const meta = column.columnDef.meta as DataTableColumnMeta | undefined;
   const isDefault = column.columnDef.cell === DEFAULT_CELL;
-  const motion = useMotion();
-  const ref = useRef<HTMLDivElement>(null);
-  const status = edit?.status;
-  const lastStatus = useRef(status);
-  useLayoutEffect(() => {
-    const was = lastStatus.current;
-    lastStatus.current = status;
-    if (was === 'saving' && (status === undefined || status === 'saved')) flash(motion, ref.current);
-  }, [status, motion]);
   return (
     <div
-      ref={ref}
       role="gridcell"
       className="jdt-cell"
       data-jdt-cell=""

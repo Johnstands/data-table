@@ -98,7 +98,7 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
-import { animateQuick, duration, MotionContext, PANEL_MS, useLingering, useMotionController } from './motion/motion';
+import { animateQuick, duration, MotionContext, PANEL_MS, useLingering, useMotionController, useSavedFlash } from './motion/motion';
 import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
 import { useReducedMotion } from './motion/useReducedMotion';
 
@@ -579,6 +579,7 @@ export function DataTable<TData extends RowData>(
   rowSelectionRef.current = rowSelection;
   const editsRef = useRef(editOverlay?.edits ?? NO_EDITS);
   editsRef.current = editOverlay?.edits ?? NO_EDITS;
+  useSavedFlash(editing.on ? editing.edits : NO_EDITS, motionCtl, () => gridRef.current?.querySelector<HTMLElement>('.jdt-body'));
   const viewRef = useRef(view);
   viewRef.current = view;
   const exportLimit = props.exportLimit ?? DEFAULT_EXPORT_LIMIT;
@@ -1193,7 +1194,7 @@ export function DataTable<TData extends RowData>(
       slide.opening,
       duration(PANEL_MS, rootRef.current),
       slideAnimations.current,
-    );
+    ).map(motionCtl.track);
   });
   useEffect(() => {
     if (!slide) return;
@@ -1201,6 +1202,10 @@ export function DataTable<TData extends RowData>(
       slideStart.current = null;
       setSlide(null);
     };
+    if (!motionCtl.on) {
+      end();
+      return;
+    }
     const timer = setTimeout(end, duration(PANEL_MS, rootRef.current));
     const stop = motionCtl.onUserScroll(end);
     return () => {
@@ -1585,7 +1590,7 @@ export function DataTable<TData extends RowData>(
     if (accentColor) style['--jdt-accent'] = accentColor;
     for (const [key, value] of Object.entries(theme ?? {})) {
       const name = THEME_VARS[key as keyof DataTableTheme];
-      if (name && value) style[name] = value;
+      if (name && value != null && value !== '') style[name] = value;
     }
     return { ...style, ...props.style } as CSSProperties;
   }, [sizes, accentColor, theme, props.style]);

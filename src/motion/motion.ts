@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import type { CellEditsState } from '../editing/editState';
 
 /** Menus, popovers, the edit Save bar and feedback. */
 export const QUICK_MS = 120;
@@ -29,6 +30,11 @@ export interface Motion {
   markOwnScroll: () => void;
   /** Run `fn` on each scroll by the user; returns an unsubscribe. */
   onUserScroll: (fn: () => void) => () => void;
+  /**
+   * Make `animation` the grid's own: a user scroll, or motion turning off,
+   * finishes it at once. Animations the grid did not start are left alone.
+   */
+  track: (animation: Animation) => Animation;
 }
 
 const OFF: Motion = {
@@ -37,15 +43,17 @@ const OFF: Motion = {
   scrolling: () => false,
   markOwnScroll: () => {},
   onUserScroll: () => () => {},
+  track: (animation) => animation,
 };
 
 export const MotionContext = createContext<Motion>(OFF);
 export const useMotion = () => useContext(MotionContext);
 
 /**
- * The grid's motion state. With motion on, a scroll by the user finishes every
- * running animation in the grid at once, and new motions wait until scrolling
- * has stopped. With motion off nothing is listened to.
+ * The grid's motion state. With motion on, a scroll by the user finishes the
+ * grid's running animations at once, and new motions wait until scrolling has
+ * stopped. Turning motion off finishes them too. With motion off nothing is
+ * listened to.
  */
 export function useMotionController(
   on: boolean,
@@ -55,21 +63,29 @@ export function useMotionController(
   const own = useRef(false);
   const lastScroll = useRef(-Infinity);
   const listeners = useRef(new Set<() => void>());
+  const owned = useRef(new Set<Animation>());
 
   useEffect(() => {
     const scroller = scrollRef.current;
     if (!on || !scroller) return;
+    const finishAll = () => {
+      for (const a of [...owned.current]) a.finish();
+      owned.current.clear();
+    };
     const onScroll = () => {
       if (own.current) {
         own.current = false;
         return;
       }
       lastScroll.current = performance.now();
-      for (const a of rootRef.current?.getAnimations({ subtree: true }) ?? []) a.finish();
+      finishAll();
       listeners.current.forEach((fn) => fn());
     };
     scroller.addEventListener('scroll', onScroll, { passive: true });
-    return () => scroller.removeEventListener('scroll', onScroll);
+    return () => {
+      scroller.removeEventListener('scroll', onScroll);
+      finishAll();
+    };
   }, [on, rootRef, scrollRef]);
 
   return useMemo<Motion>(
@@ -81,10 +97,22 @@ export function useMotionController(
             scrolling: () => performance.now() - lastScroll.current < SCROLL_IDLE_MS,
             markOwnScroll: () => {
               own.current = true;
+              // A write that doesn't move the view fires no scroll event, so the
+              // mark lapses once this frame's scroll events have been handled.
+              requestAnimationFrame(() => {
+                own.current = false;
+              });
             },
             onUserScroll: (fn) => {
               listeners.current.add(fn);
               return () => listeners.current.delete(fn);
+            },
+            track: (animation) => {
+              owned.current.add(animation);
+              const drop = () => owned.current.delete(animation);
+              animation.addEventListener('finish', drop);
+              animation.addEventListener('cancel', drop);
+              return animation;
             },
           }
         : OFF,
@@ -103,7 +131,7 @@ export function animateQuick(
   { ms = QUICK_MS, easing = QUICK_EASE }: { ms?: number; easing?: string } = {},
 ): void {
   if (!motion.on || !el || motion.scrolling()) return;
-  el.animate(keyframes, { duration: duration(ms, motion.root()), easing });
+  motion.track(el.animate(keyframes, { duration: duration(ms, motion.root()), easing }));
 }
 
 /** A quick press: the element dips slightly and springs back. */
@@ -112,7 +140,7 @@ export function pulse(motion: Motion, el: Element | null): void {
 }
 
 /** A saved value's brief accent wash, fading to the cell's own background. */
-export function flash(motion: Motion, el: Element | null): void {
+export function flash(motion: Motion, el: Element | null | undefined): void {
   animateQuick(motion, el, [{ backgroundColor: 'color-mix(in srgb, var(--jdt-accent) 35%, transparent)', offset: 0 }], {
     ms: FLASH_MS,
     easing: 'ease-out',
@@ -144,5 +172,32 @@ export function useLingering<T>(
       stop?.();
     };
   }, [lingering, motion, cancelOnScroll]);
-  return { shown: value ?? lingering, closing: value == null && lingering != null };
+  const kept = motion.on ? lingering : null;
+  return { shown: value ?? kept, closing: value == null && kept != null };
+}
+
+/**
+ * Flash each cell whose edit just went from saving to saved, once. One check
+ * per change of the grid's edits, so cells themselves carry no motion work.
+ */
+export function useSavedFlash(edits: CellEditsState, motion: Motion, body: () => HTMLElement | null | undefined): void {
+  const last = useRef(edits);
+  useLayoutEffect(() => {
+    const prev = last.current;
+    last.current = edits;
+    if (!motion.on || prev === edits) return;
+    for (const [rowId, cols] of Object.entries(prev)) {
+      for (const [colId, was] of Object.entries(cols)) {
+        if (was.status !== 'saving') continue;
+        const now = edits[rowId]?.[colId];
+        if (now && now.status !== 'saved') continue;
+        flash(
+          motion,
+          body()?.querySelector(
+            `:scope > .jdt-row > [data-jdt-cell][data-row-id="${CSS.escape(rowId)}"][data-col-id="${CSS.escape(colId)}"]`,
+          ),
+        );
+      }
+    }
+  }, [edits, motion]);
 }

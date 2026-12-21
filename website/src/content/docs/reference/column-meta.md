@@ -9,6 +9,7 @@ Grid settings go on each column definition's `meta`. They're typed as `DataTable
 |---|---|---|---|
 | `type` | [`ColumnType`](../types/) | detected | The data type. It decides the sort order, the default filter and the search text. Declare it when values arrive as strings, such as database dates or numerics. Otherwise the first non-blank value in the first 50 rows decides: a number gives `number`, a boolean `boolean`, a `Date` `date`, anything else `text`. |
 | `filter` | [`FilterType`](../types/) `\| false` | from `type` | The filter menu. `text`, `number` and `date` columns get the matching menu, and `boolean` columns get `checklist`. `false` turns filtering off and hides the filter button. |
+| `filterValues` | [`FilterValuesSource`](../types/#server-mode) | | Server mode: the values a checklist filter lists, as a list or a function that loads one. Each value can carry a `count`. A checklist column without it shows a text filter in server mode. |
 | `searchable` | `boolean` | `true` | `false` leaves the column out of the quick search. |
 | `searchWhenHidden` | `boolean` | `false` | Keep searching this column while the user has it hidden. By default the search skips hidden columns. |
 | `width` | `number` | `160` | Width in pixels. Until the user resizes a column, when the total is narrower than the grid every column widens proportionally to fill it. |

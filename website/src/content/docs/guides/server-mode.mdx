@@ -1,0 +1,188 @@
+---
+title: Server mode
+description: Show tables too big for the browser, with sorting, filters, search, selection and export done by your database.
+tableOfContents: true
+---
+
+import { Code } from '@astrojs/starlight/components';
+import Demo from '../../../components/Demo.astro';
+import ServerMode from '../../../examples/ServerMode.tsx';
+import source from '../../../examples/ServerMode.tsx?raw';
+
+Some tables are too big to load into the browser all at once. In server mode the grid shows one page at a time. It tells your code what the user picked: the page, the sort, the column filters and the quick search. Your code asks the database for just that page and how many rows match in all.
+
+Everything else works as usual: the pager, filters, checklist filters, selection, editing, row details and CSV export.
+
+The demo below asks a pretend server holding 50,000 delegates. Each request takes a quarter of a second:
+
+<Demo>
+  <ServerMode client:only="react" />
+</Demo>
+
+<Code code={source} lang="tsx" title="ServerMode.tsx" />
+
+## Two ways to connect
+
+**A fetch function.** Pass `fetchRows`, and the grid calls it whenever the view changes. It shows the rows and total your function returns, and handles loading, errors and retries. A request the user has moved on from is aborted through `signal`, and its reply is ignored, so clicking quickly through pages never shows the wrong one.
+
+```tsx
+const fetchRows: FetchRows<Delegate> = async (view, { signal }) => {
+  const { rows, total } = await api.delegates(view, { signal });
+  return { rows, total };
+};
+
+<DataTable aria-label="Delegates" columns={columns} fetchRows={fetchRows} getRowId={(r) => r.id} />
+```
+
+**Fetching it yourself.** If your app already fetches with React Query or SWR, keep doing that. Pass the page you fetched as `data` and the total as `rowCount`. Report your own `loading` and `loadError`. Listen to `onSortingChange`, `onColumnFiltersChange`, `onGlobalFilterChange` and `onPaginationChange` to know what to fetch:
+
+```tsx
+const [sorting, setSorting] = useState<SortingState>([]);
+const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 50 });
+const query = useQuery({ queryKey: ['delegates', sorting, pagination], queryFn: () => api.delegates({ sorting, ...pagination }) });
+
+<DataTable
+  aria-label="Delegates"
+  columns={columns}
+  data={query.data?.rows ?? []}
+  rowCount={query.data?.total ?? 0}
+  loading={query.isFetching}
+  loadError={query.error ? 'Could not load delegates' : null}
+  sorting={sorting}
+  onSortingChange={setSorting}
+  pagination={pagination}
+  onPaginationChange={setPagination}
+  getRowId={(r) => r.id}
+/>
+```
+
+Either way, a new sort, filter or search on a later page goes back to page 1. The grid reports that change in the same event, so your app never fetches the old page with the new filters.
+
+## What your function receives
+
+`view` is a [`ServerView`](../../reference/types/#server-mode):
+
+```ts
+{
+  pageIndex: 2,          // counted from 0
+  pageSize: 50,
+  sorting: [{ id: 'church', desc: false }],
+  columnFilters: [
+    { id: 'church', value: { v: 1, kind: 'set', mode: 'include', values: ['Calvary Baptist'], type: 'text' } },
+    { id: 'age', value: { v: 1, kind: 'conditions', join: 'and', type: 'number',
+                          conditions: [{ op: 'atLeast', value: 18 }] } },
+  ],
+  globalFilter: 'ana',
+}
+```
+
+Filters use the grid's own [filter format](../../reference/filter-state/). In server mode each one also says its column's `type` (`text`, `number`, `date` or `boolean`), so your query can compare numbers and dates correctly. The quick search arrives as plain text; which columns it searches is up to you. It waits 300 ms after typing stops before it applies (`searchDelay`), so a quickly typed word is one request.
+
+## A Supabase query
+
+This turns the view into a Supabase query. It handles the filters the grid's menus make. Adapt the search to your columns:
+
+```ts
+import type { DataTableFilterValue, FetchRows } from '@jxyeverfight/data-table';
+
+const fetchRows: FetchRows<Delegate> = async (view, { signal }) => {
+  let q = supabase.from('delegates').select('*', { count: 'exact' }).abortSignal(signal);
+
+  for (const { id, value } of view.columnFilters) {
+    const f = value as DataTableFilterValue;
+    if (f.kind === 'set') {
+      const values = f.values.filter((v) => v !== null);
+      const blanks = f.values.includes(null);
+      if (f.mode === 'include') {
+        q = blanks ? q.or(`${id}.in.(${values.join(',')}),${id}.is.null`) : q.in(id, values);
+      } else {
+        if (values.length) q = q.not(id, 'in', `(${values.join(',')})`);
+        if (blanks) q = q.not(id, 'is', null);
+      }
+      continue;
+    }
+    // One condition shown; a second condition joins with f.join ('and' or 'or').
+    const c = f.conditions[0];
+    if (!c) continue;
+    if (c.op === 'contains') q = q.ilike(id, `%${c.value}%`);
+    else if (c.op === 'equals') q = q.eq(id, c.value);
+    else if (c.op === 'atLeast') q = q.gte(id, c.value);
+    else if (c.op === 'atMost') q = q.lte(id, c.value);
+    else if (c.op === 'greaterThan' || c.op === 'after') q = q.gt(id, c.value);
+    else if (c.op === 'lessThan' || c.op === 'before') q = q.lt(id, c.value);
+    else if (c.op === 'between') q = q.gte(id, c.value).lte(id, c.valueTo);
+    else if (c.op === 'blank') q = q.is(id, null);
+    else if (c.op === 'notBlank') q = q.not(id, 'is', null);
+  }
+
+  const search = view.globalFilter.trim();
+  if (search) q = q.or(`name.ilike.%${search}%,email.ilike.%${search}%`);
+
+  for (const s of view.sorting) q = q.order(s.id, { ascending: !s.desc });
+  // Always end with a unique column, so rows with equal values keep one order
+  // across pages and exports. Without it a row can appear on two pages, or none.
+  q = q.order('id');
+
+  const from = view.pageIndex * view.pageSize;
+  const { data, count, error } = await q.range(from, from + view.pageSize - 1);
+  if (error) throw new Error(error.message);
+  return { rows: data, total: count ?? 0 };
+};
+```
+
+A `date` filter's `value` is a `YYYY-MM-DD` day. For a timestamp column, compare against the start and end of that day in your time zone.
+
+## Loading and errors
+
+While a page loads, the current rows stay on screen, dimmed and not clickable, with a thin progress bar under the header. The first load shows placeholder rows.
+
+When a request fails, the rows stay and a bar under the header shows your error's message with **Retry**. The sort, filter or page the user picked stays selected, so Retry asks for it again. Throw an `Error` with a message your users can read. A first load that fails shows the message where the empty state would be.
+
+Screen readers hear "Loading rows", then the page and its row count, or after a filter, how many rows match.
+
+Call `ref.current.refresh()` to fetch the current view again, for example after changing data elsewhere.
+
+## Checklist filters
+
+A checklist lists every value in its column, but the grid has only one page. Give the column its values with `meta.filterValues`: a list, or a function that loads one when the menu opens. Each value can carry a count:
+
+```tsx
+col.accessor('church', {
+  header: 'Church',
+  meta: {
+    filter: 'checklist',
+    filterValues: async () => {
+      const { data } = await supabase.rpc('church_counts');
+      return data.map((r) => ({ value: r.church, count: r.n }));
+    },
+  },
+});
+```
+
+The menu shows "Loading values…" while the function runs, and the error with Retry if it fails. A checklist column without `filterValues` shows a text filter in server mode.
+
+Columns without `meta.type` get their type from the first page that has rows, and keep it, so their filter never changes from page to page. Declare `meta.type` for columns whose values arrive as strings, such as dates and numerics.
+
+## Selection
+
+Selected rows are kept by id across pages. The header checkbox selects or clears the rows on the current page.
+
+Once the whole page is selected, a bar offers **Select all 4,218 matching rows**. Choosing it doesn't fetch 4,218 ids. The selection becomes "every row matching these filters and search, except the ones unticked since", reported through `onSelectAllMatchingChange`:
+
+```ts
+{ view: { columnFilters: [...], globalFilter: '' }, excluded: ['d12', 'd40'] }
+```
+
+Run your action with the same filters in your own query, skipping `excluded`. Sorting keeps this selection. Changing a filter or the search clears it, and the bar says so. **Clear selection** drops it.
+
+## Editing
+
+Edits work on every page. In Save-button mode, edits held on other pages are saved together with the ones on screen. After a save, the grid keeps showing the saved value and doesn't fetch again. Call `ref.current.refresh()` if your server changes the row, for example recalculating a total.
+
+## CSV export
+
+The Export CSV button fetches every page of the view, 500 rows a request, with the current sort, filters and search. It writes the same file as in the browser. The toolbar shows "Exporting 3,000 of 12,000 rows" with **Cancel**, which stops the requests and writes no file. If a request fails, the toolbar shows the error with **Retry**.
+
+An export stops at 100,000 rows and says how many were left out. Change the limit with `exportLimit`. Export needs `fetchRows`. A grid that fetches its own data shows no Export button, because the grid can't ask for the other pages.
+
+`ref.current.getCsv({ rows: 'page' })` writes the loaded page without fetching. `rows: 'selected'` writes selected rows from every page, or every row of an all-matching selection except the excluded ones.

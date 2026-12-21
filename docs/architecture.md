@@ -31,7 +31,8 @@ flowchart LR
 | `src/layout/` | Header and body cells, the toolbar, empty states, the overflow tooltip, and the virtualizers. |
 | `src/filtering/` | The filter menu host and its two bodies: conditions (text, number, date) and the checklist. |
 | `src/details/` | Row details: open-row state, the chevron column, panel heights and keep-alive, the panel layer, row numbering with panels, and the boundary between a grid and a grid nested in a panel. |
-| `src/export/` | CSV export: `collect.ts` picks the rows, columns and values; `csv.ts` builds the text; `download.ts` saves the file. |
+| `src/export/` | CSV export: `collect.ts` picks the rows, columns and values; `csv.ts` builds the text; `download.ts` saves the file; `serverExport.ts` fetches every page in server mode. |
+| `src/server/` | Server mode: `useServerRows` (one request per view, aborting stale ones), the public types, and the server-mode browser tests. |
 | `src/a11y/` | The focus controller, Tab-stop helpers and the live region for announcements. |
 | `src/styles/styles.css` | The whole stylesheet. Copied to `dist/styles.css` on build. |
 | `src/types.ts`, `src/index.ts` | The public types and the export list. Anything not exported from `index.ts` is private. |
@@ -116,6 +117,18 @@ That matters because every state change goes through `startTransition`: the rend
 - **Pagination is off unless asked for.** The grid sets TanStack's `manualPagination` to `!paginated`, so TanStack skips its paginated row model entirely. A bare table built in tests or the bench must pass `manualPagination: true` for the same reason, or it gets TanStack's default 10-row pages.
 - **Select all** works on the filtered rows (`preRows`, before pagination), not the page on screen. Its checked/partial state is computed only while selection is on.
 
+## Server mode
+
+`fetchRows` or `rowCount` turns it on (`server` in `DataTable.tsx`). The grid then sets TanStack's `manualSorting`, `manualFiltering` and `manualPagination` with `rowCount`, so none of the grid's row models, key caches or background search run: `data` is just the page.
+
+- **Fetching.** `useServerRows` keys the view (`pageIndex`, `pageSize`, `sorting`, `columnFilters`, `globalFilter`) as JSON and makes one request per settled view. A newer view aborts the older request, and only the latest request's reply is kept. A sort, filter or search change on a later page is fetched as page 0: the grid's own handlers reset the page in the same event, and a prop-driven change is caught in the hook, which fetches page 0 and reports the reset. Details the app needs but that must not trigger a fetch, such as each filter's column `type`, are added at send time (`withFilterTypes`).
+- **One row count.** `rowTotal` is the app's total in server mode and the filtered count otherwise. The pager, `aria-rowcount`, row numbers, empty states, the toolbar note and the export menu read it. The last-page clamp waits until a total has arrived, so a restored page 3 isn't clamped to page 1 by the initial 0.
+- **Column types** are detected once, from the first page with rows, and kept (`lockedTypes`), so a page of blanks can't turn a number column's filter into a text one.
+- **State across pages.** The prune effects that drop ids missing from `data` are skipped for selection, open rows and edits. Saved edits are still dropped when new rows arrive. `useEditing` copies each edit's record and previous value when it's made, so a Save-button save can send edits whose rows are on other pages.
+- **Select all matching** is a separate controllable slice, `{ view, excluded }`. While it's set, checkboxes read "not excluded", toggles edit `excluded`, and the count is total minus excluded. A filter or search change clears it; the first run of that check is skipped so a restored value stands.
+- **Loading UI** lives in `layout/LoadBar.tsx`, outside `role="grid"`, positioned under the header. While loading, rows are dimmed and refuse pointer events, and Space and typing are ignored.
+- **Export** in server mode goes through `fetchAllRows` (500-row pages, the view's sort, `exportLimit`, a short page is an error), then the same `collect.ts` and `csv.ts` as the browser export, which take the fetched records in place of the table's rows.
+
 ## Layout and virtualization
 
 - **Fixed row heights.** Each density has a fixed row and header height (`DENSITY_SIZES` in `DataTable.tsx`), written to `--jdt-row-height` and `--jdt-header-height` inline. Rows are never measured, which keeps scrolling cheap. It's also why cells are one line and long text is cut off with "…".
@@ -181,6 +194,7 @@ CI runs everything except the benchmarks, whose timings on shared runners aren't
 | The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |
 | Keyboard behavior | Run the keyboard and axe browser tests, and update the key table in `website/src/content/docs/guides/keyboard.mdx`. |
 | Editing, the overlay or row reuse | Run `src/editing.browser.test.tsx`, the engine tests and `bench/editing.bench.ts`. Any cache added to the engine must be cleared for an edited cell in `applyEdits`. |
+| Server mode | Run the `src/server/` browser tests. Anything new that reads row counts should read `rowTotal`, and anything that reads `data` should remember it's one page. Keep per-row work out of the client path (`server` checks happen once per render, not per row). |
 | CSV export in `src/export/` | Run `src/export/csv.test.ts`, `src/export.browser.test.tsx` and `bench/export.bench.ts`. Keep `csv.ts` free of React and TanStack, and read values from the edit state captured at the start. |
 | Column layout, pinning or resizing | Run `src/columns.browser.test.tsx` and the `columns.bench.ts` benchmark. Keep re-measuring split by axis. |
 | The row render loop in `DataTable.tsx` | Don't allocate per row per frame (no `getAllCellsByColumnId()`, no new objects for memoized cells). Re-run the scroll benchmarks. |

@@ -5,6 +5,8 @@ description: The JSON shapes of column filters, and the guards that check them.
 
 A column filter's `value` (in `columnFilters` and `onColumnFiltersChange`) is plain JSON in one of two shapes. Both carry `v: 1`, the shape's version (`FILTER_STATE_VERSION`). A later release that changes a shape will bump `v`, and the [guards](#filter-state-guards) will reject values they don't understand.
 
+In a [server mode](../../guides/server-mode/) view, each filter also carries `type`: the column's type (`'text'`, `'number'`, `'date'` or `'boolean'`), so a query can compare values correctly. The grid adds it to what it sends; it isn't in `columnFilters` state.
+
 ## `ConditionsFilterValue`: text, number and date filters
 
 ```ts

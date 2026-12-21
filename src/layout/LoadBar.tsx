@@ -1,12 +1,10 @@
-import type { Ref } from 'react';
-
 interface LoadBarProps {
   loading: boolean;
   /** The app's error message, or null. */
   error: string | null;
   /** Fetch the view again. Without it the error shows no Retry button. */
   onRetry?: () => void;
-  retryRef?: Ref<HTMLButtonElement>;
+  retryRef?: { current: HTMLButtonElement | null };
   /** Where the column header ends, in pixels from the top of the scroll area. */
   top: number;
   /** The visible width of the scroll area. */

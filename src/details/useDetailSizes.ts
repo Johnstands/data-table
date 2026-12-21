@@ -18,9 +18,12 @@ export function useDetailSizes(cap: number) {
       const map = measured.current;
       const old = map.get(rowId);
       if (old === h) return;
+      // A first measurement equal to the estimate it was laid out with changes
+      // no size, so there is nothing to lay out again.
+      const unchanged = old === undefined && map.size > 0 && h === Math.round(total.current / map.size);
       total.current += h - (old ?? 0);
       map.set(rowId, h);
-      setVersion((v) => v + 1);
+      if (!unchanged) setVersion((v) => v + 1);
     },
     [cap],
   );

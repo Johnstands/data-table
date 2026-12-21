@@ -3,7 +3,9 @@ import { countBefore, openPositions } from './rowIndex';
 
 describe('row index math', () => {
   const ids = Array.from({ length: 20 }, (_, i) => `r${i}`);
-  const positions = openPositions(ids, (id) => id === 'r3' || id === 'r10');
+  const positionOf = new Map(ids.map((id, i) => [id, i]));
+  // r99 isn't in the view; r5 is open in the state but can't open.
+  const positions = openPositions(['r10', 'r99', 'r3', 'r5'], positionOf, (id) => id !== 'r5');
 
   it('finds the open rows in view order', () => {
     expect(positions).toEqual([3, 10]);

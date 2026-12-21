@@ -33,17 +33,16 @@ export function DetailPanel(p: Props) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new ResizeObserver(() => {
-      if (!live.current.hidden) live.current.onSize(live.current.rowId, el.offsetHeight);
+    // The observer reports the size on first observing and on every change,
+    // after layout, so reading it never forces an extra layout.
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const height = entry.borderBoxSize?.[0]?.blockSize ?? el.offsetHeight;
+      if (!live.current.hidden && height > 0) live.current.onSize(live.current.rowId, height);
     });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  // Showing a panel again reports its height at once.
-  useLayoutEffect(() => {
-    if (!p.hidden && ref.current) p.onSize(p.rowId, ref.current.offsetHeight);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.hidden]);
 
   return (
     <div

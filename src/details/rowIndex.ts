@@ -1,8 +1,19 @@
-/** Positions in `ids` of the rows that are open, in ascending order. */
-export function openPositions(ids: readonly string[], isOpen: (id: string) => boolean): number[] {
+/**
+ * Positions of the open rows in the view, in ascending order. Works from the
+ * open ids and a position lookup, so its cost follows the number of open rows,
+ * not the number of rows.
+ */
+export function openPositions(
+  openIds: readonly string[],
+  positionOf: ReadonlyMap<string, number>,
+  isOpen: (id: string) => boolean,
+): number[] {
   const out: number[] = [];
-  for (let i = 0; i < ids.length; i++) if (isOpen(ids[i])) out.push(i);
-  return out;
+  for (const id of openIds) {
+    const at = positionOf.get(id);
+    if (at !== undefined && isOpen(id)) out.push(at);
+  }
+  return out.sort((a, b) => a - b);
 }
 
 /** How many of the sorted `positions` are below `position`: the open panels above that row. */

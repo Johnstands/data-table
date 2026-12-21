@@ -519,13 +519,17 @@ export function DataTable<TData extends RowData>(
   // --- Row details ------------------------------------------------------
   const canExpandRef = useRef(canExpandRow);
   canExpandRef.current = canExpandRow;
+  // Keyed on the core rows, which change only with the data: the table object
+  // itself is new on every render, and everything built from canExpand (open
+  // rows, their positions and sizes) would be rebuilt on every scroll frame.
+  const coreRowsById = table.getCoreRowModel().rowsById as Record<string, any>;
   const canExpand = useCallback(
     (id: string) => {
       if (!detailsOn) return false;
-      const row = (table.getCoreRowModel().rowsById as Record<string, any>)[id];
+      const row = coreRowsById[id];
       return !!row && (!canExpandRef.current || canExpandRef.current(row.original));
     },
-    [table, detailsOn],
+    [coreRowsById, detailsOn],
   );
   const toggleExpanded = useCallback(
     (id: string) => {
@@ -864,7 +868,9 @@ export function DataTable<TData extends RowData>(
     if (changes.length > 200) virtual.rows.measure();
     else for (const [i, size] of changes) virtual.rows.resizeItem(i, size);
     appliedSizes.current = want;
-  });
+    // Only when a size can have changed, not on every scroll frame.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowIndexById, expanded, isOpen, detailSizes.version, sizes.row]);
 
   const firstSort = useRef(true);
   useEffect(() => {
@@ -1163,9 +1169,15 @@ export function DataTable<TData extends RowData>(
 
   const virtualRows = virtual.rows.getVirtualItems();
   // Row numbers for screen readers count the open panels above each row.
+  const positionById = useMemo(() => {
+    if (!detailsOn) return null;
+    const m = new Map<string, number>();
+    filteredIds.forEach((id, i) => m.set(id, i));
+    return m;
+  }, [detailsOn, filteredIds]);
   const openRowPositions = useMemo(
-    () => (detailsOn ? openPositions(filteredIds, isOpen) : NO_POSITIONS),
-    [detailsOn, filteredIds, isOpen],
+    () => (positionById ? openPositions(Object.keys(expanded), positionById, isOpen) : NO_POSITIONS),
+    [positionById, expanded, isOpen],
   );
   const rowIndexOf = (index: number) => {
     const position = pageStart + index;

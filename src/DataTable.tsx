@@ -31,6 +31,8 @@ import {
   type Ref,
 } from 'react';
 import { LiveRegion } from './a11y/LiveRegion';
+import type { ServerView } from './server/types';
+import { useServerRows } from './server/useServerRows';
 import { useFocusController, type ActiveCell } from './a11y/useFocusController';
 import type { DataTableColumnMeta } from './engine/columnMeta';
 import { startBackgroundSearchBuild } from './engine/backgroundSearch';
@@ -157,6 +159,7 @@ function metaOf(column: AnyColumn | undefined): DataTableColumnMeta | undefined 
 }
 
 const EMPTY_EXPANDED: ExpandedState = {};
+const NO_DATA: never[] = [];
 const NO_POSITIONS: number[] = [];
 const NO_IDS: string[] = [];
 const NO_ROWS: Record<string, any> = {};
@@ -214,7 +217,7 @@ export function DataTable<TData extends RowData>(
 ): ReactElement {
   const {
     columns,
-    data,
+    data: dataProp,
     getRowId,
     height = 480,
     density = 'normal',
@@ -226,7 +229,7 @@ export function DataTable<TData extends RowData>(
     searchPlaceholder = 'Search…',
     tableOptions,
     selectionMode,
-    paginated = false,
+    paginated: paginatedProp = false,
     pageSizeOptions = DEFAULT_PAGE_SIZES,
     enableColumnResizing = true,
     enableColumnReordering = true,
@@ -239,6 +242,10 @@ export function DataTable<TData extends RowData>(
     detailMaxHeight = 400,
     detailKeepAlive = 20,
   } = props;
+  const { fetchRows } = props;
+  // Server mode: the app fetches each page, sort, filter and search.
+  const server = !!fetchRows || props.rowCount !== undefined;
+  const paginated = paginatedProp || server;
   const detailsOn = !!renderDetail;
   const autoHeight = height === 'auto';
   const editOverlay = useEditOverlay(editMode, getRowId);
@@ -299,6 +306,33 @@ export function DataTable<TData extends RowData>(
     props.onExpandedChange,
   );
 
+  // --- Server mode --------------------------------------------------------
+  const view = useMemo<ServerView>(
+    () => ({
+      pageIndex: pagination.pageIndex,
+      pageSize: pagination.pageSize,
+      sorting,
+      columnFilters,
+      globalFilter,
+    }),
+    [pagination.pageIndex, pagination.pageSize, sorting, columnFilters, globalFilter],
+  );
+  const resetPage = useCallback(
+    (pageIndex: number) => setPagination((prev) => (prev.pageIndex === pageIndex ? prev : { ...prev, pageIndex })),
+    [setPagination],
+  );
+  const serverRows = useServerRows(fetchRows, view, resetPage);
+  const data: TData[] = fetchRows ? serverRows.rows : (dataProp ?? NO_DATA);
+  /** Rows matching the view in server mode, as the app reports them. */
+  const serverTotal = fetchRows ? serverRows.total : (props.rowCount ?? 0);
+  const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
+  const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
+  /** Whether a total has been reported, so the last-page clamp can trust it. */
+  const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);
+  // In server mode a sort, filter or search change resets the page in the same
+  // update, so an app fetching on its own is told about both at once.
+  const resetPageWith = server ? () => resetPage(0) : undefined;
+
   // Columns: add the selection column when selection is on, detect each
   // column's type once per data set, and attach the grid's sort and filter
   // functions. The engine works on a looser column type than the app's, whose
@@ -349,14 +383,26 @@ export function DataTable<TData extends RowData>(
     },
     enableRowSelection: selectionOn ? (tableOptions?.enableRowSelection ?? true) : false,
     enableMultiRowSelection: selectionMode !== 'single',
-    manualPagination: !paginated,
+    manualPagination: server || !paginated,
     autoResetPageIndex: false,
+    // Server mode: the app's query sorts, filters and pages, so the grid's own
+    // row models (and their 100,000-row caches) never run.
+    ...(server ? { manualSorting: true, manualFiltering: true, rowCount: serverTotal } : {}),
     onSortingChange: (u: Updater<SortingState>) =>
-      startTransition(() => setSorting((prev) => functionalUpdate(u, prev) ?? [])),
+      startTransition(() => {
+        setSorting((prev) => functionalUpdate(u, prev) ?? []);
+        resetPageWith?.();
+      }),
     onColumnFiltersChange: (u: Updater<ColumnFiltersState>) =>
-      startTransition(() => setColumnFilters((prev) => functionalUpdate(u, prev) ?? [])),
+      startTransition(() => {
+        setColumnFilters((prev) => functionalUpdate(u, prev) ?? []);
+        resetPageWith?.();
+      }),
     onGlobalFilterChange: (u: Updater<string>) =>
-      startTransition(() => setGlobalFilter((prev) => functionalUpdate(u, prev) ?? '')),
+      startTransition(() => {
+        setGlobalFilter((prev) => functionalUpdate(u, prev) ?? '');
+        resetPageWith?.();
+      }),
     onColumnSizingChange: (u: Updater<ColumnSizingState>) => setColumnSizing((prev) => functionalUpdate(u, prev) ?? {}),
     onColumnOrderChange: (u: Updater<ColumnOrderState>) => setColumnOrder((prev) => functionalUpdate(u, prev) ?? []),
     onColumnPinningChange: (u: Updater<ColumnPinningState>) =>
@@ -396,7 +442,10 @@ export function DataTable<TData extends RowData>(
 
   // Build the quick-search text in idle time after data loads, so the first
   // search doesn't pay for it.
-  useEffect(() => startBackgroundSearchBuild(table), [table, data, prepared, columnVisibility]);
+  useEffect(
+    () => (server ? undefined : startBackgroundSearchBuild(table)),
+    [server, table, data, prepared, columnVisibility],
+  );
 
   // Columns in display order: start-pinned, then unpinned, then end-pinned.
   // Rebuilt only when the columns or their layout state change, not on every
@@ -440,7 +489,9 @@ export function DataTable<TData extends RowData>(
   const totalRows = data.length;
   const filteredCount = preRows.length;
   const filtered = columnFilters.length > 0 || globalFilter.trim() !== '';
-  const pageCount = paginated ? Math.max(1, Math.ceil(filteredCount / pagination.pageSize)) : 1;
+  /** Rows across every page: the app's total in server mode. */
+  const rowTotal = server ? serverTotal : filteredCount;
+  const pageCount = paginated ? Math.max(1, Math.ceil(rowTotal / pagination.pageSize)) : 1;
   const pageStart = paginated ? pagination.pageIndex * pagination.pageSize : 0;
 
   const sizes = DENSITY_SIZES[density];
@@ -589,8 +640,9 @@ export function DataTable<TData extends RowData>(
       getCsv,
       expandAll,
       collapseAll,
+      refresh: serverRows.refresh,
     }),
-    [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv, expandAll, collapseAll],
+    [table, editing.saveEdits, editing.discardEdits, exportCsv, getCsv, expandAll, collapseAll, serverRows.refresh],
   );
 
   const [menu, setMenu] = useState<Menu>(null);
@@ -653,10 +705,7 @@ export function DataTable<TData extends RowData>(
   }, [selectionOn, getRowId]);
 
   // --- Pagination --------------------------------------------------------
-  const setPageIndex = useCallback(
-    (pageIndex: number) => setPagination((prev) => (prev.pageIndex === pageIndex ? prev : { ...prev, pageIndex })),
-    [setPagination],
-  );
+  const setPageIndex = resetPage;
   // A new sort, filter or search starts again on the first page.
   const firstView = useRef(true);
   useEffect(() => {
@@ -669,8 +718,9 @@ export function DataTable<TData extends RowData>(
   }, [sorting, columnFilters, globalFilter]);
   // Fewer rows than before: stay on the last page that exists.
   useEffect(() => {
-    if (paginated && pagination.pageIndex > pageCount - 1) setPageIndex(pageCount - 1);
-  }, [paginated, pagination.pageIndex, pageCount, setPageIndex]);
+    // In server mode only a reported total counts, so a restored page survives the first fetch.
+    if (paginated && totalKnown && pagination.pageIndex > pageCount - 1) setPageIndex(pageCount - 1);
+  }, [paginated, totalKnown, pagination.pageIndex, pageCount, setPageIndex]);
   const firstPage = useRef(true);
   useEffect(() => {
     if (firstPage.current) {
@@ -1503,7 +1553,7 @@ export function DataTable<TData extends RowData>(
           pageIndex={pagination.pageIndex}
           pageSize={pagination.pageSize}
           pageCount={pageCount}
-          rowCount={filteredCount}
+          rowCount={rowTotal}
           pageSizeOptions={pageSizeOptions}
           gridId={gridId}
           onPage={setPageIndex}

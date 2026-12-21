@@ -29,6 +29,7 @@ export {
 export type { CellEdit, CellEditStatus, CellEditsState } from './editing/editState';
 export type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 export type { ExpandedState } from './details/expanded';
+export type { FetchRows, ServerPage, ServerView } from './server/types';
 export type {
   ColorScheme,
   DataTableHandle,

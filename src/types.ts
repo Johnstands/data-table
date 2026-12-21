@@ -2,6 +2,7 @@ import type { CellEditsState } from './editing/editState';
 import type { CellChange, EditMode, SaveEditsResult } from './editing/types';
 import type { CsvResult, ExportCsvOptions } from './export/types';
 import type { ExpandedState } from './details/expanded';
+import type { FetchRows } from './server/types';
 import type {
   ColumnDef,
   ColumnFiltersState,
@@ -63,6 +64,8 @@ export interface DataTableHandle<TData extends RowData> {
   expandAll: () => number;
   /** Close every open row. */
   collapseAll: () => void;
+  /** Server mode with `fetchRows`: fetch the current view again. Does nothing otherwise. */
+  refresh: () => void;
 }
 
 /** Table options the grid owns. Apps set these through the grid's own props instead. */
@@ -98,8 +101,11 @@ export type DataTablePassThroughOptions<TData extends RowData> = Omit<
 export interface DataTableProps<TData extends RowData> {
   /** TanStack column definitions, typed for the grid (see `createColumnHelper`). */
   columns: ColumnDef<DataTableFeatures, TData, any>[];
-  /** The rows. Keep the array stable between renders; a new array rebuilds every row. */
-  data: TData[];
+  /**
+   * The rows. Keep the array stable between renders; a new array rebuilds every
+   * row. In server mode, the current page's rows (not needed with `fetchRows`).
+   */
+  data?: TData[];
   /**
    * A stable id for each row. Required whenever the data can be replaced or
    * reloaded, so keyboard focus stays on the same record.
@@ -215,6 +221,23 @@ export interface DataTableProps<TData extends RowData> {
   expanded?: ExpandedState;
   onExpandedChange?: (expanded: ExpandedState) => void;
   initialExpanded?: ExpandedState;
+
+  /**
+   * Server mode: the grid shows one page at a time and calls this for the rows
+   * and total of each page, sort, filter and search the user picks. Handles
+   * loading, errors and out-of-date replies. Pages are always on.
+   */
+  fetchRows?: FetchRows<TData>;
+  /**
+   * Server mode with your own fetching: the total rows matching the view. Pass
+   * the page's rows as `data`, and listen to the sort, filter, search and
+   * pagination change callbacks to know what to fetch.
+   */
+  rowCount?: number;
+  /** Server mode with your own fetching: a fetch is in flight. */
+  loading?: boolean;
+  /** Server mode with your own fetching: the last fetch failed, with this message. */
+  loadError?: string | null;
 
   /** Other TanStack table options, passed through. */
   tableOptions?: DataTablePassThroughOptions<TData>;

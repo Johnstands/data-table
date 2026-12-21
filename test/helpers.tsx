@@ -76,3 +76,67 @@ export function header(colId: string): HTMLElement {
 export function cell(rowId: string, colId: string): HTMLElement | null {
   return document.querySelector(`[data-row-id="${rowId}"][data-col-id="${colId}"]`);
 }
+
+/** One call to a fake server's `fetchRows`. */
+export interface FakeCall {
+  view: import('../src').ServerView;
+  signal: AbortSignal;
+  /** Settle this call now, ignoring the server's delay. */
+  resolve: () => void;
+  reject: (reason: unknown) => void;
+}
+
+/**
+ * A fake server for server-mode tests: sorts, filters (set filters and text
+ * `contains`) and searches `rows` by name, then returns the page. Each call is
+ * recorded; with `manual` the test settles calls itself, otherwise they settle
+ * after `delay` ms. `fail` makes the next calls reject.
+ */
+export function fakeServer(rows: Person[], options: { delay?: number; manual?: boolean } = {}) {
+  const calls: FakeCall[] = [];
+  let failWith: string | null = null;
+  const answer = (view: import('../src').ServerView) => {
+    let out = rows.slice();
+    const q = view.globalFilter.trim().toLowerCase();
+    if (q) out = out.filter((r) => r.name.toLowerCase().includes(q));
+    for (const f of view.columnFilters) {
+      const v = f.value as any;
+      if (v?.kind === 'set') {
+        const set = new Set(v.values);
+        out = out.filter((r) => set.has((r as any)[f.id]) === (v.mode === 'include'));
+      } else if (v?.kind === 'conditions') {
+        const c = v.conditions[0];
+        if (c?.op === 'contains') out = out.filter((r) => String((r as any)[f.id] ?? '').toLowerCase().includes(String(c.value).toLowerCase()));
+      }
+    }
+    for (const s of [...view.sorting].reverse()) {
+      out.sort((a: any, b: any) => {
+        const x = a[s.id];
+        const y = b[s.id];
+        const c = x === y ? 0 : x == null ? 1 : y == null ? -1 : x < y ? -1 : 1;
+        return s.desc ? -c : c;
+      });
+    }
+    const start = view.pageIndex * view.pageSize;
+    return { rows: out.slice(start, start + view.pageSize), total: out.length };
+  };
+  const fetchRows = (view: import('../src').ServerView, { signal }: { signal: AbortSignal }) =>
+    new Promise<{ rows: Person[]; total: number }>((res, rej) => {
+      const failure = failWith;
+      const call: FakeCall = {
+        view,
+        signal,
+        resolve: () => (failure ? rej(new Error(failure)) : res(answer(view))),
+        reject: rej,
+      };
+      calls.push(call);
+      if (!options.manual) setTimeout(call.resolve, options.delay ?? 0);
+    });
+  return {
+    fetchRows,
+    calls,
+    fail(message: string | null) {
+      failWith = message;
+    },
+  };
+}

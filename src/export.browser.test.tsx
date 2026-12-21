@@ -103,6 +103,23 @@ describe('CSV export', () => {
     expect(unsavedEdits).toBe(4);
   });
 
+  it('counts only unsaved edits whose values went into the file', async () => {
+    const col = createColumnHelper<Person>();
+    const columns: ColumnDef<DataTableFeatures, Person, any>[] = [
+      col.accessor('name', { header: 'Name', meta: { edit: editable() } }),
+      col.accessor('age', { header: 'Age', meta: { edit: editable(), exportValue: (row: Person) => row.age } }),
+      col.accessor('gender', { header: 'Gender', meta: { edit: editable(), exportable: false } }),
+    ];
+    const edits: CellEditsState = {
+      p0: { name: { value: 'Zara', status: 'held' }, age: { value: 99, status: 'held' }, gender: { value: 'x', status: 'held' } },
+      p1: { name: { value: 'Yuri', status: 'saved' } },
+    };
+    const ref = await gridWithRef({ columns, editMode: 'save-button', onSaveEdits: () => {}, initialCellEdits: edits });
+    const { csv, unsavedEdits } = await ref.current!.getCsv({ rows: 'all' });
+    expect(lines(csv)[1]).toBe('Zara,10');
+    expect(unsavedEdits).toBe(1);
+  });
+
   it("AE11: values: 'formatted' writes the shown text; exportValue wins in both modes", async () => {
     const col = createColumnHelper<Person>();
     const columns: ColumnDef<DataTableFeatures, Person, any>[] = [
@@ -288,6 +305,22 @@ describe('Export CSV button', () => {
     await userEvent.click(button()!);
     await vi.waitFor(() => expect(status()).toBe('Export failed'));
     expect(button()!.disabled).toBe(false);
+  });
+
+  it('announces a repeat export with the same row count again', async () => {
+    captureDownloads();
+    await renderGrid({ exportButton: true, initialColumnFilters: graceOnly as any });
+    await userEvent.click(button()!);
+    await vi.waitFor(() => expect(status()).toBe('Exported 20 rows'));
+    const region = [...document.querySelectorAll('[role="status"]')].find((el) => el.textContent === 'Exported 20 rows')!;
+    const changes: string[] = [];
+    const observer = new MutationObserver(() => changes.push(region.textContent ?? ''));
+    observer.observe(region, { childList: true, characterData: true, subtree: true });
+    await vi.waitFor(() => expect(button()!.hasAttribute('disabled')).toBe(false));
+    await userEvent.click(button()!);
+    await vi.waitFor(() => expect(changes.at(-1)).toBe('Exported 20 rows'));
+    observer.disconnect();
+    expect(changes.length).toBeGreaterThan(1);
   });
 
   it('with every row filtered out, downloads a header-only file and says so', async () => {

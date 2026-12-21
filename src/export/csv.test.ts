@@ -43,6 +43,12 @@ describe('csvCell', () => {
     expect(csvCell('=HYPERLINK("http://x","click")', 'text', true)).toBe('"\'=HYPERLINK(""http://x"",""click"")"');
   });
 
+  it('writes numeric strings in a number column as numbers, negatives without an apostrophe', () => {
+    expect(csvCell('-1250.00', 'number', true)).toBe('-1250.00');
+    expect(csvCell(' 42 ', 'number', true)).toBe('42');
+    expect(csvCell('-abc', 'number', true)).toBe("'-abc");
+  });
+
   it('leaves formula-like text alone with protection off', () => {
     expect(csvCell('-5', 'text', false)).toBe('-5');
     expect(csvCell('=SUM(A1)', 'text', false)).toBe('=SUM(A1)');

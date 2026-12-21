@@ -36,16 +36,16 @@ function startsLikeFormula(s: string): boolean {
   return c === 61 || c === 43 || c === 45 || c === 64 || c === 9 || c === 13;
 }
 
-/**
- * Text written from a text source: protected with a leading apostrophe when it
- * starts like a formula, then quoted.
- */
 /** Only text starting with a space or a non-ASCII character can be all whitespace. */
 function mayBeAllWhitespace(s: string): boolean {
   const c = s.charCodeAt(0);
   return c <= 32 || c >= 127;
 }
 
+/**
+ * Text written from a text source: protected with a leading apostrophe when it
+ * starts like a formula, then quoted.
+ */
 function textField(s: string, protect: boolean): string {
   if (mayBeAllWhitespace(s) && isBlank(s)) return '';
   return quote(protect && startsLikeFormula(s) ? "'" + s : s);
@@ -73,6 +73,15 @@ function writerFor(kind: CsvValueKind, protect: boolean, isText: boolean): Write
       return (v) => {
         if (v === null || v === undefined || v === '') return '';
         if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
+        // A numeric string ('-1250.00') is a number here, as the grid sorts it. Only a
+        // sign or leading space would otherwise change it, so only those are parsed.
+        if (typeof v === 'string') {
+          const c = v.charCodeAt(0);
+          if (c === 45 || c === 43 || c <= 32) {
+            const trimmed = v.trim();
+            if (trimmed !== '' && Number.isFinite(Number(trimmed))) return trimmed;
+          }
+        }
         return textField(String(v), protect);
       };
     case 'date': {

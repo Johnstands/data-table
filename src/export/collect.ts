@@ -110,7 +110,8 @@ export function collectExport(input: CollectInput, options: ExportCsvOptions = {
 
   let unsavedEdits = 0;
   if (hasEdits) {
-    const ids = new Set<string>(chosen.map((c: any) => c.id));
+    // exportValue columns read the record, so their edits never reach the file.
+    const ids = new Set<string>(chosen.filter((c: any) => !metaOf(c).exportValue).map((c: any) => c.id));
     for (const row of rows) {
       const rowEdits = edits[row.id];
       if (!rowEdits) continue;

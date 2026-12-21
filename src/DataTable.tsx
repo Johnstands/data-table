@@ -468,6 +468,8 @@ export function DataTable<TData extends RowData>(
       if (exportingRef.current) return;
       exportingRef.current = true;
       setExporting(true);
+      // Cleared first so a repeat of the same message is still a change the live region announces.
+      setAnnouncement('');
       try {
         const { rowCount, unsavedEdits } = await exportCsv({ rows });
         const what = `Exported ${rowCount.toLocaleString()} ${rowCount === 1 ? 'row' : 'rows'}`;

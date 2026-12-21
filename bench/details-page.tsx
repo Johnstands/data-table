@@ -38,7 +38,8 @@ function NestedDetail({ row, data }: { row: BenchRow; data: BenchRow[] }) {
   );
 }
 
-type Panel = 'simple' | 'nested';
+/** `none`: row details on, nothing open, the baseline the panels are compared with. */
+type Panel = 'none' | 'simple' | 'nested';
 
 function Bench({ data, panel }: { data: BenchRow[]; panel: Panel }) {
   return (
@@ -48,7 +49,7 @@ function Bench({ data, panel }: { data: BenchRow[]; panel: Panel }) {
       data={data}
       getRowId={(r) => r.id}
       height={700}
-      initialExpanded={OPEN}
+      initialExpanded={panel === 'none' ? undefined : OPEN}
       renderDetail={panel === 'nested' ? (row) => <NestedDetail row={row} data={data} /> : (row) => <Detail row={row} />}
     />
   );
@@ -119,14 +120,14 @@ async function scrollRun(): Promise<number> {
 async function runDetailsBench() {
   const results: Record<string, number> = {};
   const info: Record<string, number> = {};
-  for (const panel of ['simple', 'nested'] as const) {
+  for (const panel of ['none', 'simple', 'nested'] as const) {
     const runs: number[] = [];
     for (let i = 0; i < 3; i++) {
       await mount(panel);
       runs.push(await scrollRun());
     }
-    const name = panel === 'simple' ? '' : ', a grid in each';
-    results[`details: longest frame scrolling with 1,000 panels open${name} (median of 3)`] = median(runs);
+    const name = { none: 'with none open', simple: 'with 1,000 panels open', nested: 'with 1,000 panels open, a grid in each' }[panel];
+    results[`details: longest frame scrolling ${name} (median of 3)`] = median(runs);
     info[`${panel} scroll, slowest of 3`] = Math.max(...runs);
   }
 

@@ -225,10 +225,18 @@ Measured on 2026-12-21, same machine and settings.
 |---|---:|---|
 | Expand all on 100,000 rows (opens 10,000), median of 3 | 152 ms | under 1,000 ms: yes |
 | Last row reachable after Expand all | yes | yes |
-| Longest frame scrolling with 1,000 panels open, median of 3 | 139 ms (earlier single runs 118–148 ms) | under 50 ms: **no** |
-| The same with a small grid in each panel, median of 3 | 116 ms | under 50 ms: **no** |
+| Longest frame scrolling with 1,000 panels open, median of 3 | 139–340 ms | reported only (see below) |
+| The same with a small grid in each panel, median of 3 | 116–424 ms | reported only |
+| The same with row details on and no panel open, median of 3 | 111–345 ms | reported only |
 
-The scroll misses its target because of the pinned chevron column, not the
+The plan's first scroll target, no frame over 50 ms, was dropped for 0.4: the
+pinned chevron column alone misses it, and the user accepted that rather than
+changing how pinned columns are laid out first. The benchmark reports the
+scroll numbers without gating them. Across four runs on 2026-12-21 the median
+longest frame moved between about 110 and 350 ms even with no panel open, so a
+panels-versus-none comparison would pass or fail by chance.
+
+The scroll misses 50 ms because of the pinned chevron column, not the
 panels. The same scroll with row details on and no row open gives 118–122 ms.
 With row details off and selection on (its checkbox column is pinned the same
 way, as in 0.2), it gives 93–160 ms. With one ordinary pinned column, 84–102 ms.

@@ -93,7 +93,7 @@ Numbering continues from the CSV export plan's R69–R85.
 **Compatibility and speed**
 - R99. Every existing prop keeps its meaning.
 - R100. Grids that don't use row details behave and benchmark exactly as before.
-- R101. At 100,000 rows with 1,000 panels open, scrolling keeps every frame under 50 ms at the benchmarks' 4× CPU slowdown, and Expand all on 100,000 rows (opening its 10,000) finishes in under one second.
+- R101. At 100,000 rows with 1,000 panels open, scrolling at the benchmarks' 4× CPU slowdown is measured and reported next to the same grid with no panel open, and Expand all on 100,000 rows (opening its 10,000) finishes in under one second. (Amended 2026-12-21, session-settled: user-directed. The original target was every frame under 50 ms; the pinned chevron column alone, built like 0.2's selection column, gives 116–139 ms, and the user accepted that for 0.4 rather than changing how pinned columns are laid out first.)
 
 ---
 
@@ -303,7 +303,7 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
 - **Files:** `bench/details-page.tsx` (new), `bench/details.bench.ts` (new), `bench/main.ts`, `bench/README.md`.
 - **Approach:** 100,000 rows with a small nested panel; open 1,000 spread through the data; scroll fast top to bottom and back, recording the longest frame; time Expand all. Same 4× CPU slowdown, production build and median-of-3 as the other benchmarks.
 - **Test scenarios:**
-  - Scrolling with 1,000 panels open has no frame over 50 ms.
+  - Scrolling with 1,000 panels open is measured and reported next to the same grid with none open (R101 as amended).
   - Expand all on 100,000 rows opens 10,000 and finishes under 1,000 ms; scrolling to the last row afterwards reaches it.
   - Every existing benchmark still passes its limit.
 - **Verification:** `npm run bench` passes; `bench/README.md` records the numbers.

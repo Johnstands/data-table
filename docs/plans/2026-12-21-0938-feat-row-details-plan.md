@@ -142,11 +142,16 @@ Product Contract preservation: Product Contract unchanged. The planning-time ref
 ### Key Technical Decisions
 
 - KTD1. **One virtual item per data row, panel included.** The row virtualizer keeps one item per row. A row with an open panel is that row's height plus its panel's measured height. Item sizes are keyed by row id through the virtualizer's `getItemKey`, so sorting and filtering never hand one row's panel height to another. Governs R91, R97.
-- KTD2. **Panels are measured, capped, and assumed at the cap until seen.** A `ResizeObserver` on each rendered panel reports its content height, capped at `detailMaxHeight`; past the cap the panel scrolls inside. A panel not yet measured counts as the cap. When a panel above the visible area measures smaller or larger than assumed, the scroll position is corrected by the difference, so rows on screen never jump. Measured heights are remembered per row id while the row is open. Governs R91, R92.
+- KTD2. **Panels are measured, capped, and assumed at the cap until seen.** A `ResizeObserver` on each rendered panel reports its content height, capped at `detailMaxHeight`; past the cap the panel scrolls inside. A panel not yet measured counts as the cap. Each measured change is reported through the virtualizer's `resizeItem`, whose built-in scroll correction keeps rows on screen in place when a panel above the visible area measures smaller or larger than assumed; the grid adds no correction of its own, which would move the view twice. Measured heights are remembered per row id while the row is open. Governs R91, R92.
 - KTD3. **Panels live in their own layer, with a keep-alive list.** The grid body draws a panel layer next to the rows, keyed by row id, so a panel's lifetime doesn't follow its row's. Panels whose rows are in the rendered range are shown under their row; up to `detailKeepAlive` (default 20) most recently shown panels stay mounted but hidden with `content-visibility: hidden` and `visibility: hidden`, out of layout; older ones unmount. Hidden panels are left out of the accessibility tree. Governs R94.
 - KTD4. **Width through a sticky strip.** Each panel sits in a strip as wide as the grid's full column width; the panel inside sticks to the left edge (`position: sticky; left: 0`) at the scroll area's visible width, the same technique the empty-state message uses. Governs R93.
 - KTD5. **A built-in chevron column at the far left.** Made the same way as the selection checkbox column (`SELECT_COLUMN_ID` in `src/selection/selection.tsx`), with its own reserved id (`__expand`). With both on, the chevron is first. It can't be hidden, moved or resized, is never exported, and shows no chevron for rows the per-row rule rejects. Governs R88, R98.
-- KTD6. **The panel is a focus position of its own.** The focus model's active position gains a panel form (the row id plus a reserved panel marker). Arrow Down from an open row moves to its panel and Arrow Down again to the next row; Arrow Up does the reverse. Left, Right, Home and End on a panel stay on it. Enter on a panel moves into its content, and Escape returns, reusing how cells with their own controls work. Enter on a chevron cell opens or closes the row; Space keeps selecting rows. Resolves the deferred toggle-key question. Governs R95.
+- KTD6. **The panel is a focus position of its own.** The focus model's active position gains a panel form (the row id plus a reserved panel marker). Arrow Down from an open row moves to its panel and Arrow Down again to the next row; Arrow Up does the reverse. Left, Right, Home and End on a panel stay on it. Enter on a panel moves into its content, and Escape returns, reusing how cells with their own controls work. Enter on a chevron cell opens or closes the row; Space keeps selecting rows. Resolves the deferred toggle-key question.
+  - **The two grids stay apart.** The panel sits inside the parent's grid element, so the parent's key, focus, mouse, double-click and pointer handlers, and its cell lookup, ignore any event whose target's nearest `role="grid"` is not the parent's own grid. The one exception is the parent's Escape and Tab handling while focus is inside its own panel, and only when the content did not already handle the key (`event.defaultPrevented`). A nested `DataTable` keeps its own focus model, and its first Escape leaves its own cell controls, not the parent's panel.
+  - **Panel content is out of the Tab order until entered.** While focus isn't inside a panel, its content is `inert`; Enter on the panel stop removes `inert` and moves focus in, and Escape restores it. Tab from a parent cell therefore never lands inside an open panel.
+  - **Focus scrolls to the stop, not the whole item.** For a row with an open panel, focus moves scroll with `scrollToOffset`: a row stop brings `[item.start, item.start + rowHeight]` into view, and a panel stop brings the panel into view top first.
+  - **When the focused panel goes away**, because the row is closed, filtered out, removed by a reload or unmounted from the keep-alive list, focus moves to the row's chevron cell, or to the nearest remaining row when the row itself is gone.
+  Governs R95.
 - KTD7. **Panels are rows to screen readers, and row numbers count them.** A panel is `role="row"` holding one `role="gridcell"` that spans every column (`aria-colspan`) and is labelled "Details for" plus the row's name. `aria-rowcount` adds the number of open panels among the shown rows, and each row's `aria-rowindex` adds the number of open panels above it, found by binary search in the sorted list of open rows' positions. The chevron button carries `aria-expanded` and `aria-controls`. Governs R96.
 - KTD8. **API names.** Props: `renderDetail(row)`, `canExpandRow(row)` (default: every row), `detailMaxHeight` (default 400), `detailKeepAlive` (default 20), and the state trio `expanded`, `onExpandedChange`, `initialExpanded` (a `Record<rowId, true>`, like `rowSelection`). Ref: `expandAll()`, `collapseAll()`. These follow the existing prop style (`rowSelection`, `onRowSelectionChange`, `editToolbar`). Resolves the deferred naming question.
 - KTD9. **Open state follows the selection pattern.** It's controllable through the hook every release uses (`src/state/useControllableState.ts`), keyed by row id. Filtering, sorting and paging don't change it; ids no longer in the data are dropped on reload, as selection does with `pruneSelection`. Expand all opens every row the per-row rule allows in the app's data, not only the shown rows. Governs R89, R90.
@@ -176,7 +181,7 @@ focus: {rowId, colId} | {rowId, panel}   aria-rowindex += open panels above (bin
 
 ### Assumptions
 
-- `@tanstack/react-virtual`'s `getItemKey` plus changing `estimateSize` results and `resizeItem` are enough for variable heights at 100,000 items; it already recomputes positions from the first changed index.
+- `@tanstack/react-virtual` (installed `@tanstack/virtual-core` 3.22.2) supports variable heights through `resizeItem` and `measure()`; a changed `estimateSize` result alone does not re-lay out rows, and once `resizeItem` has cached a size for a key, `estimateSize` is ignored for that row. Its measurement memo depends on `getItemKey`, so that function must change identity when the shown rows' order or filter changes, or a sort reuses the old layout. U3 is written to these rules.
 - `content-visibility: hidden` keeps a hidden panel's DOM, React state and nested scroll position in Chromium. U1 checks this before anything depends on it; if it fails, hidden panels use `visibility: hidden` with a fixed off-screen position instead, and the nested scroll position is saved and restored.
 
 ### Implementation Constraints
@@ -223,13 +228,13 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
 - **Goal:** Open rows show their panel under them at the right height, without overlap, and recent panels stay alive.
 - **Requirements:** R87, R91, R92, R93, R94, R97, R100; KTD1, KTD2, KTD3, KTD4, KTD10.
 - **Dependencies:** U1, U2.
-- **Files:** `src/layout/useGridVirtualizers.ts`, `src/details/DetailLayer.tsx` (new), `src/details/useDetailSizes.ts` (new: measured heights, scroll correction, keep-alive list), `src/DataTable.tsx`, `src/styles/styles.css`, `src/details/details.browser.test.tsx` (new), `src/layout/useGridVirtualizers.test.ts`.
+- **Files:** `src/layout/useGridVirtualizers.ts`, `src/details/DetailLayer.tsx` (new), `src/details/useDetailSizes.ts` (new: measured heights and keep-alive list), `src/DataTable.tsx`, `src/styles/styles.css`, `src/details/details.browser.test.tsx` (new), `src/layout/useGridVirtualizers.test.ts`.
 - **Approach:**
-  1. With row details on, pass `getItemKey` and an `estimateSize` that adds the panel's measured (or capped) height for open rows (KTD1, KTD2); with it off, leave the virtualizer options as today (KTD10).
+  1. With row details on, pass a `getItemKey` memoized on the shown rows array (so it changes identity when their order or filter changes) and an `estimateSize` that reads the measured-height map, adding the measured or capped panel height for open rows (KTD1, KTD2). Opening, closing or a measured change calls `rows.resizeItem(index, rowHeight + panelHeight)`, and closing calls `resizeItem(index, rowHeight)`; Expand all, Collapse all and density changes call `rows.measure()`. With it off, leave the virtualizer options as today (KTD10).
   2. Render the panel layer: a strip per shown open row at `vr.start + rowHeight`, a sticky panel inside at the visible width with `max-height: detailMaxHeight` and internal scrolling (KTD4).
-  3. Observe each shown panel's height; on change, update the size and, for panels above the visible area, adjust `scrollTop` by the difference (KTD2).
+  3. Observe each shown panel's height; on change, update the map and report it through `resizeItem`, relying on its built-in scroll correction for panels above the view (KTD2).
   4. Keep the most recently shown panels mounted and hidden up to `detailKeepAlive`; unmount the rest (KTD3).
-  5. Keep the density-change logic working: a density change re-measures rows and keeps the first visible row in place.
+  5. Keep the density-change logic working: a density change re-measures rows and keeps the first visible row in place. With row details on, find that row with `getVirtualItemForOffset(scrollTop)` rather than `scrollTop / oldHeight`, since heights vary.
 - **Patterns to follow:** `withPinned` in `src/layout/useGridVirtualizers.ts` for keeping items rendered; the empty state's sticky wrapper in `src/DataTable.tsx` for KTD4.
 - **Test scenarios:**
   - AE12: opening a delegation shows its nested grid under it; the next row starts below the panel.
@@ -238,6 +243,8 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
   - With 25 panels opened and scrolled past, the oldest unmounts and the 20 most recent stay mounted.
   - Scrolling sideways leaves the panel in place while the parent's cells move.
   - A panel above the view that measures 100 px smaller than the cap does not move the rows on screen.
+  - Sorting with panels open re-lays out rows: each panel stays under its own row, with its own height.
+  - Closing a measured panel returns its row to the plain row height.
   - Changing density with panels open keeps rows from overlapping.
   - A grid without `renderDetail` renders no panel layer and no chevron column.
 - **Verification:** `npm run build && npx vitest run --project browser src/details` passes.
@@ -247,10 +254,11 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
 - **Goal:** People can open and close rows by mouse and keyboard, step onto and into panels, and hear what's happening.
 - **Requirements:** R88, R95, R96; KTD5, KTD6, KTD7.
 - **Dependencies:** U3.
-- **Files:** `src/details/expandColumn.tsx` (new), `src/details/rowIndex.ts` (new), `src/details/rowIndex.test.ts` (new), `src/a11y/useFocusController.ts`, `src/DataTable.tsx`, `src/layout/icons.tsx`, `src/styles/styles.css`, `src/a11y/keyboard.browser.test.tsx`, `src/a11y/axe.browser.test.tsx`.
+- **Files:** `src/details/expandColumn.tsx` (new), `src/details/rowIndex.ts` (new), `src/details/rowIndex.test.ts` (new), `src/a11y/useFocusController.ts`, `src/DataTable.tsx`, `src/layout/icons.tsx`, `src/styles/styles.css`, `src/a11y/keyboard.browser.test.tsx`, `src/a11y/axe.browser.test.tsx`, the fixture apps under `fixtures/plain`, `fixtures/tailwind4` and `fixtures/mantine7`, and `fixtures/fixtures.spec.ts`.
 - **Approach:**
   1. Build the chevron column like the selection column (KTD5), placed before it.
-  2. Extend the focus model with the panel position and the arrow, Enter and Escape behaviour of KTD6; keep the focused row's panel rendered, as the focused row is today.
+  2. Extend the focus model with the panel position and the arrow, Enter and Escape behaviour of KTD6, including the boundary between the two grids, `inert` panel content, scrolling to the stop, and where focus goes when its panel disappears; keep the focused row's panel rendered, as the focused row is today.
+  4. Add a grid with the chevron column and one open panel to each fixture app.
   3. Compute `aria-rowcount` and `aria-rowindex` with open panels counted (KTD7), with `rowIndex.ts` holding the binary-search helper.
 - **Patterns to follow:** `src/selection/selection.tsx` for the column; the Enter/Escape handling of cells with controls in `src/a11y/useFocusController.ts`.
 - **Test scenarios:**
@@ -259,6 +267,11 @@ U1 (the keep-alive check) first, since KTD3 depends on it. U2 (API and state) ne
   - The chevron has `aria-expanded` matching the state and `aria-controls` pointing at the panel; the panel is a row with one cell spanning every column, labelled "Details for" the row.
   - Row index math: with panels open above positions 3 and 10, the row at position 12 gets `aria-rowindex` 2 higher than without panels; `aria-rowcount` includes open panels among shown rows only.
   - Rows `canExpandRow` rejects show no chevron and Enter does nothing.
+  - A nested grid whose row and column ids match the parent's: focus, arrows, Escape, double-click and typing inside it leave the parent's active cell and edits unchanged, and its first Escape leaves the nested grid's own cell controls.
+  - Tab from a parent cell skips over open panels' content.
+  - In a 300 px tall grid, Arrow Down onto a row with an open panel keeps that row in view.
+  - With focus on a panel or inside it, closing the row by its chevron or by `collapseAll()`, or filtering the row out, moves focus to the row's chevron cell or the nearest remaining row, never to the page.
+  - The chevron and an open panel render the same under the plain, Tailwind 4 and Mantine 7 fixture apps.
   - The axe check passes with panels open.
 - **Verification:** `npm test` and `npx vitest run --project browser src/a11y src/details` pass.
 

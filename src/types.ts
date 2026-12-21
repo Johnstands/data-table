@@ -213,6 +213,11 @@ export interface DataTableProps<TData extends RowData> {
   editToolbar?: boolean;
   /** Show an "Export CSV" button in the toolbar. Off by default; the ref's `exportCsv()` works either way. */
   exportButton?: boolean;
+  /**
+   * Server mode: the most rows an export fetches and writes. Defaults to
+   * 100,000; past it the export says how many rows were left out.
+   */
+  exportLimit?: number;
   /** Unsaved and saving edits, by row id then column id. */
   cellEdits?: CellEditsState;
   onCellEditsChange?: (edits: CellEditsState) => void;

@@ -1160,3 +1160,14 @@
   background: color-mix(in srgb, var(--jdt-accent) 9%, transparent);
   font-size: 0.875em;
 }
+.jdt-export-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--jdt-muted);
+  font-size: 0.875em;
+  font-variant-numeric: tabular-nums;
+}
+.jdt-export-status[data-kind='failed'] {
+  color: var(--jdt-danger);
+}

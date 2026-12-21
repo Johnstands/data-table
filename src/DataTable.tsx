@@ -59,6 +59,8 @@ import { GroupHeaderCell, HeaderCell } from './layout/HeaderCell';
 import { OverflowTooltip } from './layout/OverflowTooltip';
 import { LoadBar, LoadFailed, PlaceholderRows } from './layout/LoadBar';
 import { ServerChecklist } from './filtering/ServerChecklist';
+import { DEFAULT_EXPORT_LIMIT, fetchAllRows, type FetchedAll } from './export/serverExport';
+import type { ExportStatus } from './layout/Toolbar';
 import { Pager } from './layout/Pager';
 import { ExportMenu, Toolbar } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
@@ -555,8 +557,34 @@ export function DataTable<TData extends RowData>(
   rowSelectionRef.current = rowSelection;
   const editsRef = useRef(editOverlay?.edits ?? NO_EDITS);
   editsRef.current = editOverlay?.edits ?? NO_EDITS;
-  const getCsv = useCallback(
-    async (options?: ExportCsvOptions): Promise<CsvResult> => {
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const exportLimit = props.exportLimit ?? DEFAULT_EXPORT_LIMIT;
+  /**
+   * Builds the CSV. In server mode every row option but `page` first fetches
+   * the pages it needs; `signal` cancels the requests and the build.
+   */
+  const buildExport = useCallback(
+    async (
+      options: ExportCsvOptions | undefined,
+      run: { signal?: AbortSignal; onProgress?: (done: number, of: number) => void } = {},
+    ): Promise<CsvResult> => {
+      const which = options?.rows ?? 'view';
+      let fetched: FetchedAll | undefined;
+      if (server && which !== 'page') {
+        if (!fetchRows) throw new Error('Exporting in server mode needs `fetchRows`');
+        fetched = await fetchAllRows({
+          fetchRows,
+          view: viewRef.current,
+          rows: which,
+          rowSelection: rowSelectionRef.current,
+          matching: matchingRef.current,
+          rowIdOf: (getRowId ?? ((_: unknown, i: number) => String(i))) as (r: any, i: number) => string,
+          limit: exportLimit,
+          signal: run.signal ?? new AbortController().signal,
+          onProgress: run.onProgress ?? (() => {}),
+        });
+      }
       const collected = collectExport(
         {
           table,
@@ -564,6 +592,7 @@ export function DataTable<TData extends RowData>(
           edits: editsRef.current,
           rowSelection: rowSelectionRef.current,
           nameOf,
+          records: fetched?.records,
         },
         options,
       );
@@ -572,11 +601,18 @@ export function DataTable<TData extends RowData>(
         columns: collected.columns,
         groupRow: collected.groupRow,
         protectFormulas: options?.protectFormulas,
+        signal: run.signal,
       });
-      return { csv, rowCount: collected.rows.length, unsavedEdits: collected.unsavedEdits };
+      return {
+        csv,
+        rowCount: collected.rows.length,
+        unsavedEdits: collected.unsavedEdits,
+        rowsLeftOut: fetched?.limited ? fetched.total - collected.rows.length : 0,
+      };
     },
-    [table, nameOf],
+    [table, nameOf, server, fetchRows, getRowId, exportLimit],
   );
+  const getCsv = useCallback((options?: ExportCsvOptions) => buildExport(options), [buildExport]);
   const ariaLabel = props['aria-label'];
   const exportCsv = useCallback(
     async (options?: ExportCsvOptions): Promise<CsvResult> => {
@@ -589,26 +625,79 @@ export function DataTable<TData extends RowData>(
 
   const [exporting, setExporting] = useState(false);
   const exportingRef = useRef(false);
+  /** The toolbar export's progress or outcome, shown beside the button. */
+  const [exportStatus, setExportStatus] = useState<ExportStatus | null>(null);
+  const exportAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => exportAbort.current?.abort(), []);
   const runExport = useCallback(
     async (rows: ExportRows) => {
       if (exportingRef.current) return;
       exportingRef.current = true;
       setExporting(true);
+      const abort = new AbortController();
+      exportAbort.current = abort;
+      const fetching = server && rows !== 'page';
+      setExportStatus(fetching ? { kind: 'exporting', done: 0, of: 0 } : null);
       // Cleared first so a repeat of the same message is still a change the live region announces.
       setAnnouncement('');
+      let refocus = false;
       try {
-        const { rowCount, unsavedEdits } = await exportCsv({ rows });
-        const what = `Exported ${rowCount.toLocaleString()} ${rowCount === 1 ? 'row' : 'rows'}`;
+        let lastShown = 0;
+        const result = await buildExport(
+          { rows },
+          {
+            signal: abort.signal,
+            onProgress: (done, of) => {
+              setExportStatus({ kind: 'exporting', done, of });
+              // Announce every 10% or so, not every page.
+              if (of && (done - lastShown) / of >= 0.1) {
+                lastShown = done;
+                setAnnouncement(`Exporting ${done.toLocaleString()} of ${of.toLocaleString()} rows`);
+              }
+            },
+          },
+        );
+        if (abort.signal.aborted) throw abort.signal.reason;
+        downloadCsv(result.csv, defaultFileName(ariaLabel));
+        const { rowCount, unsavedEdits, rowsLeftOut } = result;
+        let what = `Exported ${rowCount.toLocaleString()} ${rowCount === 1 ? 'row' : 'rows'}`;
+        if (rowsLeftOut) {
+          what = `Exported the first ${rowCount.toLocaleString()} of ${(rowCount + rowsLeftOut).toLocaleString()} rows`;
+          setExportStatus({ kind: 'limited', message: what });
+        } else setExportStatus(null);
         setAnnouncement(unsavedEdits ? `${what}, including ${changesText(unsavedEdits, 'unsaved')}` : what);
-      } catch {
-        setAnnouncement('Export failed');
+        refocus = fetching;
+      } catch (error) {
+        if (abort.signal.aborted) {
+          setExportStatus(null);
+          setAnnouncement('Export cancelled');
+        } else {
+          const message = error instanceof Error && error.message ? error.message : 'Export failed';
+          setExportStatus(fetching ? { kind: 'failed', message, rows } : null);
+          // Outside server mode the failure is the app's own export value code, as in 0.3.
+          setAnnouncement(fetching ? `Export failed: ${message}` : 'Export failed');
+        }
+        refocus = fetching;
       } finally {
         exportingRef.current = false;
+        exportAbort.current = null;
         setExporting(false);
       }
+      // The Cancel button is gone; focus goes back to Export once it is enabled again.
+      if (refocus && document.activeElement?.closest('.jdt-export-status')) exportRefocus.current = true;
     },
-    [exportCsv],
+    [buildExport, server, ariaLabel],
   );
+  const exportRefocus = useRef(false);
+  useEffect(() => {
+    if (exporting || !exportRefocus.current) return;
+    exportRefocus.current = false;
+    exportButtonRef.current?.focus();
+  }, [exporting]);
+  const cancelExport = useCallback(() => {
+    exportRefocus.current = true;
+    exportAbort.current?.abort();
+  }, []);
 
   // --- Row details ------------------------------------------------------
   const canExpandRef = useRef(canExpandRow);
@@ -783,7 +872,13 @@ export function DataTable<TData extends RowData>(
   }, [setMatching, setRowSelection]);
   // A new filter or search matches different rows: the selection of
   // "everything matching" no longer describes them, so it ends. Sorting keeps it.
+  const firstViewChange = useRef(true);
   useEffect(() => {
+    // A restored selection stands as given; only later changes end it.
+    if (firstViewChange.current) {
+      firstViewChange.current = false;
+      return;
+    }
     const all = matchingRef.current;
     if (!all) return;
     if (JSON.stringify(all.view) === JSON.stringify({ columnFilters, globalFilter })) return;
@@ -1536,8 +1631,12 @@ export function DataTable<TData extends RowData>(
               : undefined
           }
           exporter={
-            exportButton
+            exportButton && (!server || fetchRows)
               ? {
+                  status: exportStatus,
+                  onCancel: cancelExport,
+                  onRetry: (rows) => void runExport(rows),
+                  onDismiss: () => setExportStatus(null),
                   busy: exporting,
                   hasMenu: selectedCount > 0,
                   open: menu?.kind === 'export',
@@ -1867,8 +1966,9 @@ export function DataTable<TData extends RowData>(
       {menu?.kind === 'export' ? (
         <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu}>
           <ExportMenu
-            viewCount={filteredIds.length}
-            selectedCount={filteredIds.reduce((n, id) => (rowSelection[id] ? n + 1 : n), 0)}
+            viewCount={rowTotal}
+            // In server mode selected rows on other pages count too: the export fetches them.
+            selectedCount={server ? selectedCount : filteredIds.reduce((n, id) => (rowSelection[id] ? n + 1 : n), 0)}
             onPick={(rows) => {
               closeMenu(true);
               void runExport(rows);

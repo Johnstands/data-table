@@ -60,12 +60,19 @@ describe('server mode: select all matching', () => {
     header('age').click();
     await wait(40);
     expect(bar()!.textContent).toContain('All 21,090 matching rows selected');
+    // The live region moves on to "Loading rows" and the new count, so record everything it says.
+    const said: string[] = [];
+    const observer = new MutationObserver(() => said.push(status() ?? ''));
+    observer.observe(document.querySelector('[role="status"]')!, { subtree: true, childList: true, characterData: true });
     const search = document.querySelector<HTMLInputElement>('.jdt-toolbar input')!;
     search.focus();
     const { userEvent } = await import('vitest/browser');
     await userEvent.keyboard('Person 1');
-    await expect.poll(() => bar()?.textContent ?? '').toContain('Selection cleared because the filters changed');
-    expect(status()).toContain('cleared');
+    await expect
+      .poll(() => bar()?.textContent ?? '', { timeout: 3000 })
+      .toContain('Selection cleared because the filters changed');
+    observer.disconnect();
+    expect(said.some((t) => t.includes('cleared'))).toBe(true);
     expect(toolbar()).not.toContain('selected');
     void screen;
   });

@@ -31,7 +31,7 @@ import {
   type Ref,
 } from 'react';
 import { LiveRegion } from './a11y/LiveRegion';
-import type { ServerView } from './server/types';
+import type { SelectAllMatching, ServerView } from './server/types';
 import { useServerRows } from './server/useServerRows';
 import { useFocusController, type ActiveCell } from './a11y/useFocusController';
 import type { ColumnType, DataTableColumnMeta } from './engine/columnMeta';
@@ -298,6 +298,11 @@ export function DataTable<TData extends RowData>(
     props.rowSelection,
     props.initialRowSelection ?? EMPTY_SELECTION,
     props.onRowSelectionChange,
+  );
+  const [matching, setMatching] = useControllableState<SelectAllMatching | null>(
+    props.selectAllMatching,
+    props.initialSelectAllMatching ?? null,
+    props.onSelectAllMatchingChange,
   );
   const [pagination, setPagination] = useControllableState(
     props.pagination,
@@ -692,9 +697,32 @@ export function DataTable<TData extends RowData>(
     },
     [table],
   );
+  const matchingRef = useRef(matching);
+  matchingRef.current = matching;
+  /** With every matching row selected, ticking and unticking edit the excluded ids. */
+  const setExcluded = useCallback(
+    (ids: readonly string[], selected: boolean) =>
+      setMatching((prev) => {
+        if (!prev) return prev;
+        const excluded = new Set(prev.excluded);
+        for (const id of ids) {
+          if (selected) excluded.delete(id);
+          else excluded.add(id);
+        }
+        return { ...prev, excluded: [...excluded] };
+      }),
+    [setMatching],
+  );
   const toggleRow = useCallback(
     (rowId: string, range: boolean) => {
       if (!canSelect(rowId)) return;
+      const all = matchingRef.current;
+      if (all) {
+        const ids = range ? rangeOf(filteredIdsRef.current, anchorRef.current, rowId).filter(canSelect) : [rowId];
+        setExcluded(ids, all.excluded.includes(rowId));
+        anchorRef.current = rowId;
+        return;
+      }
       setRowSelection((prev) => {
         if (selectionMode === 'single') return prev[rowId] ? {} : { [rowId]: true };
         const value = !prev[rowId];
@@ -703,24 +731,73 @@ export function DataTable<TData extends RowData>(
       });
       anchorRef.current = rowId;
     },
-    [selectionMode, canSelect, setRowSelection],
+    [selectionMode, canSelect, setRowSelection, setExcluded],
   );
   const toggleAll = useCallback(() => {
     const ids = filteredIdsRef.current.filter(canSelect);
+    const all = matchingRef.current;
+    if (all) {
+      const excluded = new Set(all.excluded);
+      setExcluded(ids, ids.some((id) => excluded.has(id)));
+      return;
+    }
     setRowSelection((prev) => {
       const next = setRows(prev, ids, !allSelected(prev, ids));
       setAnnouncement(`${Object.keys(next).length.toLocaleString()} rows selected`);
       return next;
     });
-  }, [canSelect, setRowSelection]);
-  const allState = useMemo(
-    () => (selectionOn ? allStateOf(rowSelection, filteredIds) : 'none'),
-    [selectionOn, rowSelection, filteredIds],
-  );
+  }, [canSelect, setRowSelection, setExcluded]);
+  // What the checkboxes show. With every matching row selected, a row is
+  // selected unless excluded; only the loaded page needs to be spelled out.
+  const shownSelection = useMemo<RowSelectionState>(() => {
+    if (!matching) return rowSelection;
+    const excluded = new Set(matching.excluded);
+    const out: RowSelectionState = {};
+    for (const id of filteredIds) if (!excluded.has(id)) out[id] = true;
+    return out;
+  }, [matching, rowSelection, filteredIds]);
+  // In server mode the header checkbox speaks for the page alone: other pages'
+  // selections are invisible here, so they can't make it read "some".
+  const allState = useMemo(() => {
+    if (!selectionOn) return 'none';
+    if (!server) return allStateOf(rowSelection, filteredIds);
+    const on = filteredIds.reduce((n, id) => (shownSelection[id] ? n + 1 : n), 0);
+    return on === 0 ? 'none' : on === filteredIds.length ? 'all' : 'some';
+  }, [selectionOn, server, rowSelection, shownSelection, filteredIds]);
   const selectionApi = useMemo<SelectionApi | null>(
-    () => (selectionOn ? { mode: selectionMode!, selection: rowSelection, toggle: toggleRow, allState, toggleAll } : null),
-    [selectionOn, selectionMode, rowSelection, toggleRow, allState, toggleAll],
+    () => (selectionOn ? { mode: selectionMode!, selection: shownSelection, toggle: toggleRow, allState, toggleAll } : null),
+    [selectionOn, selectionMode, shownSelection, toggleRow, allState, toggleAll],
   );
+
+  // --- Select all matching (server mode) ----------------------------------
+  const canMatchAll = server && selectionMode === 'multiple';
+  const [matchingNote, setMatchingNote] = useState<string | null>(null);
+  const selectAllMatching = useCallback(() => {
+    setMatching({ view: { columnFilters, globalFilter }, excluded: [] });
+    setAnnouncement(`All ${serverTotal.toLocaleString()} matching rows selected`);
+  }, [setMatching, columnFilters, globalFilter, serverTotal]);
+  const clearSelection = useCallback(() => {
+    setMatching(null);
+    setRowSelection(EMPTY_SELECTION);
+    setAnnouncement('Selection cleared');
+  }, [setMatching, setRowSelection]);
+  // A new filter or search matches different rows: the selection of
+  // "everything matching" no longer describes them, so it ends. Sorting keeps it.
+  useEffect(() => {
+    const all = matchingRef.current;
+    if (!all) return;
+    if (JSON.stringify(all.view) === JSON.stringify({ columnFilters, globalFilter })) return;
+    setMatching(null);
+    setRowSelection(EMPTY_SELECTION);
+    setMatchingNote('Selection cleared because the filters changed');
+    setAnnouncement('Selection of all matching rows cleared because the filters changed');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [columnFilters, globalFilter]);
+  useEffect(() => {
+    if (!matchingNote) return;
+    const timer = setTimeout(() => setMatchingNote(null), 4000);
+    return () => clearTimeout(timer);
+  }, [matchingNote]);
   // Rows that leave the data leave the selection. In server mode a row off this page still exists.
   useEffect(() => {
     if (server || !Object.keys(rowSelection).length) return;
@@ -1372,7 +1449,14 @@ export function DataTable<TData extends RowData>(
         : filteredCount === 0
           ? 'no-match'
           : null;
-  const selectedCount = selectionOn ? Object.keys(rowSelection).length : 0;
+  const selectedCount = !selectionOn
+    ? 0
+    : matching
+      ? Math.max(0, serverTotal - matching.excluded.length)
+      : Object.keys(rowSelection).length;
+  const pageAllSelected = allState === 'all' && filteredIds.length > 0;
+  const showMatchingBar =
+    canMatchAll && (!!matching || !!matchingNote || (pageAllSelected && serverTotal > filteredIds.length));
 
   // Group header rows: one per level above the leaf headers. Columns outside
   // any group get no cell (TanStack's placeholders). A group whose columns sit
@@ -1466,6 +1550,30 @@ export function DataTable<TData extends RowData>(
               : undefined
           }
         />
+      ) : null}
+      {showMatchingBar ? (
+        <div className="jdt-select-bar">
+          {matching ? (
+            <>
+              <span>
+                All {serverTotal.toLocaleString()} matching rows selected
+                {matching.excluded.length ? `, ${matching.excluded.length.toLocaleString()} excluded` : ''}
+              </span>
+              <button type="button" className="jdt-button" data-variant="subtle" onClick={clearSelection}>
+                Clear selection
+              </button>
+            </>
+          ) : matchingNote ? (
+            <span>{matchingNote}</span>
+          ) : (
+            <>
+              <span>All {filteredIds.length.toLocaleString()} rows on this page are selected.</span>
+              <button type="button" className="jdt-button" data-variant="subtle" onClick={selectAllMatching}>
+                Select all {serverTotal.toLocaleString()} matching rows
+              </button>
+            </>
+          )}
+        </div>
       ) : null}
       <ExpandContext.Provider value={expandApi}>
       <SelectionContext.Provider value={selectionApi}>
@@ -1573,7 +1681,7 @@ export function DataTable<TData extends RowData>(
                 if (!row) return null;
                 const cells = row.getAllCells() as any[];
                 const isActiveRow = activeRowId === row.id;
-                const selected = selectionOn ? !!rowSelection[row.id] : undefined;
+                const selected = selectionOn ? !!shownSelection[row.id] : undefined;
                 const rowEdits = editing.on ? editing.edits[row.id] : undefined;
                 return (
                   <div

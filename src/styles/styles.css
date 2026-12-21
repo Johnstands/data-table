@@ -1150,3 +1150,13 @@
 .jdt-menu-message[role='alert'] {
   color: var(--jdt-danger);
 }
+.jdt-select-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 6px 12px;
+  border-radius: var(--jdt-radius-sm, 6px);
+  background: color-mix(in srgb, var(--jdt-accent) 9%, transparent);
+  font-size: 0.875em;
+}

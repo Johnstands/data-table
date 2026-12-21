@@ -2,7 +2,7 @@ import type { CellEditsState } from './editing/editState';
 import type { CellChange, EditMode, SaveEditsResult } from './editing/types';
 import type { CsvResult, ExportCsvOptions } from './export/types';
 import type { ExpandedState } from './details/expanded';
-import type { FetchRows } from './server/types';
+import type { FetchRows, SelectAllMatching } from './server/types';
 import type {
   ColumnDef,
   ColumnFiltersState,
@@ -182,6 +182,14 @@ export interface DataTableProps<TData extends RowData> {
   rowSelection?: RowSelectionState;
   onRowSelectionChange?: (selection: RowSelectionState) => void;
   initialRowSelection?: RowSelectionState;
+  /**
+   * Server mode: every row matching the view is selected, minus `excluded`.
+   * Set when the user picks "Select all N matching rows"; null otherwise. A
+   * sort change keeps it, a filter or search change clears it.
+   */
+  selectAllMatching?: SelectAllMatching | null;
+  onSelectAllMatchingChange?: (value: SelectAllMatching | null) => void;
+  initialSelectAllMatching?: SelectAllMatching | null;
 
   /** Split the rows into pages with a footer to move between them. Off by default; virtual scrolling still applies within a page. */
   paginated?: boolean;

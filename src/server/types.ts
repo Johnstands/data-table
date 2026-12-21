@@ -23,3 +23,14 @@ export interface ServerPage<TData> {
 
 /** Fetches one page of the view. Abort work when `signal` aborts: the user has moved on. */
 export type FetchRows<TData> = (view: ServerView, context: { signal: AbortSignal }) => Promise<ServerPage<TData>>;
+
+/**
+ * Every row matching a view is selected, in server mode, where the grid holds
+ * only one page. `view` is the filters and search the selection matched;
+ * `excluded` lists the ids the user unticked since. The app acts on
+ * "everything matching `view`, except `excluded`" in its own query.
+ */
+export interface SelectAllMatching {
+  view: { columnFilters: ColumnFiltersState; globalFilter: string };
+  excluded: string[];
+}

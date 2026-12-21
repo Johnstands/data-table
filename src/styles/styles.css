@@ -1137,3 +1137,16 @@
   border-radius: 4px;
   background: var(--jdt-hover);
 }
+.jdt-option-count {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--jdt-muted);
+  font-variant-numeric: tabular-nums;
+}
+.jdt-menu-message {
+  margin: 8px 0;
+  color: var(--jdt-muted);
+}
+.jdt-menu-message[role='alert'] {
+  color: var(--jdt-danger);
+}

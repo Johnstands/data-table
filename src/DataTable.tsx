@@ -34,7 +34,7 @@ import { LiveRegion } from './a11y/LiveRegion';
 import type { ServerView } from './server/types';
 import { useServerRows } from './server/useServerRows';
 import { useFocusController, type ActiveCell } from './a11y/useFocusController';
-import type { DataTableColumnMeta } from './engine/columnMeta';
+import type { ColumnType, DataTableColumnMeta } from './engine/columnMeta';
 import { startBackgroundSearchBuild } from './engine/backgroundSearch';
 import { detectColumnTypes, prepareColumns } from './engine/columns';
 import { distinctValues } from './engine/distinct';
@@ -58,6 +58,7 @@ import { EmptyState } from './layout/EmptyState';
 import { GroupHeaderCell, HeaderCell } from './layout/HeaderCell';
 import { OverflowTooltip } from './layout/OverflowTooltip';
 import { LoadBar, LoadFailed, PlaceholderRows } from './layout/LoadBar';
+import { ServerChecklist } from './filtering/ServerChecklist';
 import { Pager } from './layout/Pager';
 import { ExportMenu, Toolbar } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
@@ -161,6 +162,8 @@ function metaOf(column: AnyColumn | undefined): DataTableColumnMeta | undefined 
 
 const EMPTY_EXPANDED: ExpandedState = {};
 const NO_DATA: never[] = [];
+/** The quick search's pause in server mode, where each search is a request. */
+const SERVER_SEARCH_DELAY_MS = 300;
 const NO_POSITIONS: number[] = [];
 const NO_IDS: string[] = [];
 const NO_ROWS: Record<string, any> = {};
@@ -318,11 +321,27 @@ export function DataTable<TData extends RowData>(
     }),
     [pagination.pageIndex, pagination.pageSize, sorting, columnFilters, globalFilter],
   );
+  // What the app receives: each filter also says its column's type, so the
+  // app's query can compare numbers and dates correctly. Added at send time.
+  const withFilterTypes = useCallback(
+    (v: ServerView): ServerView =>
+      v.columnFilters.length
+        ? {
+            ...v,
+            columnFilters: v.columnFilters.map((f) => {
+              const type = typesRef.current[f.id];
+              const value = f.value as Record<string, unknown> | null;
+              return type && value && typeof value === 'object' ? { ...f, value: { ...value, type } } : f;
+            }),
+          }
+        : v,
+    [],
+  );
   const resetPage = useCallback(
     (pageIndex: number) => setPagination((prev) => (prev.pageIndex === pageIndex ? prev : { ...prev, pageIndex })),
     [setPagination],
   );
-  const serverRows = useServerRows(fetchRows, view, resetPage);
+  const serverRows = useServerRows(fetchRows, view, resetPage, withFilterTypes);
   const data: TData[] = fetchRows ? serverRows.rows : (dataProp ?? NO_DATA);
   /** Rows matching the view in server mode, as the app reports them. */
   const serverTotal = fetchRows ? serverRows.total : (props.rowCount ?? 0);
@@ -347,10 +366,19 @@ export function DataTable<TData extends RowData>(
     if (selectionOn) own.push(selectionColumn());
     return own.length ? [...own, ...(columns as any[])] : (columns as any[]);
   }, [columns, selectionOn, detailsOn]);
+  // In server mode each page is a different sample, so types are detected
+  // once, from the first page with rows, and kept: a column's filter and
+  // sort never change between pages.
+  const lockedTypes = useRef<{ columns: unknown; types: Record<string, ColumnType> } | null>(null);
   const [types, typesKey] = useMemo(() => {
+    const locked = lockedTypes.current;
+    if (server && locked && locked.columns === allColumns) return [locked.types, JSON.stringify(locked.types)] as const;
     const detected = detectColumnTypes(allColumns, data);
+    if (server && data.length) lockedTypes.current = { columns: allColumns, types: detected };
     return [detected, JSON.stringify(detected)] as const;
-  }, [allColumns, data]);
+  }, [allColumns, data, server]);
+  const typesRef = useRef(types);
+  typesRef.current = types;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const prepared = useMemo(() => prepareColumns(allColumns, types, editOverlay), [allColumns, typesKey, editOverlay]);
 
@@ -1321,7 +1349,7 @@ export function DataTable<TData extends RowData>(
   const filterMeta = metaOf(filterCol);
   const menuValues = useMemo(
     () =>
-      filterCol && filterMeta?.filter === 'checklist'
+      filterCol && filterMeta?.filter === 'checklist' && !server
         ? distinctValues(table.getCoreRowModel().rows as any, filterCol.id, filterMeta.type ?? 'text')
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1399,6 +1427,7 @@ export function DataTable<TData extends RowData>(
           search={globalFilter}
           onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
+          searchDelay={props.searchDelay ?? (server ? SERVER_SEARCH_DELAY_MS : undefined)}
           filtered={filtered}
           shownRows={server ? serverTotal : filteredCount}
           totalRows={server ? undefined : totalRows}
@@ -1650,7 +1679,25 @@ export function DataTable<TData extends RowData>(
           getAnchor={getMenuAnchor}
           onClose={closeMenu}
         >
-          {filterMeta.filter === 'checklist' ? (
+          {filterMeta.filter === 'checklist' && server ? (
+            filterMeta.filterValues ? (
+              <ServerChecklist
+                label={nameOf(filterCol.id)}
+                source={filterMeta.filterValues}
+                value={filterCol.getFilterValue()}
+                menuId={menuId}
+                onChange={(value) => filterCol.setFilterValue(value)}
+              />
+            ) : (
+              // Without app-supplied values there is nothing to list: the column filters as text.
+              <ConditionsFilter
+                kind="text"
+                label={nameOf(filterCol.id)}
+                value={filterCol.getFilterValue()}
+                onChange={(value) => filterCol.setFilterValue(value)}
+              />
+            )
+          ) : filterMeta.filter === 'checklist' ? (
             <ChecklistFilter
               label={nameOf(filterCol.id)}
               values={menuValues}

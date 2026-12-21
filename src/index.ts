@@ -1,5 +1,5 @@
 export { createColumnHelper, dataTableFeatures, type DataTableFeatures } from './engine/features';
-export type { ColumnType, DataTableColumnMeta, FilterType } from './engine/columnMeta';
+export type { ColumnType, DataTableColumnMeta, FilterType, FilterValueOption, FilterValuesSource } from './engine/columnMeta';
 export {
   FILTER_STATE_VERSION,
   isConditionsFilterValue,

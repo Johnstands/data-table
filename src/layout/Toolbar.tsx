@@ -9,6 +9,8 @@ interface ToolbarProps {
   onSearch: (value: string) => void;
   placeholder: string;
   filtered: boolean;
+  /** Milliseconds the search waits after typing stops before it applies. */
+  searchDelay?: number;
   shownRows: number;
   /** Unfiltered row count; unknown in server mode, where the note gives just the matching count. */
   totalRows?: number;
@@ -44,7 +46,7 @@ interface ToolbarProps {
 }
 
 export function Toolbar(p: ToolbarProps) {
-  const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey);
+  const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
   return (
     <div className="jdt-toolbar">
       <input

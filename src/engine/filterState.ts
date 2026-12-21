@@ -3,6 +3,8 @@
  * user's view and a later server mode can turn it into a query. `v` versions
  * the shape; readers reject versions they do not know.
  */
+import type { ColumnType } from './columnMeta';
+
 export const FILTER_STATE_VERSION = 1;
 
 export type TextOperator =
@@ -41,6 +43,8 @@ export interface FilterCondition {
 /** A text, number or date filter: one or two conditions joined by AND or OR. */
 export interface ConditionsFilterValue {
   v: typeof FILTER_STATE_VERSION;
+  /** The column's type. Added to filters in a server-mode view so the app's query can compare correctly. */
+  type?: ColumnType;
   kind: 'conditions';
   join: 'and' | 'or';
   conditions: FilterCondition[];
@@ -53,6 +57,8 @@ export interface ConditionsFilterValue {
  */
 export interface SetFilterValue {
   v: typeof FILTER_STATE_VERSION;
+  /** The column's type. Added to filters in a server-mode view so the app's query can compare correctly. */
+  type?: ColumnType;
   kind: 'set';
   mode: 'include' | 'exclude';
   values: ChecklistValue[];

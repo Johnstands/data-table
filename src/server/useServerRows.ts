@@ -40,6 +40,8 @@ export function useServerRows<TData>(
   fetchRows: FetchRows<TData> | undefined,
   view: ServerView,
   resetPage: (pageIndex: number) => void,
+  /** Adds details to the view sent to the app, such as each filter's column type. */
+  prepare?: (view: ServerView) => ServerView,
 ): ServerRows<TData> {
   const [state, setState] = useState<{ rows: TData[]; total: number; loaded: boolean }>({
     rows: NO_ROWS,
@@ -55,6 +57,9 @@ export function useServerRows<TData>(
   const controller = useRef<AbortController | null>(null);
   const fetchRef = useRef(fetchRows);
   fetchRef.current = fetchRows;
+  // Applied only to what is sent, so details it adds never trigger a fetch.
+  const prepareRef = useRef(prepare);
+  prepareRef.current = prepare;
   const resetRef = useRef(resetPage);
   resetRef.current = resetPage;
 
@@ -77,7 +82,7 @@ export function useServerRows<TData>(
     controller.current = abort;
     const id = ++latest.current;
     setLoading(true);
-    fetcher(wanted, { signal: abort.signal }).then(
+    fetcher(prepareRef.current ? prepareRef.current(wanted) : wanted, { signal: abort.signal }).then(
       (page) => {
         if (id !== latest.current) return;
         setState({ rows: page.rows, total: page.total, loaded: true });

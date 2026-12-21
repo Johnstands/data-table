@@ -135,6 +135,11 @@ export interface DataTableProps<TData extends RowData> {
   /** Show the toolbar with the quick search and "Clear all". Defaults to true. */
   toolbar?: boolean;
   searchPlaceholder?: string;
+  /**
+   * Milliseconds the quick search waits after typing stops before it applies.
+   * Defaults to 150, or 300 in server mode, where each search is a request.
+   */
+  searchDelay?: number;
   /** Shown when `data` is empty. `null` hides it. */
   emptyState?: ReactNode;
   /** Shown when filters leave no rows. `null` hides it. */

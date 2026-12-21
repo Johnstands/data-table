@@ -701,10 +701,11 @@
 /* Row details: the chevron, and a panel under its row. */
 .jdt-expand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   margin: 0;
   padding: 0;
   border: 0;

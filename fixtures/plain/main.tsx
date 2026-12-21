@@ -15,5 +15,14 @@ createRoot(document.getElementById('root')!).render(
   <div style={{ width: 800, padding: 16 }}>
     <h1 id="host-probe" style={{ fontSize: 20 }}>Host heading</h1>
     <DataTable aria-label="Fixture" columns={columns} data={data} getRowId={(r) => r.id} height={300} />
+      <DataTable
+        aria-label="Details fixture"
+        columns={columns}
+        data={data}
+        getRowId={(r) => r.id}
+        height={300}
+        initialExpanded={{ r0: true }}
+        renderDetail={(r) => <div className="host-detail">Details for {r.name}</div>}
+      />
   </div>,
 );

@@ -359,8 +359,10 @@ export function useFocusController(o: Options) {
         setInside(false);
         return;
       }
-      // Focus landed on a control inside a cell.
-      if (pointerDown.current) {
+      // Focus landed on a control inside a cell. Inside a panel's content that
+      // panel is the active spot however focus got there, so closing it brings
+      // focus back to its row.
+      if (pointerDown.current || cell.colId === PANEL_COLUMN_ID) {
         // A click: make that cell active and work inside it.
         setActive(cell);
         setInside(true);

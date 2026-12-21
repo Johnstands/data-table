@@ -26,6 +26,7 @@ describe('row details', () => {
   it('opens a panel under its row and pushes the next row down (AE12)', async () => {
     await renderGrid({ renderDetail: () => <Box height={120} /> });
     expect(chevron('p1')!.getAttribute('aria-expanded')).toBe('false');
+    expect(chevron('p1')!.getBoundingClientRect().width).toBe(20);
     chevron('p1')!.click();
     await wait(60);
     const p = panel('p1')!;
@@ -249,6 +250,6 @@ describe('row details', () => {
     const p = panel('p3')!;
     expect(p.getAttribute('role')).toBe('gridcell');
     expect(p.getAttribute('aria-colspan')).toBe(String(personColumns.length + 1));
-    expect(p.getAttribute('aria-label')).toBe('Details for Person 3');
+    expect(p.closest('[role="row"]')!.getAttribute('aria-label')).toBe('Details for Person 3');
   });
 });

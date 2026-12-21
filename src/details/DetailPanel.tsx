@@ -49,6 +49,7 @@ export function DetailPanel(p: Props) {
     <div
       role="row"
       className="jdt-detail-row"
+      aria-label={p.label}
       aria-rowindex={p.hidden ? undefined : p.rowIndex}
       aria-hidden={p.hidden || undefined}
       data-hidden={p.hidden || undefined}
@@ -60,7 +61,6 @@ export function DetailPanel(p: Props) {
         id={p.id}
         className="jdt-detail"
         aria-colspan={p.colCount}
-        aria-label={p.label}
         tabIndex={p.isActive ? 0 : -1}
         data-jdt-cell=""
         data-jdt-panel=""

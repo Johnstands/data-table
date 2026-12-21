@@ -3,7 +3,7 @@ import type { DataTableColumnMeta } from '../engine/columnMeta';
 import { ChevronIcon } from '../layout/icons';
 import { EXPAND_COLUMN_ID, type ExpandedState } from './expanded';
 
-export const EXPAND_COLUMN_WIDTH = 40;
+export const EXPAND_COLUMN_WIDTH = 44;
 
 export interface ExpandApi {
   expanded: ExpandedState;

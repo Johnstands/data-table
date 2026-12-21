@@ -18,6 +18,15 @@ createRoot(document.getElementById('root')!).render(
     <div style={{ width: 800, padding: 16 }}>
       <Title id="host-probe" order={3}>Host heading</Title>
       <DataTable aria-label="Fixture" columns={columns} data={data} getRowId={(r) => r.id} height={300} />
+      <DataTable
+        aria-label="Details fixture"
+        columns={columns}
+        data={data}
+        getRowId={(r) => r.id}
+        height={300}
+        initialExpanded={{ r0: true }}
+        renderDetail={(r) => <div className="host-detail">Details for {r.name}</div>}
+      />
     </div>
   </MantineProvider>,
 );

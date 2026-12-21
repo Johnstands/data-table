@@ -248,3 +248,34 @@ panel's content is only rendered again when its record changes, not on every
 scroll frame. Single runs vary: in one of two benchmark runs the slowest of
 the three nested-grid scrolls reached 378 ms.
 
+
+## Server mode (0.5): grids not in server mode
+
+Server mode adds no benchmark of its own: with `fetchRows` the grid runs none
+of its row models, and what it waits on is the app's server. What matters is
+that grids *not* in server mode are unchanged (R123). Every benchmark ran on a
+production build of this branch and of `main` (`59ec9fe`) on 2026-12-21, one
+after the other on an otherwise idle machine, same laptop and 4× slowdown.
+Times in milliseconds.
+
+| Action | `main` | 0.5 branch |
+|---|---:|---:|
+| Engine: first sort, text (cold) | 419 | 413 |
+| Engine: multi-sort, church then age | 450 | 448 |
+| Engine: checklist values, 2,000 churches | 499 | 500 |
+| Engine: replace all data, then sort (median of 3) | 759 | 759 |
+| Grid: first sort, text (cold) | 566 | 608 |
+| Grid: multi-sort, church then age | 614 | 621 |
+| Grid: replace all data, then sort (median of 3) | 864 | 902 |
+| Select all 100,000 rows | 460 | 475 |
+| Editing: app refetches every row, shown (median of 3) | 758 | 790 |
+| Row details: Expand all on 100,000 rows (median of 3) | 130 | 126 |
+| Export: view of 100,000 × 20 (median of 3) | 1,201 | 1,206 |
+
+Every gate that passes on `main` passes on the branch, except one that fails
+on both by chance. The two scroll benchmarks keep every frame under 50 ms only
+some of the time on this machine, on either branch. In 16 alternating runs of
+`scroll.bench.ts` each, at least one of its two tests saw a frame over 50 ms in
+11 runs of the branch and 7 runs of `main`. The slow frames were 50–64 ms on
+both, and `main` had the single worst run (14 slow frames). The export
+benchmark misses its 1,000 ms target on both, as it has since 0.3.

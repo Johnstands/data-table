@@ -10,6 +10,7 @@ stand-in for "an ordinary laptop". There are three benchmarks:
 - `columns.bench.ts` times selecting all rows, dragging a column edge, and scrolling sideways past pinned columns.
 - `editing.bench.ts` times opening an editor, saving and moving down, a save that reloads one row, and a full refetch, on a sorted, editable grid.
 - `details.bench.ts` scrolls 100,000 rows with 1,000 row-detail panels open (every 100th row) at 6,000 px/s, once with simple panels and once with a small grid in each, then times Expand all and checks the last row is still reachable. Each action runs three times on a fresh grid and reports the median.
+- `motion.bench.ts` (0.6) opens one row's details with motion off and on, checks every row is at the same final offset either way (the slide is only visual), then scrolls fast from mid-slide and checks no grid animation is still running after the first scroll frame. The longest frame for each is reported, not gated. On 2026-12-22 at 4× slowdown: 54 ms off, 53 ms on, no animation running while scrolling.
 
 Every gated action must finish in under 1,000 ms, and scrolling must never
 paint a blank row or take a frame over 50 ms. A production build matters: React's development build alone pushes

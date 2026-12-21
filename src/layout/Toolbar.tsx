@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { changesText } from '../editing/editState';
+import { duration, QUICK_MS, useMotion } from '../motion/motion';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
 import type { ExportRows } from '../export/types';
 import { onMenuKeys } from './menuKeys';
@@ -52,6 +54,22 @@ interface ToolbarProps {
 
 export function Toolbar(p: ToolbarProps) {
   const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
+  // With motion on, the Save bar stays a moment after the last edit is saved
+  // or discarded, inert, so it can fade out.
+  const motion = useMotion();
+  const [lastEdits, setLastEdits] = useState(p.edits);
+  const [closingEdits, setClosingEdits] = useState<ToolbarProps['edits']>(undefined);
+  if (p.edits !== lastEdits) {
+    setLastEdits(p.edits);
+    setClosingEdits(!p.edits && lastEdits && motion.on ? lastEdits : undefined);
+  }
+  useEffect(() => {
+    if (!closingEdits) return;
+    const timer = setTimeout(() => setClosingEdits(undefined), duration(QUICK_MS, motion.root()));
+    return () => clearTimeout(timer);
+  }, [closingEdits, motion]);
+  const edits = p.edits ?? closingEdits;
+  const editsClosing = !p.edits && !!closingEdits;
   return (
     <div className="jdt-toolbar">
       <input
@@ -67,23 +85,29 @@ export function Toolbar(p: ToolbarProps) {
         }}
       />
       <div className="jdt-toolbar-end">
-        {p.edits ? (
-          <div className="jdt-edit-bar" role="group" aria-label="Unsaved changes">
-            <span className="jdt-edit-note" data-saving={p.edits.saving || undefined}>
-              {p.edits.saving
+        {edits ? (
+          <div
+            className="jdt-edit-bar"
+            role="group"
+            aria-label="Unsaved changes"
+            data-closing={editsClosing ? '' : undefined}
+            inert={editsClosing || undefined}
+          >
+            <span className="jdt-edit-note" data-saving={edits.saving || undefined}>
+              {edits.saving
                 ? 'Saving…'
-                : changesText(p.edits.count, 'unsaved')}
+                : changesText(edits.count, 'unsaved')}
             </span>
             <button
-              ref={p.edits.discardButtonRef}
+              ref={edits.discardButtonRef}
               type="button"
               className="jdt-button"
               data-variant="subtle"
               data-menu-toggle=""
               aria-haspopup="dialog"
-              aria-expanded={p.edits.discardOpen}
-              disabled={p.edits.saving}
-              onClick={p.edits.onDiscard}
+              aria-expanded={edits.discardOpen}
+              disabled={edits.saving}
+              onClick={edits.onDiscard}
             >
               Discard
             </button>
@@ -91,8 +115,8 @@ export function Toolbar(p: ToolbarProps) {
               type="button"
               className="jdt-button"
               data-variant="primary"
-              disabled={p.edits.saving || p.edits.count === 0}
-              onClick={p.edits.onSave}
+              disabled={edits.saving || edits.count === 0}
+              onClick={edits.onSave}
             >
               Save
             </button>

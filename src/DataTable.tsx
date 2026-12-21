@@ -98,7 +98,7 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
-import { MotionContext, useMotionController } from './motion/motion';
+import { duration, MotionContext, QUICK_MS, useMotionController } from './motion/motion';
 import { useReducedMotion } from './motion/useReducedMotion';
 
 /** Row and header heights per density, in pixels. The CSS reads them from inline variables. */
@@ -787,7 +787,30 @@ export function DataTable<TData extends RowData>(
   );
 
   const [menu, setMenu] = useState<Menu>(null);
-  const menuColId = menu && 'colId' in menu ? menu.colId : null;
+  // With motion on, a menu that just closed stays mounted for its fade-out,
+  // inert, and is drawn from `shownMenu`. Opening the same menu again picks up
+  // the same element, so its transition reverses instead of starting over.
+  const [closingMenu, setClosingMenu] = useState<Menu>(null);
+  const [lastMenu, setLastMenu] = useState<Menu>(menu);
+  if (menu !== lastMenu) {
+    setLastMenu(menu);
+    setClosingMenu(!menu && lastMenu && motionOn ? lastMenu : null);
+  }
+  useEffect(() => {
+    if (!closingMenu) return;
+    const timer = setTimeout(() => setClosingMenu(null), duration(QUICK_MS, rootRef.current));
+    const stop = motionCtl.onUserScroll(() => setClosingMenu(null));
+    return () => {
+      clearTimeout(timer);
+      stop();
+    };
+  }, [closingMenu, motionCtl]);
+  const shownMenu = menu ?? closingMenu;
+  const menuClosing = !menu && !!closingMenu;
+  const shownMenuKey = shownMenu ? `${shownMenu.kind}:${'colId' in shownMenu ? shownMenu.colId : ''}` : '';
+  const shownMenuRef = useRef(shownMenu);
+  shownMenuRef.current = shownMenu;
+  const menuColId = shownMenu && 'colId' in shownMenu ? shownMenu.colId : null;
   const discardButtonRef = useRef<HTMLButtonElement>(null);
   const menuColIndex = menuColId ? colIds.indexOf(menuColId) : -1;
 
@@ -1470,7 +1493,7 @@ export function DataTable<TData extends RowData>(
 
   // Built only while the Columns list is open, not on every scroll frame.
   const chooserColumns =
-    menu?.kind === 'columns'
+    shownMenu?.kind === 'columns'
       ? fullOrder()
           .filter((id) => !isBuiltInColumn(id))
           .map((id) => {
@@ -1481,15 +1504,19 @@ export function DataTable<TData extends RowData>(
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const columnsButton = useMemo(() => table.getAllLeafColumns().some((c) => !isBuiltInColumn(c.id) && c.getCanHide()), [table, prepared]);
 
+  // Keyed on which menu is shown, not on the state object, so a closing menu
+  // and the same menu opened again keep one anchor and one popover.
   const getMenuAnchor = useCallback(() => {
-    if (!menu) return null;
-    if (menu.kind === 'columns') return columnsButtonRef.current;
-    if (menu.kind === 'discard') return discardButtonRef.current;
-    if (menu.kind === 'export') return exportButtonRef.current;
+    const shown = shownMenuRef.current;
+    if (!shown) return null;
+    if (shown.kind === 'columns') return columnsButtonRef.current;
+    if (shown.kind === 'discard') return discardButtonRef.current;
+    if (shown.kind === 'export') return exportButtonRef.current;
     return (
-      gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(menu.colId)}"]`) ?? null
+      gridRef.current?.querySelector<HTMLElement>(`[data-header="true"][data-col-id="${CSS.escape(shown.colId)}"]`) ?? null
     );
-  }, [menu]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownMenuKey]);
 
   const rootStyle = useMemo(() => {
     const style: Record<string, string | number> = {
@@ -1552,7 +1579,7 @@ export function DataTable<TData extends RowData>(
   const activeRowId = focus.active?.rowId;
   const activeColId = focus.active?.colId;
 
-  const filterCol = menu?.kind === 'filter' ? (table.getColumn(menu.colId) as AnyColumn | undefined) : undefined;
+  const filterCol = shownMenu?.kind === 'filter' ? (table.getColumn(shownMenu.colId) as AnyColumn | undefined) : undefined;
   const filterMeta = metaOf(filterCol);
   const menuValues = useMemo(
     () =>
@@ -1562,7 +1589,7 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filterCol, filterMeta, data],
   );
-  const columnMenuState = menu?.kind === 'column' ? menuStateFor(menu.colId) : null;
+  const columnMenuState = shownMenu?.kind === 'column' ? menuStateFor(shownMenu.colId) : null;
 
   /** Server mode before its first page: placeholders while loading, or the error. */
   const firstLoad = server && !!fetchRows && !serverRows.loaded;
@@ -1913,13 +1940,14 @@ export function DataTable<TData extends RowData>(
           onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
         />
       ) : null}
-      {menu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
+      {shownMenu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
         <FilterMenu
           key={`filter-${filterCol.id}`}
           id={menuId}
           ariaLabel={`Filter ${nameOf(filterCol.id)}`}
           getAnchor={getMenuAnchor}
           onClose={closeMenu}
+          closing={menuClosing}
         >
           {filterMeta.filter === 'checklist' && server ? (
             filterMeta.filterValues ? (
@@ -1957,23 +1985,24 @@ export function DataTable<TData extends RowData>(
           )}
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'column' && columnMenuState ? (
+      {shownMenu?.kind === 'column' && columnMenuState ? (
         <FilterMenu
-          key={`column-${menu.colId}`}
+          key={`column-${shownMenu.colId}`}
           id={menuId}
-          ariaLabel={`${nameOf(menu.colId)} column`}
+          ariaLabel={`${nameOf(shownMenu.colId)} column`}
           getAnchor={getMenuAnchor}
           onClose={closeMenu}
+          closing={menuClosing}
         >
           <ColumnMenu
-            label={nameOf(menu.colId)}
+            label={nameOf(shownMenu.colId)}
             state={columnMenuState}
-            onAction={(action) => runColumnAction(menu.colId, action)}
+            onAction={(action) => runColumnAction(shownMenu.colId, action)}
           />
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'discard' ? (
-        <FilterMenu key="discard" id={menuId} ariaLabel="Discard changes" getAnchor={getMenuAnchor} onClose={closeMenu}>
+      {shownMenu?.kind === 'discard' ? (
+        <FilterMenu key="discard" id={menuId} ariaLabel="Discard changes" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <div className="jdt-confirm">
             <p className="jdt-confirm-text">
               Discard {changesText(editing.unsavedCount, 'unsaved')}?
@@ -1998,8 +2027,8 @@ export function DataTable<TData extends RowData>(
           </div>
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'export' ? (
-        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu}>
+      {shownMenu?.kind === 'export' ? (
+        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ExportMenu
             viewCount={rowTotal}
             // In server mode selected rows on other pages count too: the export fetches them.
@@ -2012,8 +2041,8 @@ export function DataTable<TData extends RowData>(
           />
         </FilterMenu>
       ) : null}
-      {menu?.kind === 'columns' ? (
-        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu}>
+      {shownMenu?.kind === 'columns' ? (
+        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ColumnsChooser
             columns={chooserColumns}
             onToggle={(id, visible) => setColumnVisibility((prev) => ({ ...prev, [id]: visible }))}

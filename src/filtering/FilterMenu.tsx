@@ -10,6 +10,8 @@ interface Props {
   getAnchor: () => HTMLElement | null;
   /** Close the menu; `returnFocus` sends focus back to the header cell. */
   onClose: (returnFocus: boolean) => void;
+  /** Fading out after closing: shown, but inert and deaf to outside clicks. */
+  closing?: boolean;
   children: ReactNode;
 }
 
@@ -19,10 +21,12 @@ interface Props {
  * but still inside the grid root, so it keeps the theme. It is a sibling of
  * the grid, so keys typed here never reach the grid's own key handling.
  */
-export function FilterMenu({ id, ariaLabel, getAnchor, onClose, children }: Props) {
+export function FilterMenu({ id, ariaLabel, getAnchor, onClose, closing = false, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const closingRef = useRef(closing);
+  closingRef.current = closing;
 
   useLayoutEffect(() => {
     const menu = ref.current;
@@ -58,11 +62,18 @@ export function FilterMenu({ id, ariaLabel, getAnchor, onClose, children }: Prop
     };
   }, [getAnchor]);
 
+  // Opened again while fading out: the same popover stays, so move focus in again.
+  const wasClosing = useRef(closing);
+  useEffect(() => {
+    if (wasClosing.current && !closing) focusablesIn(ref.current!)[0]?.focus();
+    wasClosing.current = closing;
+  }, [closing]);
+
   useEffect(() => {
     const onPointerDown = (event: PointerEvent) => {
       const menu = ref.current;
       const target = event.target as Node;
-      if (!menu || menu.contains(target)) return;
+      if (!menu || closingRef.current || menu.contains(target)) return;
       // A click on the button that opened this menu toggles it; let its own handler decide.
       const anchor = getAnchor();
       const toggle = (target as Element).closest?.('[data-menu-toggle]');
@@ -81,6 +92,8 @@ export function FilterMenu({ id, ariaLabel, getAnchor, onClose, children }: Prop
       popover="manual"
       role="dialog"
       aria-label={ariaLabel}
+      data-closing={closing ? '' : undefined}
+      inert={closing || undefined}
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault();

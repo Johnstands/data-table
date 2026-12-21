@@ -98,7 +98,7 @@ import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
 import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
-import { duration, MotionContext, PANEL_MS, QUICK_MS, useMotionController } from './motion/motion';
+import { duration, MotionContext, PANEL_MS, QUICK_EASE, QUICK_MS, useMotionController } from './motion/motion';
 import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
 import { useReducedMotion } from './motion/useReducedMotion';
 
@@ -367,6 +367,17 @@ export function DataTable<TData extends RowData>(
   const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
   const serverLoadingRef = useRef(serverLoading);
+  // With motion on, rows that just arrived from the server fade up from the
+  // loading dim instead of snapping back.
+  const wasServerLoading = useRef(serverLoading);
+  useLayoutEffect(() => {
+    const was = wasServerLoading.current;
+    wasServerLoading.current = serverLoading;
+    if (!was || serverLoading || serverError || !motionCtl.on || motionCtl.scrolling()) return;
+    gridRef.current
+      ?.querySelector('.jdt-body')
+      ?.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: duration(QUICK_MS, rootRef.current), easing: QUICK_EASE });
+  }, [serverLoading, serverError, motionCtl]);
   serverLoadingRef.current = serverLoading;
   /** Whether a total has been reported, so the last-page clamp can trust it. */
   const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);

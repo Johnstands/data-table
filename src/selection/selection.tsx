@@ -1,6 +1,7 @@
 import type { RowSelectionState } from '@tanstack/react-table';
 import { createContext, useContext, useEffect, useRef } from 'react';
 import type { DataTableColumnMeta } from '../engine/columnMeta';
+import { pulse, useMotion } from '../motion/motion';
 import type { SelectionMode } from '../types';
 
 /** Id of the built-in checkbox column. Apps can't use it for their own columns. */
@@ -47,6 +48,7 @@ export function selectionColumn(): any {
 
 function SelectRowCheckbox({ rowId }: { rowId: string }) {
   const api = useContext(SelectionContext);
+  const motion = useMotion();
   if (!api) return null;
   const checked = !!api.selection[rowId];
   return (
@@ -59,6 +61,7 @@ function SelectRowCheckbox({ rowId }: { rowId: string }) {
       onChange={() => {}}
       onClick={(e) => {
         e.stopPropagation();
+        pulse(motion, e.currentTarget);
         api.toggle(rowId, e.shiftKey);
       }}
     />
@@ -67,6 +70,7 @@ function SelectRowCheckbox({ rowId }: { rowId: string }) {
 
 function SelectAllCheckbox() {
   const api = useContext(SelectionContext);
+  const motion = useMotion();
   const ref = useRef<HTMLInputElement>(null);
   // `indeterminate` has no attribute, so set it after every render: the input
   // may be a new element even when the state hasn't changed.
@@ -85,6 +89,7 @@ function SelectAllCheckbox() {
       onChange={() => {}}
       onClick={(e) => {
         e.stopPropagation();
+        pulse(motion, e.currentTarget);
         api.toggleAll();
       }}
     />

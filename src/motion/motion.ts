@@ -102,3 +102,21 @@ export function useMotionController(
     [on, rootRef],
   );
 }
+
+/** A quick press: the element dips slightly and springs back. Nothing when motion is off. */
+export function pulse(motion: Motion, el: Element | null): void {
+  if (!motion.on || !el || motion.scrolling()) return;
+  el.animate([{ transform: 'scale(0.82)' }, { transform: 'scale(1)' }], {
+    duration: duration(QUICK_MS, motion.root()),
+    easing: QUICK_EASE,
+  });
+}
+
+/** A saved value's brief accent wash, fading to the cell's own background. */
+export function flash(motion: Motion, el: Element | null): void {
+  if (!motion.on || !el || motion.scrolling()) return;
+  el.animate([{ backgroundColor: 'color-mix(in srgb, var(--jdt-accent) 35%, transparent)', offset: 0 }], {
+    duration: duration(FLASH_MS, motion.root()),
+    easing: 'ease-out',
+  });
+}

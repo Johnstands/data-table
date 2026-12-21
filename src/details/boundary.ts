@@ -1,6 +1,9 @@
 /** Column id of a row's details panel in the focus model. Not a real column. */
 export const PANEL_COLUMN_ID = '__panel';
 
+/** Which part of a row with an open panel to bring into view. */
+export type ScrollPart = 'row' | 'panel';
+
 /** Whether `target` belongs to `grid` itself, not to a grid nested in one of its panels. */
 export function ownedBy(target: EventTarget | null, grid: Element | null): boolean {
   return !!grid && (target as Element | null)?.closest?.('[role="grid"]') === grid;

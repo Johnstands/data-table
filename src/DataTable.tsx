@@ -66,7 +66,7 @@ import {
   type ExpandedState,
 } from './details/expanded';
 import { countBefore, openPositions } from './details/rowIndex';
-import { ownedBy, PANEL_COLUMN_ID } from './details/boundary';
+import { ownedBy, PANEL_COLUMN_ID, type ScrollPart } from './details/boundary';
 import { DetailPanel } from './details/DetailPanel';
 import { useDetailSizes } from './details/useDetailSizes';
 import {
@@ -157,6 +157,8 @@ function metaOf(column: AnyColumn | undefined): DataTableColumnMeta | undefined 
 const EMPTY_EXPANDED: ExpandedState = {};
 const NO_POSITIONS: number[] = [];
 const NO_IDS: string[] = [];
+const NO_ROWS: Record<string, any> = {};
+const DEFAULT_HEIGHT = 480;
 
 /** Pinning without the grid's own columns, which the grid pins itself. */
 function withoutBuiltIns(p: ColumnPinningState): ColumnPinningState {
@@ -227,7 +229,7 @@ export function DataTable<TData extends RowData>(
     editMode,
     editToolbar = true,
     exportButton = false,
-    maxHeight = 480,
+    maxHeight = DEFAULT_HEIGHT,
     renderDetail,
     canExpandRow,
     detailMaxHeight = 400,
@@ -522,7 +524,7 @@ export function DataTable<TData extends RowData>(
   // Keyed on the core rows, which change only with the data: the table object
   // itself is new on every render, and everything built from canExpand (open
   // rows, their positions and sizes) would be rebuilt on every scroll frame.
-  const coreRowsById = table.getCoreRowModel().rowsById as Record<string, any>;
+  const coreRowsById = detailsOn ? (table.getCoreRowModel().rowsById as Record<string, any>) : NO_ROWS;
   const canExpand = useCallback(
     (id: string) => {
       if (!detailsOn) return false;
@@ -560,11 +562,10 @@ export function DataTable<TData extends RowData>(
         : null,
     [detailsOn, expanded, toggleExpanded, canExpand, gridId],
   );
-  // Rows that leave the data close.
   useEffect(() => {
     if (!Object.keys(expanded).length) return;
-    const present = new Set(table.getCoreRowModel().rows.map((r) => r.id));
-    const next = pruneExpanded(expanded, present);
+    const rowsById = table.getCoreRowModel().rowsById as Record<string, unknown>;
+    const next = pruneExpanded(expanded, { has: (id) => id in rowsById });
     if (next !== expanded) setExpanded(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data]);
@@ -680,14 +681,14 @@ export function DataTable<TData extends RowData>(
   }, [pagination.pageIndex]);
 
   // --- Focus and virtualization -----------------------------------------
-  const scrollHeight = typeof height === 'number' ? height : autoHeight ? maxHeight : 480;
+  const scrollHeight = typeof height === 'number' ? height : autoHeight ? maxHeight : DEFAULT_HEIGHT;
   const pageSize = Math.max(1, Math.floor((scrollHeight - headHeight) / sizes.row) - 1);
   const virtualRef = useRef<ReturnType<typeof useGridVirtualizers> | null>(null);
   const isOpen = useCallback((id: string) => detailsOn && !!expanded[id] && canExpand(id), [detailsOn, expanded, canExpand]);
   const detailSizes = useDetailSizes(detailMaxHeight);
   // With panels a row and its panel are one item, which can be taller than the
   // view; focus brings just the part it lands on into view, a panel top first.
-  const scrollRowIntoView = (index: number, part: 'row' | 'panel') => {
+  const scrollRowIntoView = (index: number, part: ScrollPart) => {
     const v = virtualRef.current;
     const scroller = scrollRef.current;
     if (!v) return;
@@ -711,7 +712,7 @@ export function DataTable<TData extends RowData>(
     colIds,
     pageSize,
     scrollToRow: (i, part) => scrollRowIntoView(i, part ?? 'row'),
-    hasPanel: (id) => isOpen(id),
+    hasPanel: isOpen,
     panelsKey: expanded,
     panelFallbackColId: detailsOn ? EXPAND_COLUMN_ID : undefined,
     onEnterCell: (cell) => {
@@ -1168,13 +1169,14 @@ export function DataTable<TData extends RowData>(
   }, [sizes, accentColor, theme, props.style]);
 
   const virtualRows = virtual.rows.getVirtualItems();
-  // Row numbers for screen readers count the open panels above each row.
   const positionById = useMemo(() => {
     if (!detailsOn) return null;
+    // Without pages the filtered rows are the rows shown, already indexed.
+    if (filteredIds === rowIds) return rowIndexById;
     const m = new Map<string, number>();
     filteredIds.forEach((id, i) => m.set(id, i));
     return m;
-  }, [detailsOn, filteredIds]);
+  }, [detailsOn, filteredIds, rowIds, rowIndexById]);
   const openRowPositions = useMemo(
     () => (positionById ? openPositions(Object.keys(expanded), positionById, isOpen) : NO_POSITIONS),
     [positionById, expanded, isOpen],
@@ -1441,7 +1443,7 @@ export function DataTable<TData extends RowData>(
               {detailsOn
                 ? keptPanels.map((id) => {
                     const vr = shownPanels.get(id);
-                    const row = vr ? rows[vr.index] : (table.getCoreRowModel().rowsById as Record<string, any>)[id];
+                    const row = vr ? rows[vr.index] : coreRowsById[id];
                     if (!row) return null;
                     return (
                       <DetailPanel

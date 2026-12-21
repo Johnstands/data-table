@@ -1,6 +1,5 @@
 import { SELECT_COLUMN_ID } from '../selection/selection';
 
-/** Open rows, as `{ [rowId]: true }`. */
 export type ExpandedState = Record<string, true>;
 
 /** Id of the built-in chevron column. Apps can't use it for their own columns. */
@@ -10,7 +9,7 @@ export const EXPAND_COLUMN_ID = '__expand';
 export const EXPAND_ALL_LIMIT = 10_000;
 
 /** Drop ids that are no longer in the data. Returns the same object when nothing changed. */
-export function pruneExpanded(expanded: ExpandedState, present: ReadonlySet<string>): ExpandedState {
+export function pruneExpanded(expanded: ExpandedState, present: { has(id: string): boolean }): ExpandedState {
   let changed = false;
   const next: ExpandedState = {};
   for (const id of Object.keys(expanded)) {

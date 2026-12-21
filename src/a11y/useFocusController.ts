@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { focusablesIn, focusOutside } from './tabbables';
-import { ownedBy, ownPanelOf, PANEL_COLUMN_ID } from '../details/boundary';
+import { ownedBy, ownPanelOf, PANEL_COLUMN_ID, type ScrollPart } from '../details/boundary';
 
 /** The active cell: a row id (`null` for the header row) and a column id. */
 export interface ActiveCell {
@@ -15,7 +15,7 @@ interface Options {
   colIds: readonly string[];
   pageSize: number;
   /** Bring a row into view: the row itself, or its details panel. */
-  scrollToRow: (index: number, part?: 'row' | 'panel') => void;
+  scrollToRow: (index: number, part?: ScrollPart) => void;
   scrollToColumn: (index: number) => void;
   onHeaderSort: (colId: string, multi: boolean) => void;
   onOpenFilter: (colId: string) => void;

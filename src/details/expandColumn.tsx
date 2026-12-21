@@ -9,7 +9,6 @@ export interface ExpandApi {
   expanded: ExpandedState;
   toggle: (rowId: string) => void;
   canExpand: (rowId: string) => boolean;
-  /** The element id of a row's panel, for `aria-controls`. */
   panelId: (rowId: string) => string;
 }
 
@@ -50,7 +49,6 @@ function ExpandButton({ rowId }: { rowId: string }) {
   );
 }
 
-/** The chevron column the grid adds, pinned first, when row details are on. */
 export function expandColumn(): any {
   return {
     id: EXPAND_COLUMN_ID,

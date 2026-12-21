@@ -35,7 +35,6 @@ export function useDetailSizes(cap: number) {
     return map.size ? Math.round(total.current / map.size) : cap;
   };
 
-  /** Forget the heights of rows that are no longer open. */
   const forget = (isOpen: (rowId: string) => boolean) => {
     const map = measured.current;
     for (const [id, h] of map) {

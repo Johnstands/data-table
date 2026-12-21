@@ -43,6 +43,11 @@ export function DetailPanel(p: Props) {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  // Measure before the first paint, so a panel never shows at its estimated height.
+  useLayoutEffect(() => {
+    if (!p.hidden && ref.current) p.onSize(p.rowId, ref.current.offsetHeight);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.hidden]);
 
   return (
     <div
@@ -52,7 +57,7 @@ export function DetailPanel(p: Props) {
       aria-rowindex={p.hidden ? undefined : p.rowIndex}
       aria-hidden={p.hidden || undefined}
       data-hidden={p.hidden || undefined}
-      style={p.hidden ? { width: p.stripWidth } : { transform: `translateY(${p.top}px)`, width: p.stripWidth }}
+      style={{ width: p.stripWidth, transform: p.hidden ? undefined : `translateY(${p.top}px)` }}
     >
       <div
         ref={ref}

@@ -1659,6 +1659,7 @@ export function DataTable<TData extends RowData>(
     return value == null || value === '' ? 'row' : String(value);
   };
   const virtualCols = virtual.columns.getVirtualItems();
+  const tableMeta = (tableOptions as { meta?: unknown } | undefined)?.meta;
   const firstCol = virtualCols.length ? virtualCols[0].index : 0;
   const lastCol = virtualCols.length ? virtualCols[virtualCols.length - 1].index : -1;
   const activeRowId = focus.active?.rowId;
@@ -1991,6 +1992,7 @@ export function DataTable<TData extends RowData>(
                           placement={placement}
                           isActive={isActiveRow && activeColId === colId}
                           original={row.original}
+                          meta={tableMeta}
                         />
                       );
                     })}

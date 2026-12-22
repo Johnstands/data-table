@@ -52,10 +52,18 @@ async function blankBands(page: Page, shots: Buffer[], band: number): Promise<nu
   );
 }
 
-test('fast wheel scrolling 100,000 rows paints no blank rows and no frame over 50 ms', async ({ page }) => {
+/** The plain grid, then striped rows with column borders, then custom cells while meta changes every 300 ms. */
+const WHEEL_VARIANTS = [
+  ['', ''],
+  ['&stripes&borders', ' with stripes and column borders'],
+  ['&meta', ' while meta changes every 300 ms'],
+] as const;
+
+for (const [variant, label] of WHEEL_VARIANTS)
+test(`fast wheel scrolling 100,000 rows${label} paints no blank rows and no frame over 50 ms`, async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto('http://localhost:5181/?scroll');
+  await page.goto(`http://localhost:5181/?scroll${variant}`);
   await page.waitForFunction(() => (window as any).benchReady === true);
   await page.waitForSelector('.jdt-row');
 
@@ -128,7 +136,7 @@ test('fast wheel scrolling 100,000 rows paints no blank rows and no frame over 5
   const withGaps = blanks.map((n, i) => (n ? `shot ${i + 1}: ${n} of ${bands} bands blank` : '')).filter(Boolean);
   const pxPerSecond = Math.round(scrolledTo / (scrollMs / 1000));
 
-  console.log(`\nWheel scroll at ${CPU_SLOWDOWN}× CPU slowdown: ${scrolledTo}px in ${steps} wheel events, about ${pxPerSecond} px/s`);
+  console.log(`\nWheel scroll${label} at ${CPU_SLOWDOWN}× CPU slowdown: ${scrolledTo}px in ${steps} wheel events, about ${pxPerSecond} px/s`);
   console.log(`  painted screenshots checked: ${shots.length}, with blank rows: ${withGaps.length}`);
   console.log(`  frames over ${LONG_FRAME_MS} ms: ${JSON.stringify(longFrames)}`);
   expect.soft(scrolledTo, 'the wheel moved the grid the whole distance').toBeGreaterThanOrEqual(DISTANCE_PX * 0.95);

@@ -167,7 +167,7 @@ Numbering continues from the motion plan's R124–R137.
 
 ## Planning Contract
 
-Product Contract preservation: one Key Decision added, no scope change. "The footer frame is opt-in" records the user's choice in planning, after research showed the pager sits outside the border today. The Goal Capsule's execution profile now puts the version in the feature PR. The planning-time refinements the user confirmed in the planning synthesis are KTD1–KTD9. They resolve the questions deferred to planning:
+Product Contract preservation: one Key Decision added, no scope change. "The footer frame is opt-in" records the user's choice in planning, after research showed the pager sits outside the border today. The Goal Capsule's execution profile now puts the version in the feature PR. Two requirements are read more narrowly in planning, without changing their intent: R144's total is the row count in client mode and unknown in server mode, where the grid only has the matching total (KTD2); and R155's "never share a control name" holds for grids with an `aria-label`, since unlabelled grids keep 0.6's names (R154, KTD9). The planning-time refinements the user confirmed in the planning synthesis are KTD1–KTD9. They resolve the questions deferred to planning:
 - option names and shapes: KTD2, KTD3, KTD4, KTD5
 - cells picking up `meta`: KTD6
 - where `meta` typing comes from: KTD7
@@ -179,11 +179,11 @@ Product Contract preservation: one Key Decision added, no scope change. "The foo
 - KTD1. **Client loading reuses server mode's loading.** Today one flag, `serverLoading = server && …` (`src/DataTable.tsx:367`), drives the dimming (`data-loading` on the root), the blocked input, the progress bar (server-only guard at `:1812`), the placeholder rows (only with `fetchRows`, `:1661`) and the "Loading rows" announcement (early return at `:1278`). It becomes one `rowsLoading` flag: the server value in server mode, `!!props.loading` otherwise.
   - **Every gate reads it:** each server-only guard on those paths reads the new flag.
   - **Empty state:** the "no rows" message is suppressed while loading (`:1662`).
-  - **Placeholders:** they show when loading with no rows in either mode.
+  - **Placeholders:** in client mode they show when `loading` is set and `data` is empty. Server mode keeps 0.6's rule (a `fetchRows` grid's first load only), so existing server-mode grids don't change.
   - **In passing:** the error bar's `var(--jdt-background)` (`src/styles/styles.css:1115`, a variable that doesn't exist) becomes `var(--jdt-bg)`.
   Governs R138–R143.
 - KTD2. **`footer` and the opt-in frame.**
-  - **Props:** `footer?: ReactNode | ((info: DataTableFooterInfo) => ReactNode)`, with `DataTableFooterInfo = { matchingRows: number; totalRows: number | undefined; selectedRows: number }`. `totalRows` is `data.length` in client mode and `undefined` in server mode, where only the matching total is known.
+  - **Props:** `footer?: ReactNode | ((info: DataTableFooterInfo) => ReactNode)`, with `DataTableFooterInfo = { matchingRows: number; totalRows: number | undefined; selectedRows: number; loading: boolean }`. `loading` is the same flag as KTD1's, so a footer can show a dash instead of "0 delegation(s)" under the placeholder rows of a first load. `totalRows` is `data.length` in client mode and `undefined` in server mode, where only the matching total is known.
   - **Frame:** when `footer` is set, a `.jdt-frame` wrapper takes the border and radius that `.jdt-scroll` has today (`styles.css:202-212`). `.jdt-scroll` is borderless inside it, and a `.jdt-footer` bar below it holds the footer on the start side and the `Pager` on the end side, wrapping on narrow widths.
   - **Without `footer`:** the DOM and CSS are exactly 0.6's, with the pager outside the border.
   - **Measurements:** anything that measures `.jdt-scroll` (virtualizer, scroll handlers, bench selectors) keeps measuring `.jdt-scroll`.
@@ -210,7 +210,7 @@ Product Contract preservation: one Key Decision added, no scope change. "The foo
   - **The change:** `Cell` takes a `meta` prop (`tableOptions?.meta`). The memo compares it only when the column has a custom `cell` renderer, so default cells never re-render for it.
   - **Speed:** scrolling doesn't change `meta`, so frame cost is unchanged.
   - **Docs:** the custom-cells guide says to keep `meta` stable with `useMemo` and shows live state, such as which row is resending, through `meta`.
-  - **Fallback:** if the benchmark in U5 fails, the docs fallback in R151 applies instead and the plan stops to ask.
+  - **Fallback:** if the benchmark in U5 fails, stop and ask before writing anything else for R151. The user then chooses between the docs fallback R151 names and another approach.
   Governs R151.
 - KTD7. **Typed `meta` through TanStack's `TableMeta` declaration.**
   - **What the app writes:** `declare module '@tanstack/react-table' { interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> { … } }`. This already types `tableOptions.meta` and `table.options.meta` in cells with no cast and no package change; research checked it with `tsc`.
@@ -219,13 +219,14 @@ Product Contract preservation: one Key Decision added, no scope change. "The foo
   - **Trade-off:** one meta shape per app; table-specific fields are optional.
   Governs R152.
 - KTD8. **The grid stops reporting its column width to its parents.**
-  - **The change:** `.jdt-root` gets `contain: inline-size` with `width: 100%` and `min-width: 0`. Its intrinsic width no longer includes the grid's `width: layout.totalWidth` (`src/DataTable.tsx:1832`), so flex rows, flex columns, grid cells and details panels stay their own width, and the grid scrolls sideways inside `.jdt-scroll`.
-  - **Content-sized parents** (inline-block, an `auto` grid track, a flex item that doesn't grow) would collapse to the root's padding under containment. U1 proves a fallback that keeps the natural width there, such as a `min-inline-size` capped at the container, before other units start.
+  - **The change:** `.jdt-root` becomes a one-column grid, `display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 8px`, in place of today's flex column with an 8 px gap. Its min-content width is then about zero while its max-content width is still the grid's width. Its intrinsic minimum no longer includes the grid's `width: layout.totalWidth` (`src/DataTable.tsx:1832`), so flex rows, flex columns, grid cells and details panels stay their own width, and the grid scrolls sideways inside `.jdt-scroll`.
+  - **Content-sized parents** (inline-block, an `auto` grid track, a flex item that doesn't grow) size from max-content, capped at the available space, so they keep the grid's natural width. `contain: inline-size` would collapse them to the root's padding, and a percentage `min-inline-size` cap resolves against zero there, so neither is the first choice. No `width: 100%` either: it overflows when an app adds side margins through `className`.
+  - **Order of proof:** U1 proves the grid root against every container case before other units start. `contain: inline-size` is kept only as a fallback for any parent case that still widens.
   - **If none works:** the frameworks guide documents giving the grid a sized parent, and the plan stops to ask (R153).
   Governs R153.
 - KTD9. **Control names carry the grid's label.**
   - **Search:** with `aria-label`, the search is "Search <label>". It already has `aria-controls` pointing at the grid (`src/layout/Toolbar.tsx:63-64`).
-  - **Columns, Export CSV, Clear all:** they get an `aria-label` that starts with their visible text, e.g. "Columns, Registration Management", so the spoken name contains the visible one. They also get `aria-controls` pointing at the grid, and their popovers' names follow the same pattern.
+  - **Columns, Export CSV, Clear all:** they get an `aria-label` that starts with their visible text, e.g. "Columns, Registration Management", so the spoken name contains the visible one. Their popovers' names follow the same pattern. Only the search keeps `aria-controls`; the buttons already point at their own popovers.
   - **Without `aria-label`:** names are as in 0.6.
   - **Pager buttons:** unchanged.
   Governs R154, R155.
@@ -235,7 +236,7 @@ Product Contract preservation: one Key Decision added, no scope change. "The foo
 Directional only; the implementer decides the details.
 
 ```text
-.jdt-root  (contain: inline-size; width 100%; min-width 0; data-column-borders?)
+.jdt-root  (display: grid; columns minmax(0, 1fr); row-gap 8px; data-column-borders?)
 ├─ .jdt-toolbar   search · built-ins · toolbarEnd   (wraps only with toolbarEnd)
 ├─ [footer set] .jdt-frame (border + radius)          [no footer] as 0.6:
 │    ├─ .jdt-scroll (borderless)                      .jdt-scroll (border + radius)
@@ -248,12 +249,12 @@ cells:   memo compares meta only for custom renderers
 
 ### Assumptions
 
-- Current Chromium, Firefox and Safari support `contain: inline-size`.
+- Current Chromium, Firefox and Safari size a `minmax(0, 1fr)` grid column as described in KTD8.
 - youth-congress keeps one `meta` declaration for all its tables.
 
 ### Implementation Constraints
 
-- A grid that sets none of `loading` (client mode), `footer`, `toolbarEnd`, `striped` or `columnBorders`, and has no `aria-label`, renders the same DOM and styles as 0.6. The one exception is the container fit (R153).
+- A grid that sets none of `loading` (client mode), `footer`, `toolbarEnd`, `striped` or `columnBorders`, and has no `aria-label`, renders the same DOM and styles as 0.6. The exceptions are the container fit (R153) and the error bar's background fix in KTD1, which makes a missing colour appear.
 - New CSS follows the style-isolation rule in `src/styles/styles.css:1-11`: single `.jdt-` class or attribute selectors, nothing reaching host content in the slots.
 - No new dependency.
 - Don't add the returned `table` object to any memo or effect dependency that must stay stable across scroll frames: it is new every render.
@@ -272,7 +273,7 @@ U1 first: its fallback decides R153 and whether the plan stops. U2–U6 are inde
 **Requirements:** R153, AE35.
 **Dependencies:** None.
 **Files:** `src/styles/styles.css`, `src/layout/fit.browser.test.tsx` (new), `docs/architecture.md`.
-**Approach:** Apply KTD8. Prove the fallback for content-sized parents first, in a browser test, before changing anything else.
+**Approach:** Apply KTD8. Prove the one-column grid root in browser tests against every container case before changing anything else; reach for `contain: inline-size` only for a case that still widens.
 **Execution note:** Write the container tests first, and watch the flex-row and content-sized cases fail on 0.6's CSS.
 **Patterns to follow:** The style-isolation rule; the existing fixed-width host in `test/helpers.tsx`.
 **Test scenarios:**
@@ -291,6 +292,7 @@ U1 first: its fallback decides R153 and whether the plan stops. U2–U6 are inde
 **Approach:** Apply KTD1, turning every server-only gate on the loading paths into the new flag.
 **Patterns to follow:** The server-mode loading tests in `src/server/loading.browser.test.tsx`.
 **Test scenarios:**
+- A server-mode grid without `fetchRows` (app-managed `rowCount` and `loading`) shows no placeholder rows on its first load, as in 0.6.
 - With 40 rows passed in, setting `loading` dims them, blocks clicks, shows the progress bar outside `role=grid`, and sets `aria-busy`. Clearing it restores them, and a screen reader hears "Loading rows" then the count (AE29, R139, R142).
 - `loading` with `data={[]}` shows the placeholder rows and no "no rows" message (R140).
 - While loading, Space on a row doesn't toggle selection, and typing doesn't start an edit (R141).
@@ -310,6 +312,7 @@ U1 first: its fallback decides R153 and whether the plan stops. U2–U6 are inde
 - With `paginated`, the footer and pager share one bar inside the frame's border. At 390 px they wrap without overlap, at every density (R145).
 - Without `footer`, the DOM matches 0.6, with the border on `.jdt-scroll` and the pager outside it.
 - In server mode, `info.totalRows` is `undefined` and `matchingRows` is the server total.
+- During a first load with placeholder rows, a function footer gets `info.loading === true`.
 - `toolbarEnd` controls come after Export CSV, and Tab reaches them in order (AE31).
 - With `toolbar={false}` and `toolbarEnd`, the toolbar shows only the app's controls.
 - The new props type-check, including the function forms.
@@ -345,7 +348,7 @@ U1 first: its fallback decides R153 and whether the plan stops. U2–U6 are inde
 - A custom cell shows a spinner when `meta.resendingId` equals its row id. Changing `meta` moves the spinner to the new row without a remount, and no React context is involved (AE34).
 - Changing `meta` doesn't re-render default (non-custom) cells, counted with a render probe.
 - A `TableMeta` declaration in the type test makes `table.options.meta.resendingId` typed in a cell with no cast. A wrong field is a type error.
-- Bench: scrolling 100,000 rows while `meta` changes every 300 ms keeps every frame within the existing 50 ms gate. Stripes and borders on, with `meta` stable, also stays within it.
+- Bench: scrolling 100,000 rows while `meta` changes every 300 ms keeps every frame within the existing 50 ms gate. The bench page's meta variant swaps several columns for custom `cell` renderers that read `table.options.meta` (e.g. a per-row flag compared to `meta.resendingId`), so each change re-renders every visible custom cell during the wheel loop. Stripes and borders on, with `meta` stable, also stays within it.
 **Verification:** The new tests, type tests and bench pass. If the bench fails, stop and ask (KTD6).
 
 ### U6. Control names
@@ -402,6 +405,6 @@ U1 first: its fallback decides R153 and whether the plan stops. U2–U6 are inde
 
 - Every gate in the Verification Contract passes. A scroll benchmark that misses on this machine must miss the same way on the 0.6 base when the two are run alternately, as in 0.6.
 - Every R-ID (R138–R160) and AE-ID (AE29–AE36) is covered by at least one unit's test scenarios or verification.
-- A grid that sets none of the new options, with no `aria-label`, renders and behaves as in 0.6, apart from fitting its container (R153).
+- A grid that sets none of the new options, with no `aria-label`, renders and behaves as in 0.6, apart from fitting its container (R153) and the error bar's background (KTD1).
 - No abandoned experiments, dead code or debug output remain in the diff.
 - The `v0.7.0` tag is not pushed until the user says so, and youth-congress is not changed.

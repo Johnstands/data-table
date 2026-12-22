@@ -28,6 +28,18 @@ describe('accessibility', () => {
   }
 });
 
+describe('accessibility without the column menu', () => {
+  it('has no axe violations with columnMenu={false}, with a filter menu open', async () => {
+    await renderGrid({ columnMenu: false, selectionMode: 'multiple' });
+    await nextFrame();
+    expect(await violations()).toEqual([]);
+    header('church').focus();
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}');
+    await wait(50);
+    expect(await violations()).toEqual([]);
+  });
+});
+
 describe('accessibility with row details', () => {
   it('has no axe violations with panels open', async () => {
     await renderGrid({

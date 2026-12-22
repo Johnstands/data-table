@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { createColumnHelper, type DataTableFeatures } from './index';
 import type { ColumnDef } from '@tanstack/react-table';
-import { header, nextFrame, renderGrid, wait, type Person, personColumns, columnText } from '../test/helpers';
+import { header, nextFrame, pointer, renderGrid, wait, type Person, personColumns, columnText } from '../test/helpers';
 
 const headerOrder = () =>
   [...document.querySelectorAll<HTMLElement>('[data-header="true"]')]
@@ -22,10 +22,6 @@ async function choose(label: string) {
   if (!item) throw new Error(`No menu item "${label}"`);
   item.click();
   await wait(30);
-}
-
-function pointer(target: EventTarget, type: string, clientX: number) {
-  target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, clientY: 10, pointerId: 1, button: 0 }));
 }
 
 describe('column tools', () => {

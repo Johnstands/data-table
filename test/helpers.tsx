@@ -57,6 +57,11 @@ export function renderGrid(props: Partial<DataTableProps<Person>> = {}) {
 export const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 export const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Dispatches a primary-button pointer event at `clientX`, as a mouse drag would. */
+export function pointer(target: EventTarget, type: string, clientX: number) {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, clientY: 10, pointerId: 1, button: 0 }));
+}
+
 export function grid(): HTMLElement {
   return document.querySelector('[role="grid"]') as HTMLElement;
 }

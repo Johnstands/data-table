@@ -200,6 +200,8 @@ export interface DataTableProps<TData extends RowData> {
   enableColumnResizing?: boolean;
   /** Let users drag headers or use the column menu to reorder columns. Defaults to true; `meta.reorderable: false` turns it off for one column. */
   enableColumnReordering?: boolean;
+  /** Show the ⋮ column menu in headers. Defaults to true; `meta.menu` overrides it for one column. Sorting, filters, dragging and the Columns button keep working without it. */
+  columnMenu?: boolean;
   /** Column widths the user has set, in pixels by column id. Empty until the first resize. */
   columnSizing?: ColumnSizingState;
   onColumnSizingChange?: (sizing: ColumnSizingState) => void;

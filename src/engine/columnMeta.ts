@@ -45,6 +45,8 @@ export interface DataTableColumnMeta {
   resizable?: boolean;
   /** Set to `false` so the user can't drag or move this column to a new position. */
   reorderable?: boolean;
+  /** Show (`true`) or hide (`false`) this column's ⋮ menu, whatever the grid's `columnMenu` says. */
+  menu?: boolean;
   /**
    * Keep searching this column while it is hidden. By default the quick
    * search skips hidden columns, so results match what's on screen.

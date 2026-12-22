@@ -37,6 +37,25 @@ Pinned columns stay at their edge while the rest scroll sideways, with a line ma
 
 With focus on a header, **Shift+F10** (or the context-menu key) opens the column menu. Arrow keys move through it, Enter runs an item, and Escape closes it and returns focus to the header. **Move left**, **Move right**, **Wider** and **Narrower** keep the menu open, so the same key can be pressed again. Each change is announced to screen readers.
 
+## Turning the menu off
+
+Pass `columnMenu={false}` to remove the ⋮ menu from every header, or set `meta.menu: false` on one column. A column's `meta.menu` wins over the grid's setting, so `meta.menu: true` keeps one column's menu when the rest have none:
+
+```tsx
+<DataTable
+  columns={[
+    col.accessor('name', { header: 'Name', meta: { menu: true } }),
+    col.accessor('fee', { header: 'Fee' }),
+  ]}
+  data={rows}
+  columnMenu={false}
+/>
+```
+
+Without its menu a column still sorts when its header is clicked or Enter is pressed, its filter button and Alt+Down still open the filter, and the **Columns** button still hides and shows it. Dragging its header edge and dragging the header itself still resize and move it, unless `meta.resizable` or `meta.reorderable` (or the grid-wide options above) say otherwise. Shift+F10 does nothing on its header.
+
+The menu is the only way to pin a column, and the only way to move or resize one from the keyboard. If users need those, keep the menu; if the column shouldn't move or resize for anyone, also set `meta.reorderable: false` and `meta.resizable: false`. **Reset columns** is in the menu too, so a grid with no menus has no built-in reset; reset from your app by setting the [column state](#saving-the-arrangement) back.
+
 ## Options used here
 
 | Option | Where | Effect |
@@ -47,6 +66,8 @@ With focus on a header, **Shift+F10** (or the context-menu key) opens the column
 | `meta.maxWidth` | column | The widest a user can make the column. |
 | `meta.resizable: false` | column | No resize handle, and no Wider/Narrower/Autosize. |
 | `meta.reorderable: false` | column | Can't be dragged or moved from the menu. |
+| `columnMenu={false}` | `<DataTable>` | No ⋮ menu in any header. |
+| `meta.menu` | column | `false` hides this column's menu; `true` keeps it under `columnMenu={false}`. |
 
 To turn resizing or reordering off for the whole grid, pass `enableColumnResizing={false}` or `enableColumnReordering={false}`. To stop a column being hidden or pinned, use TanStack's `enableHiding: false` or `enablePinning: false` on it.
 

@@ -43,6 +43,9 @@ This is the current plan, not a promise of dates or of order.
 - Fits for host apps: `loading` without server mode, a `footer` bar beside the pager and `toolbarEnd` for your own controls, `striped` rows and `columnBorders`
 - The grid fits flex and grid layouts with no wrapper; custom cells redraw when `meta` changes, and `meta` can be typed once for the app; toolbar controls are named after the grid
 
+**0.8:**
+- Turn the [column menu](../guides/column-tools/#turning-the-menu-off) off for the whole grid (`columnMenu={false}`) or one column (`meta.menu`)
+
 ## Planned
 
 Not yet assigned to a release:

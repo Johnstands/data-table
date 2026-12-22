@@ -102,6 +102,7 @@ Keyboard focus follows a record, not a row position. With `getRowId`, focus stay
 | `minWidth` | `number` | `60` | The smallest width. |
 | `maxWidth` | `number` | `2000` | The largest width a user can resize to. |
 | `resizable` / `reorderable` | `boolean` | `true` | Set `false` to stop users resizing or moving the column. |
+| `menu` | `boolean` | grid's `columnMenu` | Set `false` to hide the column's ⋮ menu, or `true` to keep it when the grid passes `columnMenu={false}`. |
 | `align` | `'start' \| 'center' \| 'end'` | `end` for numbers | Cell alignment. |
 | `format` | `(value) => string` | | The text shown in default cells and matched by search, e.g. currency. |
 

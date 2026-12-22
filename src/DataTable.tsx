@@ -250,6 +250,7 @@ export function DataTable<TData extends RowData>(
     pageSizeOptions = DEFAULT_PAGE_SIZES,
     enableColumnResizing = true,
     enableColumnReordering = true,
+    columnMenu = true,
     editMode,
     editToolbar = true,
     exportButton = false,
@@ -1063,7 +1064,7 @@ export function DataTable<TData extends RowData>(
       if (table.getColumn(colId)?.getCanFilter()) setMenu({ kind: 'filter', colId });
     },
     onOpenMenu: (colId) => {
-      if (!isBuiltInColumn(colId)) setMenu({ kind: 'column', colId });
+      if (hasMenu(table.getColumn(colId) as AnyColumn | undefined)) setMenu({ kind: 'column', colId });
     },
     isEditable: (cell: ActiveCell) => cell.rowId !== null && editing.canEdit(cell.rowId, cell.colId),
     onStartEdit: (cell: ActiveCell, typed?: string) => {
@@ -1349,6 +1350,7 @@ export function DataTable<TData extends RowData>(
     enableColumnResizing && !isBuiltInColumn(column.id) && metaOf(column)?.resizable !== false;
   const canReorder = (column: AnyColumn | undefined) =>
     !!column && enableColumnReordering && !isBuiltInColumn(column.id) && metaOf(column)?.reorderable !== false;
+  const hasMenu = (column: AnyColumn | undefined) => !!column && !isBuiltInColumn(column.id) && (metaOf(column)?.menu ?? columnMenu);
 
   const [resizing, setResizing] = useState<string | null>(null);
   const startResize = (colId: string, event: ReactPointerEvent<HTMLElement>) => {
@@ -1663,7 +1665,9 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filterCol, filterMeta, data],
   );
-  const columnMenuState = shownMenu?.kind === 'column' ? menuStateFor(shownMenu.colId) : null;
+  // A menu left open when the app turns menus off goes away with its button.
+  const columnMenuState =
+    shownMenu?.kind === 'column' && hasMenu(table.getColumn(shownMenu.colId) as AnyColumn | undefined) ? menuStateFor(shownMenu.colId) : null;
 
   const serverFirstPage = !!fetchRows && !serverRows.loaded;
   const loadingWithNoRows = rowsLoading && data.length === 0;
@@ -1909,7 +1913,7 @@ export function DataTable<TData extends RowData>(
                       isFiltered={column.getIsFiltered()}
                       filterOpen={menu?.kind === 'filter' && menu.colId === column.id}
                       menuOpen={menu?.kind === 'column' && menu.colId === column.id}
-                      showMenu={!isBuiltInColumn(column.id)}
+                      showMenu={hasMenu(column)}
                       canResize={canResize(column)}
                       canReorder={canReorder(column)}
                       dragging={drag?.id === column.id}

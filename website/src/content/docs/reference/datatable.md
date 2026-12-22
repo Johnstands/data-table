@@ -132,6 +132,7 @@ Users resize, move, pin and hide columns from each header and the toolbar's **Co
 |---|---|---|---|
 | `enableColumnResizing` | `boolean` | `true` | Let users resize columns. `meta.resizable: false` turns it off for one column. |
 | `enableColumnReordering` | `boolean` | `true` | Let users drag headers or use the menu to move columns. `meta.reorderable: false` turns it off for one column. |
+| `columnMenu` | `boolean` | `true` | Show the ⋮ menu in each header. `meta.menu` overrides it for one column. See [Turning the menu off](../../guides/column-tools/#turning-the-menu-off). |
 | `columnSizing` / `onColumnSizingChange` / `initialColumnSizing` | `ColumnSizingState` | `{}` | Widths the user has set, in pixels: `{ name: 220, church: 180 }`. Empty until the first resize, which records every column's width so nothing jumps. |
 | `columnOrder` / `onColumnOrderChange` / `initialColumnOrder` | `ColumnOrderState` | `[]` | Column ids in display order: `['age', 'name', 'church']`. Empty means definition order; ids left out keep their definition order after the listed ones. |
 | `columnPinning` / `onColumnPinningChange` / `initialColumnPinning` | `ColumnPinningState` | `{ start: [], end: [] }` | Columns pinned to the left (`start`) and right (`end`) edges. |

@@ -163,3 +163,14 @@ test('stripes and column borders', () => {
   const bad: DataTableProps<Row> = { columns: [], data: [], striped: 'even' };
   void bad;
 });
+
+test('columnMenu and meta.menu are booleans', () => {
+  const col = createColumnHelper<Row>();
+  const props: DataTableProps<Row> = { columns: [col.accessor('age', { meta: { menu: true } })], data: [], columnMenu: false };
+  void props;
+  // @ts-expect-error meta.menu is on or off
+  col.accessor('age', { meta: { menu: 'yes' } });
+  // @ts-expect-error columnMenu is on or off
+  const bad: DataTableProps<Row> = { columns: [], data: [], columnMenu: 'none' };
+  void bad;
+});

@@ -118,7 +118,7 @@ Numbering continues from the row details plan's R86–R101.
 
 ### Success Criteria
 
-- A youth-congress screen with more rows than it can load at once uses the grid in server mode, with sorting, filters, search, selection and export working against Supabase.
+- A host-app screen with more rows than it can load at once uses the grid in server mode, with sorting, filters, search, selection and export working against Supabase.
 - Fast paging, sorting and typing never show rows from a view the user has left.
 - Grids that load all their rows are unchanged in behavior and benchmarks.
 
@@ -143,7 +143,7 @@ Numbering continues from the row details plan's R86–R101.
 - How long search typing must pause before a fetch.
 
 **For the user**
-- Which real youth-congress screen tries server mode first.
+- Which real host-app screen tries server mode first.
 
 ---
 

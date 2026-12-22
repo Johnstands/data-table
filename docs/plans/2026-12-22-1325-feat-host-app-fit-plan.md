@@ -13,16 +13,16 @@ builds_on: docs/plans/2026-12-21-2257-feat-motion-plan.md
 
 ## Goal Capsule
 
-- **Objective:** A youth-congress table moved onto this grid looks and behaves like the mantine-react-table it replaces, with no workaround code in the app. The fit covers the loading overlay, the bottom summary bar, the controls above the table, striped rows and column borders.
-- **Means:** Release 0.7 of `@jxyeverfight/data-table`: three new appearance and layout features, four fixes found in the youth-congress trial (Johnstands/youth-congress#264), and docs fixes.
-- **Product authority:** The user, as the package's author and the developer of youth-congress.
+- **Objective:** A host-app table moved onto this grid looks and behaves like the mantine-react-table it replaces, with no workaround code in the app. The fit covers the loading overlay, the bottom summary bar, the controls above the table, striped rows and column borders.
+- **Means:** Release 0.7 of `@jxyeverfight/data-table`: three new appearance and layout features, four fixes found in the host-app trial (an internal trial), and docs fixes.
+- **Product authority:** The user, as the package's author and the developer of the host app.
 - **Open blockers:** None.
 - **Stop conditions:**
   - Stop and ask if a requirement can't be met without changing how a grid that doesn't use the new options looks or behaves, other than the container fit in R153.
   - Stop and ask if cells can't update on a meta change without slowing 100,000-row scrolling (R151 names the fallback).
 - **Execution profile:** One feature branch and PR into `main`, with the 0.7.0 version in its last commit. The `v0.7.0` tag is pushed only when the user says so.
 - **Who ships:** The implementer opens the PRs; the user merges and decides when to release.
-- **Out of reach here:** youth-congress itself. It's not changed from this work. The user updates #264 and migrates the other screens after 0.7.0 is on npm.
+- **Out of reach here:** the host app itself. It's not changed from this work. The user updates the trial and migrates the other screens after 0.7.0 is on npm.
 
 ---
 
@@ -30,7 +30,7 @@ builds_on: docs/plans/2026-12-21-2257-feat-motion-plan.md
 
 ### Summary
 
-Release 0.7 makes the grid a drop-in for the tables youth-congress has today.
+Release 0.7 makes the grid a drop-in for the tables the host app has today.
 Passing `loading` with rows in hand dims them and shows the progress bar, as server mode already does.
 Apps get one slot under the rows, beside the pager, and one in the toolbar.
 Striped rows and column borders are available, both off by default.
@@ -42,9 +42,9 @@ It also fixes the four problems the trial worked around:
 
 ### Problem Frame
 
-youth-congress runs 17 mantine-react-table tables and plans to move all of them to this grid.
+The host app runs 17 mantine-react-table tables and plans to move all of them to this grid.
 Every one is a Mantine table with stripes, column borders, an outer border and small text, a loading overlay while it reloads, and on some screens a one-line summary in its bottom bar.
-The trial on Registration Management (#264) found the grid can't yet offer the loading state with passed-in rows, the summary bar, the controls above the table, stripes or column borders.
+The trial on a Registration Management screen found the grid can't yet offer the loading state with passed-in rows, the summary bar, the controls above the table, stripes or column borders.
 It also found four places where the app needed workaround code, each of which would repeat on every migrated table:
 - a React context, because cells kept stale `meta`
 - a wrapper with `contain: inline-size`, because the grid widened the page
@@ -53,8 +53,8 @@ It also found four places where the app needed workaround code, each of which wo
 
 ### Key Decisions
 
-- **Statuses are badges, not row colours.** No per-row styling is added; apps show a status as a badge cell. Governs the Scope Boundaries. (session-settled: user-directed — chosen over a `rowClassName` / `getRowProps` option: youth-congress decided against coloured rows)
-- **Grouping, full-screen mode and a density toggle stay out.** youth-congress switches the last two off everywhere and drops its one grouped table. Governs the Scope Boundaries. (session-settled: user-directed — chosen over building them for parity with mantine-react-table)
+- **Statuses are badges, not row colours.** No per-row styling is added; apps show a status as a badge cell. Governs the Scope Boundaries. (session-settled: user-directed — chosen over a `rowClassName` / `getRowProps` option: the host app decided against coloured rows)
+- **Grouping, full-screen mode and a density toggle stay out.** The host app switches the last two off everywhere and drops its one grouped table. Governs the Scope Boundaries. (session-settled: user-directed — chosen over building them for parity with mantine-react-table)
 - **The footer can see the grid's counts.** It takes plain content or a function that receives the counts of matching, total and selected rows, so a summary like "N delegate(s)" stays right after filtering. Governs R144. (session-settled: user-approved — proposed over plain content only)
 - **A toolbar slot ships with the footer.** It shares the footer's design and holds app controls such as a view switch and a Refresh button. Governs R146. (session-settled: user-approved — proposed over listing it for later)
 - **Stripes follow the rows as shown.** They restart on each page and re-stripe after sorting or filtering; a details panel takes no stripe. Governs R147. (session-settled: user-approved — proposed over stripes that follow each row's position in the full data)
@@ -74,7 +74,7 @@ It changes surfaces from earlier releases:
 - the server-mode loading state, pager and announcements (0.5)
 - motion, which must work alongside stripes (0.6)
 
-- **youth-congress migration**: uses this release. It updates #264 and moves the other screens once 0.7.0 is on npm; not active scope here.
+- **Host-app migration**: uses this release. It updates the trial and moves the other screens once 0.7.0 is on npm; not active scope here.
 - **Remaining trial findings**: the theme note (CSS variables as `theme` values, a Mantine colour recipe), hover-only filter buttons, and pinning on phones go on the roadmap, not into this plan.
 
 ---
@@ -136,7 +136,7 @@ Numbering continues from the motion plan's R124–R137.
 
 ### Success Criteria
 
-- Moving a youth-congress table onto the grid needs no React context, width wrapper, meta cast or `.first()` in tests, and the migrated table shows its loading state, summary bar, toolbar controls, stripes and borders like the old one.
+- Moving a host-app table onto the grid needs no React context, width wrapper, meta cast or `.first()` in tests, and the migrated table shows its loading state, summary bar, toolbar controls, stripes and borders like the old one.
 - A grid that doesn't use the new options looks and behaves as in 0.6, apart from fitting its container instead of widening it.
 - The existing benchmarks don't regress, including with stripes on and with `meta` changing while scrolling.
 
@@ -150,7 +150,7 @@ Numbering continues from the motion plan's R124–R137.
 - A theme recipe for Mantine or docs on CSS variables as `theme` values.
 - Filter and menu buttons that show without hovering the header.
 - A breakpoint that turns pinning off on phones.
-- Any change to youth-congress.
+- Any change to the host app.
 
 ---
 
@@ -250,7 +250,7 @@ cells:   memo compares meta only for custom renderers
 ### Assumptions
 
 - Current Chromium, Firefox and Safari size a `minmax(0, 1fr)` grid column as described in KTD8.
-- youth-congress keeps one `meta` declaration for all its tables.
+- The host app keeps one `meta` declaration for all its tables.
 
 ### Implementation Constraints
 
@@ -407,4 +407,4 @@ U1 first: its fallback decides R153 and whether the plan stops. U2–U6 are inde
 - Every R-ID (R138–R160) and AE-ID (AE29–AE36) is covered by at least one unit's test scenarios or verification.
 - A grid that sets none of the new options, with no `aria-label`, renders and behaves as in 0.6, apart from fitting its container (R153) and the error bar's background (KTD1).
 - No abandoned experiments, dead code or debug output remain in the diff.
-- The `v0.7.0` tag is not pushed until the user says so, and youth-congress is not changed.
+- The `v0.7.0` tag is not pushed until the user says so, and the host app is not changed.

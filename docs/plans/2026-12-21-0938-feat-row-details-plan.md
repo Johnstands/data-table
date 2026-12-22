@@ -33,7 +33,7 @@ A panel fits its content up to a cap, stays in view while the parent scrolls sid
 
 ### Problem Frame
 
-Five youth-congress screens (registration management, accommodation, facilities rooms, the ID manager and vouchers) show a nested table under each parent row through mantine-react-table's detail panels.
+Five host-app screens (registration management, accommodation, facilities rooms, the ID manager and vouchers) show a nested table under each parent row through mantine-react-table's detail panels.
 That ties them to Mantine and to a wrapper still in beta, and this grid cannot show anything under a row, so none of those screens can move to it.
 Some of those nested tables take their rows from the parent record; others fetch them by the parent's id when they appear, so a panel that remounts on every scroll would refetch every time.
 The grid's virtual scrolling assumes every row has the same height, so a panel of varying height is the main technical change.
@@ -109,7 +109,7 @@ Numbering continues from the CSV export plan's R69–R85.
 
 ### Success Criteria
 
-- A youth-congress screen that uses `renderDetailPanel` today can move to this grid with its nested table unchanged in behavior.
+- A host-app screen that uses `renderDetailPanel` today can move to this grid with its nested table unchanged in behavior.
 - Open panels never cause rows to overlap, jump or misalign while scrolling, sorting, filtering or resizing columns.
 - Grids without row details are unchanged, and grids with them stay within R101.
 
@@ -132,7 +132,7 @@ Numbering continues from the CSV export plan's R69–R85.
 - The key that opens and closes a focused row.
 
 **For the user**
-- Which real youth-congress screen tries row details first. Registration management (delegations with their delegates) is the suggested first screen.
+- Which real host-app screen tries row details first. Registration management (delegations with their delegates) is the suggested first screen.
 
 ---
 

@@ -128,7 +128,7 @@ Numbering continues from the server mode plan's R102–R123.
 - How "fade in" for a new server page avoids also animating rows that are only being re-rendered or scrolled into view.
 
 **For the user**
-- Which real youth-congress screen tries the grid first; motion can be judged there once that screen exists.
+- Which real host-app screen tries the grid first; motion can be judged there once that screen exists.
 
 ---
 

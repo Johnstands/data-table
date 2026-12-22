@@ -13,7 +13,7 @@ builds_on: docs/plans/2026-12-22-1325-feat-host-app-fit-plan.md
 
 ## Goal Capsule
 
-- **Objective:** An app can switch off the ⋮ column menu for the whole grid or for single columns, without losing sorting, filtering, resizing or dragging.
+- **Objective:** An app can switch off the ⋮ column menu for the whole grid or for single columns, without losing sorting, filtering, or resizing and moving columns by dragging.
 - **Means:** Release 0.8 of `@jxyeverfight/data-table`: a `columnMenu` prop, a `meta.menu` column option, tests and docs.
 - **Product authority:** The user, as the package's author.
 - **Open blockers:** None.
@@ -68,7 +68,7 @@ Product Contract preservation: written in this run from the brainstorm chat resu
 
 ### Key Technical Decisions
 
-- KTD1. **One helper decides "menu on?"** for a column: `!isBuiltInColumn(id) && (meta.menu ?? columnMenu ?? true)`. It lives next to `isBuiltInColumn` in `src/DataTable.tsx` (or a small module if `DataTable.tsx` already imports one for column checks).
+- KTD1. **One helper decides "menu on?"** for a column: a `hasMenu(column)` closure in the DataTable component beside `canResize` / `canReorder` (`src/DataTable.tsx` ~1348), computing `!isBuiltInColumn(column.id) && (metaOf(column)?.menu ?? columnMenu)`, with `columnMenu` destructured with a default of `true`. `isBuiltInColumn` stays where it is (`src/details/expanded.ts`).
 - KTD2. **The button and the keys use the same helper.** `showMenu` on `HeaderCell` (`src/DataTable.tsx` ~1912) and `onOpenMenu` (~1066, reached from Shift+F10 / ContextMenu in `src/a11y/useFocusController.ts` ~264) both call it, so they can't drift. No change to `useFocusController` itself.
 - KTD3. **`HeaderCell` is unchanged.** It already renders the ⋮ button only when `showMenu` is true and keeps the filter button when `canFilter`.
 - KTD4. **Types:** `columnMenu?: boolean` on `DataTableProps` (in `src/types.ts`, next to `enableColumnReordering`), `menu?: boolean` on `DataTableColumnMeta` (`src/engine/columnMeta.ts`), each with a doc comment.
@@ -85,13 +85,13 @@ Product Contract preservation: written in this run from the brainstorm chat resu
 ### U1. Options, helper and wiring
 
 - **Goal:** R161–R167.
-- **Files:** `src/types.ts`, `src/engine/columnMeta.ts`, `src/DataTable.tsx`; new `src/layout/columnMenu.browser.test.tsx`; `test/types.test-d.ts`.
-- **Approach:** Add the two options (KTD4), the helper (KTD1), and use it for `showMenu` and in `onOpenMenu` (KTD2).
+- **Files:** `src/types.ts`, `src/engine/columnMeta.ts`, `src/DataTable.tsx`; new `src/layout/columnMenu.browser.test.tsx`; `test/helpers.tsx`, `src/columns.browser.test.tsx` (helper move only); `test/types.test-d.ts`.
+- **Approach:** Add the two options (KTD4), the helper (KTD1), and use it for `showMenu` and in `onOpenMenu` (KTD2), where `onOpenMenu` calls it with `table.getColumn(colId)`. Move the `pointer()` helper from `src/columns.browser.test.tsx` into `test/helpers.tsx` so both files share it.
 - **Test scenarios:**
   - AE37: `columnMenu={false}` → no "column menu" buttons; tabbing through the grid never focuses one.
   - AE38: both override directions.
   - AE39: Shift+F10 and ContextMenu on a menu-off header open no `role=menu`, focus stays on the header; Enter sorts; Alt+Down opens the filter; the filter button opens the filter.
-  - Resize handle still present with the menu off and `meta.resizable` unset; absent with `meta.resizable: false`. Header still draggable (`draggable` / reorder handle present) when reordering is allowed.
+  - Resize handle still present with the menu off and `meta.resizable` unset; absent with `meta.resizable: false`. Dragging a menu-off column's header with pointerdown / pointermove / pointerup (as in "reorders a column by dragging its header" in `src/columns.browser.test.tsx`) changes the header order when reordering is allowed.
   - AE40: default grid unchanged.
   - Built-in columns: with `meta.menu: true` impossible to set on them; with selection on and `columnMenu` default, the checkbox header still has no ⋮.
   - Type test: `meta.menu` accepts boolean, rejects a string; `columnMenu` accepts boolean.

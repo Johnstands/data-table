@@ -21,6 +21,17 @@ const columns: ColumnDef<DataTableFeatures, Person, any>[] = [
   }),
 ];
 
+/** Waits until the grid stops redrawing (its first layout can land late on a slow machine), up to 2 s. */
+async function settle() {
+  let last = -1;
+  let still = 0;
+  for (let i = 0; i < 40 && still < 3; i++) {
+    await wait(50);
+    still = formatCalls === last ? still + 1 : 0;
+    last = formatCalls;
+  }
+}
+
 const spinnerRow = () => document.querySelector('.spinner')?.closest('[data-row-id]')?.getAttribute('data-row-id') ?? null;
 
 describe('cells and meta', () => {
@@ -41,10 +52,10 @@ describe('cells and meta', () => {
   it('does not redraw plain cells when meta changes', async () => {
     const data = people(5);
     const screen = await renderGrid({ data, columns, tableOptions: { meta: { resendingId: null } } });
-    await wait(20);
+    await settle();
     const settled = formatCalls;
     await screen.rerender(gridElement({ data, columns, tableOptions: { meta: { resendingId: 'p1' } } }));
-    await wait(20);
+    await settle();
     expect(spinnerRow()).toBe('p1');
     expect(formatCalls).toBe(settled);
   });

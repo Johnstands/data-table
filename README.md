@@ -327,7 +327,7 @@ const ref = useRef<DataTableHandle<Delegate>>(null);
 // ref.current.table.getRowModel().rows: the rows as shown, sorted and filtered
 ```
 
-Other TanStack options can go through `tableOptions`, such as `meta`. The options the grid owns (`features`, `state`, the sort and filter callbacks, and so on) are type errors there.
+Other TanStack options can go through `tableOptions`, such as `meta`. Custom cells redraw when `meta` changes, so live state such as "which row is sending" can live there; wrap it in `useMemo` so they redraw only when a value changes (see [Live state in cells](https://johnstands.github.io/data-table/guides/custom-cells/#live-state-in-cells)). The options the grid owns (`features`, `state`, the sort and filter callbacks, and so on) are type errors there.
 
 ## Known limits
 

@@ -72,6 +72,8 @@ interface DataTableFooterInfo {
 `table.options.meta` is typed by TanStack Table's `TableMeta` interface. Declare your fields on it once, and every cell's `table.options.meta` is typed with no cast. The declaration covers every table in the app, so make each table's fields optional:
 
 ```ts
+import type { RowData, TableFeatures } from '@tanstack/react-table';
+
 declare module '@tanstack/react-table' {
   interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> {
     sendingId?: string | null;

@@ -31,15 +31,15 @@ It supports keyboard cell focus and screen readers from the start.
 ### Problem Frame
 
 Each of the user's React apps builds its own tables.
-youth-congress has more than twenty hand-built Mantine tables with no virtual scrolling, column filters or keyboard navigation. Its larger data grids, in about 20 files, use mantine-react-table, a TanStack wrapper that is still in beta and ties them to Mantine; those grids already rely on column pinning, detail panels and row selection.
-The apps don't share a UI library: youth-congress uses Mantine 7, QuizBowl, juancaloy and my-next-app use Tailwind 4, and bible-app (a Tauri app) uses neither.
+One of the user's apps has more than twenty hand-built Mantine tables with no virtual scrolling, column filters or keyboard navigation. Its larger data grids, in about 20 files, use mantine-react-table, a TanStack wrapper that is still in beta and ties them to Mantine; those grids already rely on column pinning, detail panels and row selection.
+The apps don't share a UI library: one uses Mantine 7, several use Tailwind 4, and a Tauri app uses neither.
 So a Mantine-only table would serve one app.
 Commercial grids cover the need, but row details, row grouping and checklist filters usually need a paid license.
 The user wants one grid of their own that every app can share, and that can grow into a full-featured grid over later releases.
 
 ### Key Decisions
 
-- **Reusable across all of the user's React apps, not built for youth-congress.** The grid must not assume any one app's UI library or data. Governs R1, R9. (session-settled: user-directed — chosen over a youth-congress-specific table: the user corrected the framing to "reusable by other projects, not only youth congress")
+- **Reusable across all of the user's React apps, not built for one of them.** The grid must not assume any one app's UI library or data. Governs R1, R9. (session-settled: user-directed — chosen over an app-specific table: the user corrected the framing to "reusable by other projects, not only one app")
 - **TanStack engine with the package's own styling.** The grid ships its own look and needs no Mantine or Tailwind. Governs R1, R5, R8, R9. (session-settled: user-directed — chosen over a Mantine-based grid and over a headless-plus-styled two-layer package: "using tanstack engine then add an elegant style to it")
 - **Apps write TanStack's own column definitions.** The grid takes TanStack Table's column definitions and options directly and exposes the underlying table, instead of defining its own settings format. Governs R2, R4. (session-settled: user-approved — chosen over a settings format of its own (more to maintain for every future feature) and over a kit of parts assembled per app (look and behavior drift between apps): confirmed in the scoping synthesis)
 - **The Minimal style is the base, with density and roundness adjustable.** Governs R5, R6, R7, R25. (session-settled: user-directed — chosen over the Crisp grid and Soft card directions shown in the style sketch: "Minimal is the one, the density and roundness should be configurable")
@@ -146,7 +146,7 @@ The breakdown below is the current understanding, not a committed roadmap.
   - scrolling quickly shows no stutter and no blank rows during normal scrolling
   - sorting or filtering finishes in under one second
   - a checklist filter on a column with thousands of distinct values opens in under one second
-- The grid installs and renders correctly in youth-congress (Mantine), one Tailwind 4 app and bible-app (Tauri), using only what the package README describes.
+- The grid installs and renders correctly in a Mantine app, a Tailwind 4 app and a Tauri app, using only what the package README describes.
 - A keyboard-only user can sort, filter, move through every cell and use buttons and links inside cells, and a screen reader announces headers, sort state and cell position.
 
 ### Scope Boundaries
@@ -169,7 +169,7 @@ The breakdown below is the current understanding, not a committed roadmap.
 
 ### Dependencies / Assumptions
 
-- Every app that will use the grid runs React 19. This was checked in youth-congress, QuizBowl, juancaloy, my-next-app and bible-app.
+- Every app that will use the grid runs React 19. This was checked in each of them.
 - Touch scrolling should work, but the first release is designed and checked for desktop use with mouse and keyboard.
 - The package publishes publicly under the user's `jxyeverfight` npm org. The repo is a bare package skeleton (`package.json`, `src/index.ts`, build config) with no component yet.
 
@@ -177,7 +177,7 @@ The breakdown below is the current understanding, not a committed roadmap.
 
 **Deferred to Planning**
 
-- Which existing table in one of the user's apps must the first release replace, as proof it's usable? A hand-built youth-congress list keeps scope as it is; a mantine-react-table grid would pull column pinning, row selection or a loading state into the first release. The user chooses.
+- Which existing table in one of the user's apps must the first release replace, as proof it's usable? A hand-built list keeps scope as it is; a mantine-react-table grid would pull column pinning, row selection or a loading state into the first release. The user chooses.
 
 - Should TanStack Table be a dependency the package bundles, or a peer dependency the app installs alongside it?
 - How should the styles be isolated so that R9 holds against Tailwind's base reset and Mantine's global styles?
@@ -326,7 +326,7 @@ These are defaults chosen without asking you, because the hands-off run has no o
 - Target React 19 and the browsers Next.js 16 supports, plus Tauri 2's WebViews.
 - No dependency on Mantine, Tailwind or any UI library (R1).
 - Filter menus need the native popover API: WebKit 17+ (Safari 17, so macOS Sonoma or newer for Tauri's WKWebView) and Chromium 114+. The README states this minimum for Tauri apps.
-- Mantine fixture tests use Mantine 7, the version youth-congress actually runs.
+- Mantine fixture tests use Mantine 7, the version the Mantine host app actually runs.
 
 ---
 

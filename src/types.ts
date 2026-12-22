@@ -25,7 +25,6 @@ export type Radius = 'none' | 'sm' | 'md' | 'lg' | 'full';
 export type ColorScheme = 'light' | 'dark' | 'auto';
 export type SelectionMode = 'single' | 'multiple';
 
-/** Theme values the app can override. Each maps to a `--jdt-*` custom property. */
 /** What a `footer` or `toolbarEnd` function receives. */
 export interface DataTableFooterInfo {
   /** Rows matching the current filters and search, across all pages. */
@@ -41,6 +40,7 @@ export interface DataTableFooterInfo {
 /** Content for the footer or toolbar slot: plain content, or built from the grid's counts. */
 export type DataTableSlot = ReactNode | ((info: DataTableFooterInfo) => ReactNode);
 
+/** Theme values the app can override. Each maps to a `--jdt-*` custom property. */
 export interface DataTableTheme {
   background: string;
   foreground: string;

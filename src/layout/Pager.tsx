@@ -5,7 +5,6 @@ interface PagerProps {
   rowCount: number;
   pageSizeOptions: number[];
   gridId: string;
-  /** Inside the footer bar, after the app's footer content. */
   inFooter?: boolean;
   onPage: (index: number) => void;
   onPageSize: (size: number) => void;

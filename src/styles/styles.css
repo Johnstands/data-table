@@ -39,9 +39,6 @@
   --jdt-radius-sm: 6px;
 
   box-sizing: border-box;
-  /* One column whose minimum is zero: the grid never widens its parent (a flex
-     row, a 1fr cell), yet a parent that sizes to its content still gets the
-     grid's natural width, capped at the space available. */
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   row-gap: 8px;
@@ -138,7 +135,6 @@
   align-items: center;
   gap: 8px;
 }
-/* Toolbars holding the app's own controls wrap on narrow screens; others keep 0.6's single line. */
 .jdt-toolbar[data-app-controls] {
   flex-wrap: wrap;
 }
@@ -227,7 +223,6 @@
   overscroll-behavior: contain;
 }
 
-/* With a footer: one border around the rows and the bottom bar. */
 .jdt-frame {
   box-sizing: border-box;
   margin: 0;
@@ -301,7 +296,6 @@
   border-bottom: 1px solid var(--jdt-divider);
   background: var(--jdt-bg);
 }
-/* Before :hover and the selected rule, which win at the same specificity. */
 .jdt-row[data-stripe] {
   background: var(--jdt-stripe);
 }
@@ -689,7 +683,6 @@
   left: 0;
 }
 
-/* Column borders: a line at a column's end, sized inside its width. */
 .jdt-cell[data-col-line],
 .jdt-header-cell[data-col-line] {
   border-inline-end: 1px solid var(--jdt-divider);

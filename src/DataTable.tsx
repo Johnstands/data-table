@@ -63,7 +63,7 @@ import { ServerChecklist } from './filtering/ServerChecklist';
 import { DEFAULT_EXPORT_LIMIT, fetchAllRows, type FetchedAll } from './export/serverExport';
 import type { ExportStatus } from './layout/Toolbar';
 import { Pager } from './layout/Pager';
-import { ExportMenu, Toolbar, labelFor } from './layout/Toolbar';
+import { ExportMenu, Toolbar, menuLabel } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
 import { ExpandContext, expandColumn, type ExpandApi } from './details/expandColumn';
 import {
@@ -146,8 +146,8 @@ type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } |
 type AnyColumn = Column<typeof dataTableFeatures, any, unknown>;
 
 /** With a footer, one bordered box around the rows and the bottom bar; otherwise the rows alone, as in 0.6. */
-function Frame({ on, bar, children }: { on: boolean; bar: ReactNode; children: ReactNode }) {
-  if (!on) return <>{children}</>;
+function Frame({ bar, children }: { bar: ReactNode; children: ReactNode }) {
+  if (!bar) return <>{children}</>;
   return (
     <div className="jdt-frame">
       {children}
@@ -378,7 +378,6 @@ export function DataTable<TData extends RowData>(
   const data: TData[] = fetchRows ? serverRows.rows : (dataProp ?? NO_DATA);
   /** Rows matching the view in server mode, as the app reports them. */
   const serverTotal = fetchRows ? serverRows.total : (props.rowCount ?? 0);
-  /** Rows are loading: a server fetch, or the app's own `loading` in either mode. */
   const rowsLoading = fetchRows ? serverRows.loading : !!props.loading;
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
   const rowsLoadingRef = useRef(rowsLoading);
@@ -1285,7 +1284,6 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnFilters, globalFilter]);
 
-  // Say when rows are loading, then what arrived.
   const announceAfterLoad = useRef<'filter' | 'page' | null>(null);
   const wasLoading = useRef(false);
   const retryRef = useRef<HTMLButtonElement>(null);
@@ -1314,12 +1312,13 @@ export function DataTable<TData extends RowData>(
     }
     const kind = announceAfterLoad.current;
     announceAfterLoad.current = null;
+    const pageSummary = `Page ${pagination.pageIndex + 1} of ${pageCount}, ${rows.length.toLocaleString()} rows`;
     if (!server) {
-      setAnnouncement(paginated ? `Page ${pagination.pageIndex + 1} of ${pageCount}, ${rows.length.toLocaleString()} rows` : `${filteredCount.toLocaleString()} rows`);
+      setAnnouncement(paginated ? pageSummary : `${filteredCount.toLocaleString()} rows`);
       return;
     }
     if (kind === 'filter') setAnnouncement(`${serverTotal.toLocaleString()} matching rows`);
-    else setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}, ${rows.length.toLocaleString()} rows`);
+    else setAnnouncement(pageSummary);
     // Retry was pressed: the bar has gone, so focus goes back to the grid.
     if (retryFocused.current) {
       retryFocused.current = false;
@@ -1659,7 +1658,7 @@ export function DataTable<TData extends RowData>(
     return value == null || value === '' ? 'row' : String(value);
   };
   const virtualCols = virtual.columns.getVirtualItems();
-  const tableMeta = (tableOptions as { meta?: unknown } | undefined)?.meta;
+  const tableMeta = tableOptions?.meta;
   const firstCol = virtualCols.length ? virtualCols[0].index : 0;
   const lastCol = virtualCols.length ? virtualCols[virtualCols.length - 1].index : -1;
   const activeRowId = focus.active?.rowId;
@@ -1677,11 +1676,9 @@ export function DataTable<TData extends RowData>(
   );
   const columnMenuState = shownMenu?.kind === 'column' ? menuStateFor(shownMenu.colId) : null;
 
-  /**
-   * Before the first rows: a server grid's first page (placeholders or the
-   * error), or rows passed in that are still loading.
-   */
-  const firstLoad = server ? !!fetchRows && !serverRows.loaded : rowsLoading && data.length === 0;
+  const serverFirstPage = !!fetchRows && !serverRows.loaded;
+  const loadingWithNoRows = rowsLoading && data.length === 0;
+  const firstLoad = server ? serverFirstPage : loadingWithNoRows;
   const noRows = !firstLoad && !rowsLoading && (server ? rowTotal === 0 : filteredCount === 0);
   // In the browser an empty data set is "empty" even with filters on.
   const nothingAtAll = server ? !filtered : totalRows === 0;
@@ -1734,16 +1731,15 @@ export function DataTable<TData extends RowData>(
     }),
   );
 
-  const slotInfo: DataTableFooterInfo = {
-    matchingRows: server ? serverTotal : filteredCount,
-    totalRows: server ? undefined : totalRows,
-    selectedRows: selectedCount,
-    loading: rowsLoading,
-  };
-  const resolveSlot = (slot: DataTableSlot) => (typeof slot === 'function' ? slot(slotInfo) : slot);
-  const toolbarEnd = props.toolbarEnd === undefined ? undefined : resolveSlot(props.toolbarEnd);
-  /** A footer puts the rows and a bottom bar (footer, then the pager) inside one border. */
-  const framed = props.footer !== undefined;
+  const matchingRows = server ? serverTotal : filteredCount;
+  const slotTotal = server ? undefined : totalRows;
+  const { footer: footerSlot, toolbarEnd: toolbarEndSlot } = props;
+  const [footerContent, toolbarEnd] = useMemo(() => {
+    const info: DataTableFooterInfo = { matchingRows, totalRows: slotTotal, selectedRows: selectedCount, loading: rowsLoading };
+    const resolve = (slot: DataTableSlot | undefined) => (typeof slot === 'function' ? slot(info) : slot);
+    return [resolve(footerSlot), resolve(toolbarEndSlot)];
+  }, [footerSlot, toolbarEndSlot, matchingRows, slotTotal, selectedCount, rowsLoading]);
+  const framed = footerSlot !== undefined;
   const pager = paginated ? (
     <Pager
       pageIndex={pagination.pageIndex}
@@ -1855,7 +1851,7 @@ export function DataTable<TData extends RowData>(
       ) : null}
       <ExpandContext.Provider value={expandApi}>
       <SelectionContext.Provider value={selectionApi}>
-        <Frame on={framed} bar={framed ? <div className="jdt-footer"><div className="jdt-footer-start">{resolveSlot(props.footer)}</div>{pager}</div> : null}>
+        <Frame bar={framed ? <div className="jdt-footer"><div className="jdt-footer-start">{footerContent}</div>{pager}</div> : null}>
         <div
           ref={scrollRef}
           className="jdt-scroll"
@@ -2141,7 +2137,7 @@ export function DataTable<TData extends RowData>(
         </FilterMenu>
       ) : null}
       {shownMenu?.kind === 'export' ? (
-        <FilterMenu key="export" id={menuId} ariaLabel={labelFor('Export CSV', props['aria-label']) ?? 'Export CSV'} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
+        <FilterMenu key="export" id={menuId} ariaLabel={menuLabel('Export CSV', props['aria-label'])} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ExportMenu
             viewCount={rowTotal}
             // In server mode selected rows on other pages count too: the export fetches them.
@@ -2156,7 +2152,7 @@ export function DataTable<TData extends RowData>(
         </FilterMenu>
       ) : null}
       {shownMenu?.kind === 'columns' ? (
-        <FilterMenu key="columns" id={menuId} ariaLabel={labelFor('Columns', props['aria-label']) ?? 'Columns'} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
+        <FilterMenu key="columns" id={menuId} ariaLabel={menuLabel('Columns', props['aria-label'])} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ColumnsChooser
             columns={chooserColumns}
             onToggle={(id, visible) => setColumnVisibility((prev) => ({ ...prev, [id]: visible }))}

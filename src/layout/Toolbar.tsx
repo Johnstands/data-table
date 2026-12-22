@@ -7,11 +7,8 @@ import { onMenuKeys } from './menuKeys';
 import { ColumnsIcon, DownloadIcon } from './icons';
 
 interface ToolbarProps {
-  /** Show the search and built-in buttons; false leaves only `appControls`. */
   builtIns: boolean;
-  /** The app's own controls, after the built-in buttons. */
   appControls?: ReactNode;
-  /** The grid's `aria-label`: names each control after its grid when set. */
   gridLabel?: string;
   search: string;
   onSearch: (value: string) => void;
@@ -58,9 +55,12 @@ interface ToolbarProps {
   };
 }
 
-/** "Columns, People" with a grid label; no aria-label (the visible text) without one. */
-export function labelFor(text: string, gridLabel: string | undefined): string | undefined {
-  return gridLabel ? `${text}, ${gridLabel}` : undefined;
+export function menuLabel(text: string, gridLabel: string | undefined): string {
+  return gridLabel ? `${text}, ${gridLabel}` : text;
+}
+
+function labelFor(text: string, gridLabel: string | undefined): string | undefined {
+  return gridLabel ? menuLabel(text, gridLabel) : undefined;
 }
 
 export function Toolbar(p: ToolbarProps) {
@@ -236,7 +236,7 @@ export function ExportMenu(p: {
   return (
     <div
       role="menu"
-      aria-label={labelFor('Export CSV', p.gridLabel) ?? 'Export CSV'}
+      aria-label={menuLabel('Export CSV', p.gridLabel)}
       className="jdt-menu"
       onKeyDown={(event) => {
         if (event.key === 'Tab') {

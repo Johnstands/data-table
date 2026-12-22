@@ -21,7 +21,6 @@ interface CellProps {
   editable?: boolean;
   /** The open editor, when this cell is being edited. */
   editor?: ReactNode;
-  /** `tableOptions.meta`: a new value redraws custom cells, which may read it. */
   meta?: unknown;
 }
 
@@ -44,7 +43,6 @@ function sameCell(a: CellProps, b: CellProps): boolean {
     a.edit === b.edit &&
     a.editable === b.editable &&
     a.editor === b.editor &&
-    // Default cells never read meta, so only custom cells redraw for a new one.
     (a.meta === b.meta || a.cell.column.columnDef.cell === DEFAULT_CELL) &&
     a.placement.pin === b.placement.pin &&
     a.placement.offset === b.placement.offset &&

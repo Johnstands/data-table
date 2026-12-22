@@ -25,11 +25,6 @@ export interface ColumnPlacement {
   offset: number;
   /** The last start-pinned or first end-pinned column, which draws the edge shadow. */
   edge: boolean;
-  /**
-   * With column borders on, draw the line at this column's end. Not after the
-   * last column (the grid's border is there) or beside a pin edge, which
-   * draws its own line. Always false with column borders off.
-   */
   line: boolean;
 }
 

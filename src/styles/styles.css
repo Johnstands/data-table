@@ -1114,7 +1114,7 @@
   gap: 12px;
   padding: 6px 12px;
   color: var(--jdt-danger);
-  background: var(--jdt-background);
+  background: var(--jdt-bg);
   border-bottom: 1px solid var(--jdt-divider);
   font-size: 0.875em;
 }

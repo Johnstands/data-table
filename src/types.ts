@@ -262,7 +262,11 @@ export interface DataTableProps<TData extends RowData> {
    * pagination change callbacks to know what to fetch.
    */
   rowCount?: number;
-  /** Server mode with your own fetching: a fetch is in flight. */
+  /**
+   * Rows are loading. Rows on screen stay, dimmed and not clickable, under a
+   * progress bar; with no rows yet the grid shows placeholder rows. Works with
+   * rows passed as `data` (a refresh) and in server mode with your own fetching.
+   */
   loading?: boolean;
   /** Server mode with your own fetching: the last fetch failed, with this message. */
   loadError?: string | null;

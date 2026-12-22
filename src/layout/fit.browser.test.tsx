@@ -150,3 +150,28 @@ describe('the grid fits its container', () => {
     expectFits();
   });
 });
+
+describe('the framed grid fits too', () => {
+  it('with a footer and pager in a flex row', async () => {
+    await render(
+      <div data-testid="host" style={{ width: 900 }}>
+        <div style={{ display: 'flex' }}>
+          <div style={{ flex: 1 }}>
+            <DataTable<Person>
+              aria-label="Wide"
+              columns={wideColumns}
+              data={people(80)}
+              getRowId={(r) => r.id}
+              height={300}
+              paginated
+              footer="80 delegation(s)"
+            />
+          </div>
+        </div>
+      </div>,
+    );
+    await nextFrame();
+    expectFits();
+    expect(document.querySelector<HTMLElement>('.jdt-frame')!.getBoundingClientRect().width).toBeLessThanOrEqual(900);
+  });
+});

@@ -26,6 +26,21 @@ export type ColorScheme = 'light' | 'dark' | 'auto';
 export type SelectionMode = 'single' | 'multiple';
 
 /** Theme values the app can override. Each maps to a `--jdt-*` custom property. */
+/** What a `footer` or `toolbarEnd` function receives. */
+export interface DataTableFooterInfo {
+  /** Rows matching the current filters and search, across all pages. */
+  matchingRows: number;
+  /** All rows passed in. Unknown in server mode, where only the matching total is known. */
+  totalRows: number | undefined;
+  /** Rows selected (in server mode, including "all matching" minus any unticked). */
+  selectedRows: number;
+  /** Rows are loading. On a first load the counts are 0, so a summary can show a dash instead. */
+  loading: boolean;
+}
+
+/** Content for the footer or toolbar slot: plain content, or built from the grid's counts. */
+export type DataTableSlot = ReactNode | ((info: DataTableFooterInfo) => ReactNode);
+
 export interface DataTableTheme {
   background: string;
   foreground: string;
@@ -142,8 +157,18 @@ export interface DataTableProps<TData extends RowData> {
   /** Accessible name for the grid. */
   'aria-label'?: string;
 
-  /** Show the toolbar with the quick search and "Clear all". Defaults to true. */
+  /**
+   * Show the toolbar with the quick search and "Clear all". Defaults to true.
+   * Set to false with `toolbarEnd` to show only your own controls.
+   */
   toolbar?: boolean;
+  /** Your own controls at the end of the toolbar, after the built-in buttons. */
+  toolbarEnd?: DataTableSlot;
+  /**
+   * Content under the rows, inside the grid's border, such as a one-line
+   * summary. Shares a bar with the pager when `paginated` is on.
+   */
+  footer?: DataTableSlot;
   searchPlaceholder?: string;
   /**
    * Milliseconds the quick search waits after typing stops before it applies.

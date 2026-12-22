@@ -5,6 +5,8 @@ interface PagerProps {
   rowCount: number;
   pageSizeOptions: number[];
   gridId: string;
+  /** Inside the footer bar, after the app's footer content. */
+  inFooter?: boolean;
   onPage: (index: number) => void;
   onPageSize: (size: number) => void;
 }
@@ -28,7 +30,7 @@ export function Pager(p: PagerProps) {
     </button>
   );
   return (
-    <div className="jdt-pager" role="navigation" aria-label="Pages">
+    <div className="jdt-pager" role="navigation" aria-label="Pages" data-in-footer={p.inFooter ? '' : undefined}>
       <label className="jdt-pager-size">
         <span>Rows per page</span>
         <select

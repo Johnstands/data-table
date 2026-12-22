@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { changesText } from '../editing/editState';
 import { useLingering, useMotion } from '../motion/motion';
 import { useDebouncedCommit } from '../filtering/useDebouncedCommit';
@@ -6,6 +7,10 @@ import { onMenuKeys } from './menuKeys';
 import { ColumnsIcon, DownloadIcon } from './icons';
 
 interface ToolbarProps {
+  /** Show the search and built-in buttons; false leaves only `appControls`. */
+  builtIns: boolean;
+  /** The app's own controls, after the built-in buttons. */
+  appControls?: ReactNode;
   search: string;
   onSearch: (value: string) => void;
   placeholder: string;
@@ -54,8 +59,18 @@ interface ToolbarProps {
 export function Toolbar(p: ToolbarProps) {
   const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
   const { shown: edits, closing: editsClosing } = useLingering(p.edits, useMotion());
+  const hasApp = p.appControls !== undefined && p.appControls !== null && p.appControls !== false;
+  if (!p.builtIns) {
+    return (
+      <div className="jdt-toolbar" data-app-only="">
+        <div className="jdt-toolbar-end" data-app-controls="">
+          {p.appControls}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="jdt-toolbar">
+    <div className="jdt-toolbar" data-app-controls={hasApp ? '' : undefined}>
       <input
         type="search"
         className="jdt-search"
@@ -150,6 +165,7 @@ export function Toolbar(p: ToolbarProps) {
           </button>
         ) : null}
         {p.exporter?.status ? <ExportStatusNote status={p.exporter.status} exporter={p.exporter} /> : null}
+        {hasApp ? p.appControls : null}
       </div>
     </div>
   );

@@ -135,6 +135,16 @@
   align-items: center;
   gap: 8px;
 }
+/* Toolbars holding the app's own controls wrap on narrow screens; others keep 0.6's single line. */
+.jdt-toolbar[data-app-controls] {
+  flex-wrap: wrap;
+}
+.jdt-toolbar[data-app-only] {
+  justify-content: flex-end;
+}
+.jdt-toolbar-end[data-app-controls] {
+  flex-wrap: wrap;
+}
 
 .jdt-search {
   box-sizing: border-box;
@@ -212,6 +222,40 @@
   border-radius: var(--jdt-radius);
   background: var(--jdt-bg);
   overscroll-behavior: contain;
+}
+
+/* With a footer: one border around the rows and the bottom bar. */
+.jdt-frame {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--jdt-border);
+  border-radius: var(--jdt-radius);
+  background: var(--jdt-bg);
+}
+.jdt-scroll[data-framed] {
+  border: 0;
+  border-radius: var(--jdt-radius) var(--jdt-radius) 0 0;
+}
+.jdt-footer {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 8px 12px;
+  border-top: 1px solid var(--jdt-divider);
+  color: var(--jdt-muted);
+  font-size: 13px;
+}
+.jdt-footer-start {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.jdt-pager[data-in-footer] {
+  margin-inline-start: auto;
 }
 
 .jdt-grid {

@@ -97,7 +97,7 @@ import { buildCsv } from './export/csv';
 import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
-import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
+import type { DataTableFooterInfo, DataTableHandle, DataTableProps, DataTableSlot, DataTableTheme, Density } from './types';
 import { animateQuick, duration, MotionContext, PANEL_MS, useLingering, useMotionController, useSavedFlash } from './motion/motion';
 import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
 import { useReducedMotion } from './motion/useReducedMotion';
@@ -143,6 +143,17 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
 
 type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | { kind: 'export' } | null;
 type AnyColumn = Column<typeof dataTableFeatures, any, unknown>;
+
+/** With a footer, one bordered box around the rows and the bottom bar; otherwise the rows alone, as in 0.6. */
+function Frame({ on, bar, children }: { on: boolean; bar: ReactNode; children: ReactNode }) {
+  if (!on) return <>{children}</>;
+  return (
+    <div className="jdt-frame">
+      {children}
+      {bar}
+    </div>
+  );
+}
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -1717,6 +1728,30 @@ export function DataTable<TData extends RowData>(
     }),
   );
 
+  const slotInfo: DataTableFooterInfo = {
+    matchingRows: server ? serverTotal : filteredCount,
+    totalRows: server ? undefined : totalRows,
+    selectedRows: selectedCount,
+    loading: rowsLoading,
+  };
+  const resolveSlot = (slot: DataTableSlot) => (typeof slot === 'function' ? slot(slotInfo) : slot);
+  const toolbarEnd = props.toolbarEnd === undefined ? undefined : resolveSlot(props.toolbarEnd);
+  /** A footer puts the rows and a bottom bar (footer, then the pager) inside one border. */
+  const framed = props.footer !== undefined;
+  const pager = paginated ? (
+    <Pager
+      pageIndex={pagination.pageIndex}
+      pageSize={pagination.pageSize}
+      pageCount={pageCount}
+      rowCount={rowTotal}
+      pageSizeOptions={pageSizeOptions}
+      gridId={gridId}
+      inFooter={framed}
+      onPage={setPageIndex}
+      onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
+    />
+  ) : null;
+
   return (
     <MotionContext.Provider value={motionCtl}>
     <div
@@ -1730,8 +1765,10 @@ export function DataTable<TData extends RowData>(
       data-loading={rowsLoading ? '' : undefined}
       style={rootStyle}
     >
-      {toolbar ? (
+      {toolbar || toolbarEnd !== undefined ? (
         <Toolbar
+          builtIns={toolbar}
+          appControls={toolbarEnd}
           search={globalFilter}
           onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
@@ -1811,9 +1848,11 @@ export function DataTable<TData extends RowData>(
       ) : null}
       <ExpandContext.Provider value={expandApi}>
       <SelectionContext.Provider value={selectionApi}>
+        <Frame on={framed} bar={framed ? <div className="jdt-footer"><div className="jdt-footer-start">{resolveSlot(props.footer)}</div>{pager}</div> : null}>
         <div
           ref={scrollRef}
           className="jdt-scroll"
+          data-framed={framed ? '' : undefined}
           style={autoHeight ? { height: 'auto', maxHeight } : { height }}
         >
           {server || rowsLoading ? (
@@ -2001,20 +2040,10 @@ export function DataTable<TData extends RowData>(
             ) : null}
           </div>
         </div>
+        </Frame>
       </SelectionContext.Provider>
       </ExpandContext.Provider>
-      {paginated ? (
-        <Pager
-          pageIndex={pagination.pageIndex}
-          pageSize={pagination.pageSize}
-          pageCount={pageCount}
-          rowCount={rowTotal}
-          pageSizeOptions={pageSizeOptions}
-          gridId={gridId}
-          onPage={setPageIndex}
-          onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
-        />
-      ) : null}
+      {framed ? null : pager}
       {shownMenu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
         <FilterMenu
           key={`filter-${filterCol.id}`}

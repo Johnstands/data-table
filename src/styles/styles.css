@@ -38,9 +38,12 @@
   --jdt-radius-sm: 6px;
 
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  /* One column whose minimum is zero: the grid never widens its parent (a flex
+     row, a 1fr cell), yet a parent that sizes to its content still gets the
+     grid's natural width, capped at the space available. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 8px;
   color: var(--jdt-fg);
   font-family: inherit;
   font-size: var(--jdt-font-size);

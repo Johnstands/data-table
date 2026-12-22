@@ -158,6 +158,7 @@ That matters because every state change goes through `startTransition`: the rend
 ## Styles
 
 - Every rule targets one `.jdt-` class, with no `:where()` and no rules on generic descendants. Host styles (Tailwind's preflight, Mantine's globals) can't override the grid, and the grid can't reach into custom cells or the rest of the page. The fixture tests check both directions.
+- `.jdt-root` is a one-column CSS grid (`minmax(0, 1fr)`), not a flex column. Its minimum width is zero, so it never widens a flex row or a `1fr` cell, while a parent sized by its content still gets the grid's natural width. Don't give the root `contain: inline-size` or `width: 100%`: the first collapses it in content-sized parents, the second overflows when an app adds margins. `src/layout/fit.browser.test.tsx` covers each container.
 - Theme values are custom properties on `.jdt-root`. `accentColor` and `theme` props write them inline; apps can also set them in CSS.
 - `data-density`, `data-radius` and `data-color-scheme` on the root select the modes. Dark colors apply for `dark`, and for `auto` under `prefers-color-scheme: dark`.
 - Don't let apps (or new CSS) set `--jdt-row-height` or `--jdt-header-height`: the virtualizer's math depends on them matching `DENSITY_SIZES`.
@@ -189,7 +190,7 @@ CI runs everything except the benchmarks, whose timings on shared runners aren't
 | Anything that sets sort, filter or search state | Pass an updater, not a value built from the rendered state. |
 | Row or header heights | Change `DENSITY_SIZES` only; the CSS reads it. Re-run the scroll benchmark. |
 | Row details | Keep anything built from `canExpand` or `isOpen` stable across renders: the TanStack `table` object is new on every render, so depending on it rebuilds per scroll frame. Run `bench/details.bench.ts`. |
-| `styles.css` | Keep the `.jdt-` prefix and no `:where()`. Run `npm run test:fixtures`. |
+| `styles.css` | Keep the `.jdt-` prefix and no `:where()`. Run `npm run test:fixtures`, and `src/layout/fit.browser.test.tsx` for anything on `.jdt-root` or `.jdt-scroll`. |
 | A public prop, option or export | Update `src/types.ts`/`src/index.ts`, `test/types.test-d.ts`, and the reference pages in `website/src/content/docs/reference/`. Add or update a guide example if users will reach for it. |
 | The filter-state JSON shape | Bump `FILTER_STATE_VERSION` and make the guards reject the old shape. Saved filters in apps depend on it. |
 | Keyboard behavior | Run the keyboard and axe browser tests, and update the key table in `website/src/content/docs/guides/keyboard.mdx`. |

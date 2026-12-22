@@ -34,8 +34,7 @@ const columns = [
     header: '',
     meta: { width: 120 },
     cell: ({ row, table }) => {
-      const { onRemove } = table.options.meta as { onRemove: (id: string) => void };
-      return <button onClick={() => onRemove(row.id)}>Remove</button>;
+      return <button onClick={() => table.options.meta?.onRemove?.(row.id)}>Remove</button>;
     },
   }),
 ];

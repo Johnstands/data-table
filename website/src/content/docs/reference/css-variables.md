@@ -25,6 +25,8 @@ The [`DataTableTheme`](../types/#datatabletheme) table lists the color propertie
 | `--jdt-shadow` | soft shadow | Menu and tooltip shadow. |
 | `--jdt-motion-scale` | `1` | Multiplies every [motion](../../guides/motion/) duration. Set by `theme.motionScale`. |
 
+The grid fits its container: inside a flex row or a CSS grid cell it takes the space it's given and scrolls sideways inside itself, and in a container sized by its content it is as wide as its columns. No wrapper is needed.
+
 Don't set `--jdt-row-height` or `--jdt-header-height` yourself. The grid writes them from `density`, and its scroll calculations depend on them matching.
 
 The root element also carries `data-density`, `data-radius` and `data-color-scheme` attributes, and `data-motion` while motion is on, if you want to target a mode in your own CSS:

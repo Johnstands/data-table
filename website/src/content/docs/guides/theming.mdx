@@ -26,8 +26,16 @@ Change the settings above the grid to see each option.
 | `colorScheme` | `'light'`, `'dark'`, `'auto'` (follows the operating system) | `'light'` |
 | `accentColor` | any CSS color | `#4f6bed` light, `#7c93ff` dark |
 | `theme` | individual colors, such as `{ border: '#d0d7de', hover: '#f6f8fa' }` | |
+| `striped` | every second row gets the `stripe` color | off |
+| `columnBorders` | a line at the end of each column, in the `divider` color | off |
 
 The accent colors sort arrows, the focus outline, ticked checkboxes and filter dots. The grid uses your app's font.
+
+## Stripes and column borders
+
+`striped` counts from the top of each page, so the first row of every page is plain. It follows the current sort and filter, and an open row details panel doesn't count as a row. Hover, selection, keyboard focus and edited cells all show over the stripe. Pinned columns carry the stripe too.
+
+`columnBorders` draws one line at the end of each column, in the header and the rows, so the two line up while you resize. There's no line after the last column, and none beside a pinned column's edge, which already has its own.
 
 ## Theming from CSS
 

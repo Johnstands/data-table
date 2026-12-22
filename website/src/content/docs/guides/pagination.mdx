@@ -33,4 +33,8 @@ The grid scrolls through every row by default, even 100,000 of them. Set `pagina
 | `initialPagination` | `<DataTable>` | The starting page and size, as `{ pageIndex: 0, pageSize: 50 }`. Pages count from 0. |
 | `pagination` / `onPaginationChange` | `<DataTable>` | Keep the page in your state, for example in the URL. |
 
-Pagination here splits rows already in the browser. Fetching one page at a time from a server is planned for 0.5; see the [Roadmap](../../roadmap/).
+## A summary beside the pager
+
+The demo above shows a count in the bar under the rows. Pass `footer` and the bar moves inside the grid's border, with your content on the left and the pager on the right. A function gets the counts: `matchingRows` (after filters and search, on every page), `totalRows`, `selectedRows` and `loading`. On a narrow screen the pager wraps under your content.
+
+Pagination here splits rows already in the browser. To fetch one page at a time from a database, see [Server mode](../server-mode/).

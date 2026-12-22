@@ -18,6 +18,8 @@ export default function Theming() {
   const [radius, setRadius] = useState<Radius>('md');
   const [colorScheme, setColorScheme] = useState<ColorScheme>('light');
   const [accentColor, setAccentColor] = useState('#4f6bed');
+  const [striped, setStriped] = useState(false);
+  const [columnBorders, setColumnBorders] = useState(false);
 
   return (
     <div>
@@ -51,6 +53,12 @@ export default function Theming() {
         <label>
           Accent <input type="color" value={accentColor} onChange={(e) => setAccentColor(e.target.value)} />
         </label>
+        <label>
+          <input type="checkbox" checked={striped} onChange={(e) => setStriped(e.target.checked)} /> Striped
+        </label>
+        <label>
+          <input type="checkbox" checked={columnBorders} onChange={(e) => setColumnBorders(e.target.checked)} /> Column borders
+        </label>
       </div>
       <DataTable
         aria-label="Themed delegates"
@@ -61,6 +69,8 @@ export default function Theming() {
         radius={radius}
         colorScheme={colorScheme}
         accentColor={accentColor}
+        striped={striped}
+        columnBorders={columnBorders}
         initialSorting={[{ id: 'name', desc: false }]}
         height={380}
       />

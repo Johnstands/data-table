@@ -1,6 +1,6 @@
 import type { ColumnDef } from '@tanstack/react-table';
 import { expectTypeOf, test } from 'vitest';
-import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableHandle, type DataTableProps, type ExpandedState, type ExportCsvOptions, type FetchRows, type SelectAllMatching, type ServerView } from '../src';
+import { createColumnHelper, editable, type CsvResult, type DataTableFeatures, type DataTableFooterInfo, type DataTableHandle, type DataTableProps, type ExpandedState, type ExportCsvOptions, type FetchRows, type SelectAllMatching, type ServerView } from '../src';
 
 interface Row {
   id: string;
@@ -134,4 +134,32 @@ test('motion props', () => {
   // @ts-expect-error the speed is a number
   const badScale: DataTableProps<Row> = { 'aria-label': 'People', columns: [], data: [], theme: { motionScale: 'slow' } };
   void badScale;
+});
+
+test('footer and toolbar slots', () => {
+  const props: DataTableProps<Row> = {
+    columns: [],
+    data: [],
+    footer: (info) => {
+      expectTypeOf(info).toEqualTypeOf<DataTableFooterInfo>();
+      expectTypeOf(info.totalRows).toEqualTypeOf<number | undefined>();
+      expectTypeOf(info.loading).toEqualTypeOf<boolean>();
+      return `${info.matchingRows} rows`;
+    },
+    toolbarEnd: 'Refresh',
+  };
+  void props;
+  const plain: DataTableProps<Row> = { columns: [], data: [], footer: null, toolbarEnd: (info) => info.selectedRows };
+  void plain;
+  // @ts-expect-error a footer function returns content
+  const bad: DataTableProps<Row> = { columns: [], data: [], footer: (info: DataTableFooterInfo) => ({ info }) };
+  void bad;
+});
+
+test('stripes and column borders', () => {
+  const props: DataTableProps<Row> = { columns: [], data: [], striped: true, columnBorders: true, theme: { stripe: '#eef' } };
+  void props;
+  // @ts-expect-error striped is on or off
+  const bad: DataTableProps<Row> = { columns: [], data: [], striped: 'even' };
+  void bad;
 });

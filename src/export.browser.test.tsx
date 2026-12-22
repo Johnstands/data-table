@@ -189,7 +189,7 @@ describe('CSV export', () => {
 describe('Export CSV button', () => {
   const button = () => [...document.querySelectorAll<HTMLButtonElement>('.jdt-toolbar button')].find((b) => b.textContent?.includes('Export CSV'));
   const status = () => document.querySelector('[role="status"]')?.textContent ?? '';
-  const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menu"][aria-label="Export CSV"] [role="menuitem"]')];
+  const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menu"][aria-label^="Export CSV"] [role="menuitem"]')];
   function captureDownloads() {
     const blobs: Blob[] = [];
     vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => {

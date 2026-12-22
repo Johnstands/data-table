@@ -65,6 +65,7 @@ export function HeaderCell(p: HeaderCellProps) {
       data-active={isActive || undefined}
       data-pin={placement.pin || undefined}
       data-pin-edge={placement.edge || undefined}
+      data-col-line={placement.line || undefined}
       data-dragging={p.dragging || undefined}
       aria-sort={ariaSort}
       aria-colindex={colIndex + 1}
@@ -157,12 +158,14 @@ export function GroupHeaderCell({
   start,
   span,
   pin,
+  line,
   offset,
 }: {
   header: Header<any, any, unknown>;
   start: number;
   span: number;
   pin: 'start' | 'end' | false;
+  line: boolean;
   offset: number;
 }) {
   return (
@@ -170,6 +173,7 @@ export function GroupHeaderCell({
       role="columnheader"
       className="jdt-header-cell jdt-group-header"
       data-pin={pin || undefined}
+      data-col-line={line || undefined}
       aria-colindex={start + 1}
       aria-colspan={span}
       style={{

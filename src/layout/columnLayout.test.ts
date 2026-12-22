@@ -51,6 +51,14 @@ describe('column layout', () => {
     expect(layout.placements.filter((p) => p.edge).map((p) => p.id)).toEqual(['s2', 'e1']);
   });
 
+  it('marks column lines only when asked, skipping the last column and pin edges', () => {
+    const cols = [col('s1', 50, { pin: 'start' }), col('a', 100), col('b', 100), col('e1', 80, { pin: 'end' })];
+    expect(computeColumnLayout(cols, {}, 0).placements.some((p) => p.line)).toBe(false);
+    const lines = computeColumnLayout(cols, {}, 0, true).placements.map((p) => p.line);
+    // s1 is the start edge and b sits beside the end edge: both edges draw their own line.
+    expect(lines).toEqual([false, true, false, false]);
+  });
+
   it('moves a column before another, or to the end', () => {
     expect(moveColumn(['a', 'b', 'c', 'd'], 'd', 'b')).toEqual(['a', 'd', 'b', 'c']);
     expect(moveColumn(['a', 'b', 'c', 'd'], 'a', null)).toEqual(['b', 'c', 'd', 'a']);

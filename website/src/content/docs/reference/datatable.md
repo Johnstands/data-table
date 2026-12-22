@@ -29,13 +29,15 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 | `maxHeight` | `number` | `480` | With `height="auto"`, the most the scrolling area grows to before its rows scroll inside it. The toolbar is extra. |
 | `density` | [`Density`](../types/) | `'normal'` | Row height: `compact` 32 px, `normal` 40 px, `comfortable` 52 px. The header is 32, 36 or 44 px. |
 | `radius` | [`Radius`](../types/) | `'md'` | Corner roundness of the grid, search box, menus and buttons. |
+| `striped` | `boolean` | `false` | Give every second row the `stripe` color. Counts from the top of each page and follows sort and filter; detail panels don't count. Hover and selection show over it. |
+| `columnBorders` | `boolean` | `false` | Draw a line at the end of each column, in the header and the rows, with the `divider` color. Not after the last column or beside a pinned edge, which has its own. |
 | `motion` | `boolean` | `false` | Short animation for menus, row details and feedback. Stays off when the operating system asks for reduced motion. See [Motion](../../guides/motion/). |
 | `colorScheme` | [`ColorScheme`](../types/) | `'light'` | `'auto'` follows the operating system's setting. |
 | `accentColor` | `string` (CSS color) | `#4f6bed` light, `#7c93ff` dark | Sort arrows, focus outline, ticked checkboxes, filter dots. |
 | `theme` | `Partial<`[`DataTableTheme`](../types/#datatabletheme)`>` | | Override individual colors. Applied after `accentColor`. |
 | `className` | `string` | | Added to the root element next to `jdt-root`. |
 | `style` | `CSSProperties` | | Inline styles on the root element. Custom properties work here too: `style={{ '--jdt-border': '#ccc' }}`. |
-| `aria-label` | `string` | | Accessible name of the grid. Recommended. |
+| `aria-label` | `string` | | Accessible name of the grid. Recommended. Also names the toolbar's controls: the search becomes "Search Delegates" and the buttons "Columns, Delegates", so two grids on one page never share a name. |
 
 ```tsx
 <DataTable
@@ -44,6 +46,8 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
   colorScheme="auto"
   accentColor="#0ea5e9"
   theme={{ border: '#d0d7de' }}
+  striped
+  columnBorders
   height="70vh"
   aria-label="Delegates"
   …
@@ -54,7 +58,10 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 
 | Prop | Type | Default | Description |
 |---|---|---|---|
-| `toolbar` | `boolean` | `true` | Show the toolbar above the grid: the quick search, and while filtered, a row count and Clear all. `false` hides it; column filters still work. |
+| `toolbar` | `boolean` | `true` | Show the toolbar's built-in controls: the quick search, and while filtered, a row count and Clear all. `false` hides them; column filters still work. |
+| `toolbarEnd` | [`DataTableSlot`](../types/#slots) | | Your own controls at the end of the toolbar, after the built-in buttons, such as a Refresh button or a view switch. Shown even with `toolbar={false}`. |
+| `footer` | [`DataTableSlot`](../types/#slots) | | A bar under the rows, inside the grid's border, with the pager on its right when `paginated` is on. A function receives the row counts. Without it the grid looks as before. |
+| `loading` | `boolean` | `false` | Your rows are loading. The rows on screen stay, dimmed and not clickable, under a thin progress bar; with no rows yet, placeholder rows show. Screen readers hear "Loading rows" and then the count. Works in server mode too. |
 | `searchPlaceholder` | `string` | `'Search…'` | Placeholder text of the quick search. |
 | `searchDelay` | `number` | `150`, or `300` in server mode | Milliseconds the quick search waits after typing stops before it applies. |
 | `emptyState` | `ReactNode` | "No data to show" | Shown when `data` is empty, even if filters are active. `null` shows nothing. |
@@ -62,8 +69,10 @@ A virtualized grid. `TData` is the type of one row, and is usually inferred from
 
 ```tsx
 <DataTable
-  toolbar={false}
-  emptyState={loading ? <Spinner /> : 'No delegates yet'}
+  loading={isFetching}
+  toolbarEnd={<button onClick={refetch}>Refresh</button>}
+  footer={({ matchingRows }) => `${matchingRows} delegates`}
+  emptyState="No delegates yet"
   noMatchState={<p>Nothing matches. Try another church.</p>}
   …
 />
@@ -198,7 +207,7 @@ Either prop below turns server mode on. See [Server mode](../../guides/server-mo
 |---|---|---|---|
 | `fetchRows` | [`FetchRows<TData>`](../types/#server-mode) | | The grid calls it with each new view (page, sort, filters, search) and shows the rows and total it returns. It aborts requests the user has moved on from. |
 | `rowCount` | `number` | | For apps that fetch their own data: the total matching rows, with the current page passed as `data`. |
-| `loading` | `boolean` | `false` | With `rowCount`: a page is loading. Shows the progress bar and dims the rows. |
+| `loading` | `boolean` | `false` | With `rowCount`: a page is loading. Shows the progress bar and dims the rows. (It works without server mode too; see [Toolbar and messages](#toolbar-and-messages).) |
 | `loadError` | `string \| null` | `null` | With `rowCount`: the last request failed. Shows this message under the header. |
 | `selectAllMatching` / `onSelectAllMatchingChange` / `initialSelectAllMatching` | [`SelectAllMatching \| null`](../types/#server-mode) | `null` | Every row matching a view is selected, minus the ids the user unticked since. Set when the user picks "Select all N matching rows". |
 

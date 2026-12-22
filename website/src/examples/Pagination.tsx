@@ -22,6 +22,8 @@ export default function Pagination() {
       paginated
       pageSizeOptions={[10, 25, 50]}
       initialPagination={{ pageIndex: 0, pageSize: 10 }}
+      // A summary in the bar under the rows, beside the pager.
+      footer={(info) => `${info.matchingRows.toLocaleString()} of ${info.totalRows?.toLocaleString()} delegates`}
       height={460}
     />
   );

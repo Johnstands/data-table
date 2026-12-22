@@ -20,6 +20,7 @@ description: Every exported type, the theme colors and the pass-through options.
 | `CellChange`, `CellEditsState`, `CellEditorProps`, `ColumnEditConfig` | See [Cell editing](#cell-editing) below. |
 | `ExportCsvOptions`, `CsvResult`, `ExportRows` | See [CSV export](#csv-export) below. |
 | `DataTableTheme` | See below. |
+| `DataTableSlot`, `DataTableFooterInfo` | See [Slots](#slots). |
 | `DataTablePassThroughOptions<TData>` | See below. |
 | `DataTableFilterValue` | `ConditionsFilterValue \| SetFilterValue` |
 | `ConditionsFilterValue`, `FilterCondition`, `SetFilterValue` | See [Filter state](../filter-state/). |
@@ -38,7 +39,8 @@ All values except `motionScale` are CSS colors. Each sets one [custom property](
 | `foreground` | `--jdt-fg` | `#1f2328` | `#e6e8eb` | cell text |
 | `muted` | `--jdt-muted` | `#6b7280` | `#9aa1ab` | placeholders, counts, empty messages |
 | `headerForeground` | `--jdt-header-fg` | `#6b7280` | `#8b929c` | header labels |
-| `divider` | `--jdt-divider` | `#eef0f3` | `#23262d` | lines between rows |
+| `divider` | `--jdt-divider` | `#eef0f3` | `#23262d` | lines between rows, and `columnBorders` |
+| `stripe` | `--jdt-stripe` | `#fafbfc` | `#1a1c21` | every second row with `striped` |
 | `border` | `--jdt-border` | `#e3e6ea` | `#2c3038` | outer border, under the header, menus |
 | `hover` | `--jdt-hover` | `#f6f7f9` | `#1d2026` | hovered row and buttons |
 | `accent` | `--jdt-accent` | `#4f6bed` | `#7c93ff` | sort arrows, ticks, filter dots |
@@ -49,6 +51,34 @@ All values except `motionScale` are CSS colors. Each sets one [custom property](
 | `warning` | `--jdt-warning` | `#c77418` | `#f0a04b` | unsaved edits |
 | `danger` | `--jdt-danger` | `#cf3f3f` | `#f07272` | failed saves and rejected values |
 | `motionScale` | `--jdt-motion-scale` | `1` | `1` | a number multiplying every [motion](../../guides/motion/) duration |
+
+## Slots
+
+`toolbarEnd` and `footer` take a `DataTableSlot`: content, or a function that returns it from the grid's counts.
+
+```ts
+type DataTableSlot = ReactNode | ((info: DataTableFooterInfo) => ReactNode);
+
+interface DataTableFooterInfo {
+  matchingRows: number;          // rows passing the filters and search, on every page
+  totalRows: number | undefined; // every row passed in; undefined in server mode
+  selectedRows: number;          // selected rows, on every page
+  loading: boolean;              // rows are loading
+}
+```
+
+## Typing `meta`
+
+`table.options.meta` is typed by TanStack Table's `TableMeta` interface. Declare your fields on it once, and every cell's `table.options.meta` is typed with no cast. The declaration covers every table in the app, so make each table's fields optional:
+
+```ts
+declare module '@tanstack/react-table' {
+  interface TableMeta<TFeatures extends TableFeatures, TData extends RowData> {
+    sendingId?: string | null;
+    onResend?: (id: string) => void;
+  }
+}
+```
 
 ## Cell editing
 

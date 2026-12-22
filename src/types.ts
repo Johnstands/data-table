@@ -25,6 +25,21 @@ export type Radius = 'none' | 'sm' | 'md' | 'lg' | 'full';
 export type ColorScheme = 'light' | 'dark' | 'auto';
 export type SelectionMode = 'single' | 'multiple';
 
+/** What a `footer` or `toolbarEnd` function receives. */
+export interface DataTableFooterInfo {
+  /** Rows matching the current filters and search, across all pages. */
+  matchingRows: number;
+  /** All rows passed in. Unknown in server mode, where only the matching total is known. */
+  totalRows: number | undefined;
+  /** Rows selected (in server mode, including "all matching" minus any unticked). */
+  selectedRows: number;
+  /** Rows are loading. On a first load the counts are 0, so a summary can show a dash instead. */
+  loading: boolean;
+}
+
+/** Content for the footer or toolbar slot: plain content, or built from the grid's counts. */
+export type DataTableSlot = ReactNode | ((info: DataTableFooterInfo) => ReactNode);
+
 /** Theme values the app can override. Each maps to a `--jdt-*` custom property. */
 export interface DataTableTheme {
   background: string;
@@ -34,6 +49,8 @@ export interface DataTableTheme {
   divider: string;
   border: string;
   hover: string;
+  /** The background of every second row when `striped` is on. */
+  stripe: string;
   accent: string;
   focus: string;
   surface: string;
@@ -127,6 +144,10 @@ export interface DataTableProps<TData extends RowData> {
   maxHeight?: number;
   density?: Density;
   radius?: Radius;
+  /** Give every second row on the page a background (`theme.stripe`). Off by default. */
+  striped?: boolean;
+  /** Draw a line between columns, in the header and the rows. Off by default. */
+  columnBorders?: boolean;
   /**
    * Short motion for menus, row details and feedback on changes. Off by
    * default; when the OS asks for reduced motion it stays off.
@@ -142,8 +163,18 @@ export interface DataTableProps<TData extends RowData> {
   /** Accessible name for the grid. */
   'aria-label'?: string;
 
-  /** Show the toolbar with the quick search and "Clear all". Defaults to true. */
+  /**
+   * Show the toolbar with the quick search and "Clear all". Defaults to true.
+   * Set to false with `toolbarEnd` to show only your own controls.
+   */
   toolbar?: boolean;
+  /** Your own controls at the end of the toolbar, after the built-in buttons. */
+  toolbarEnd?: DataTableSlot;
+  /**
+   * Content under the rows, inside the grid's border, such as a one-line
+   * summary. Shares a bar with the pager when `paginated` is on.
+   */
+  footer?: DataTableSlot;
   searchPlaceholder?: string;
   /**
    * Milliseconds the quick search waits after typing stops before it applies.
@@ -262,7 +293,11 @@ export interface DataTableProps<TData extends RowData> {
    * pagination change callbacks to know what to fetch.
    */
   rowCount?: number;
-  /** Server mode with your own fetching: a fetch is in flight. */
+  /**
+   * Rows are loading. Rows on screen stay, dimmed and not clickable, under a
+   * progress bar; with no rows yet the grid shows placeholder rows. Works with
+   * rows passed as `data` (a refresh) and in server mode with your own fetching.
+   */
   loading?: boolean;
   /** Server mode with your own fetching: the last fetch failed, with this message. */
   loadError?: string | null;

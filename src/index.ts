@@ -32,10 +32,12 @@ export type { ExpandedState } from './details/expanded';
 export type { FetchRows, SelectAllMatching, ServerPage, ServerView } from './server/types';
 export type {
   ColorScheme,
+  DataTableFooterInfo,
   DataTableHandle,
   DataTableInstance,
   DataTablePassThroughOptions,
   DataTableProps,
+  DataTableSlot,
   DataTableTheme,
   Density,
   Radius,

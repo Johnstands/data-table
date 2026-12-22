@@ -63,7 +63,7 @@ import { ServerChecklist } from './filtering/ServerChecklist';
 import { DEFAULT_EXPORT_LIMIT, fetchAllRows, type FetchedAll } from './export/serverExport';
 import type { ExportStatus } from './layout/Toolbar';
 import { Pager } from './layout/Pager';
-import { ExportMenu, Toolbar } from './layout/Toolbar';
+import { ExportMenu, Toolbar, hasContent, menuLabel } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
 import { ExpandContext, expandColumn, type ExpandApi } from './details/expandColumn';
 import {
@@ -97,7 +97,7 @@ import { buildCsv } from './export/csv';
 import { downloadCsv } from './export/download';
 import type { CsvResult, ExportCsvOptions, ExportRows } from './export/types';
 import { editConfigOf, isCellEditable, useEditing, useEditOverlay, type CommitMove } from './editing/useEditing';
-import type { DataTableHandle, DataTableProps, DataTableTheme, Density } from './types';
+import type { DataTableFooterInfo, DataTableHandle, DataTableProps, DataTableSlot, DataTableTheme, Density } from './types';
 import { animateQuick, duration, MotionContext, PANEL_MS, useLingering, useMotionController, useSavedFlash } from './motion/motion';
 import { panelRowOf, slide as slideRows, snapshot as snapshotRows, type SlideStart } from './motion/rowSlide';
 import { useReducedMotion } from './motion/useReducedMotion';
@@ -131,6 +131,7 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   divider: '--jdt-divider',
   border: '--jdt-border',
   hover: '--jdt-hover',
+  stripe: '--jdt-stripe',
   accent: '--jdt-accent',
   focus: '--jdt-focus',
   surface: '--jdt-surface',
@@ -234,6 +235,8 @@ export function DataTable<TData extends RowData>(
     getRowId,
     height = 480,
     density = 'normal',
+    striped = false,
+    columnBorders = false,
     radius = 'md',
     motion = false,
     colorScheme = 'light',
@@ -364,18 +367,18 @@ export function DataTable<TData extends RowData>(
   const data: TData[] = fetchRows ? serverRows.rows : (dataProp ?? NO_DATA);
   /** Rows matching the view in server mode, as the app reports them. */
   const serverTotal = fetchRows ? serverRows.total : (props.rowCount ?? 0);
-  const serverLoading = server && (fetchRows ? serverRows.loading : !!props.loading);
+  const rowsLoading = fetchRows ? serverRows.loading : !!props.loading;
   const serverError = server ? (fetchRows ? serverRows.error : (props.loadError ?? null)) : null;
-  const serverLoadingRef = useRef(serverLoading);
+  const rowsLoadingRef = useRef(rowsLoading);
   // Rows that just arrived fade up from the loading dim instead of snapping back.
-  const wasServerLoading = useRef(serverLoading);
+  const wasRowsLoading = useRef(rowsLoading);
   useLayoutEffect(() => {
-    const was = wasServerLoading.current;
-    wasServerLoading.current = serverLoading;
-    if (!was || serverLoading || serverError) return;
+    const was = wasRowsLoading.current;
+    wasRowsLoading.current = rowsLoading;
+    if (!was || rowsLoading || serverError) return;
     animateQuick(motionCtl, gridRef.current?.querySelector('.jdt-body'), [{ opacity: 0.55 }, { opacity: 1 }]);
-  }, [serverLoading, serverError, motionCtl]);
-  serverLoadingRef.current = serverLoading;
+  }, [rowsLoading, serverError, motionCtl]);
+  rowsLoadingRef.current = rowsLoading;
   /** Whether a total has been reported, so the last-page clamp can trust it. */
   const totalKnown = !server || (fetchRows ? serverRows.loaded : !props.loading);
   // In server mode a sort, filter or search change resets the page in the same
@@ -569,8 +572,9 @@ export function DataTable<TData extends RowData>(
         })),
         columnSizing,
         containerWidth - 2,
+        columnBorders,
       ),
-    [displayColumns, columnSizing, containerWidth],
+    [displayColumns, columnSizing, containerWidth, columnBorders],
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -921,7 +925,7 @@ export function DataTable<TData extends RowData>(
   const [matchingNote, setMatchingNote] = useState<string | null>(null);
   const selectAllMatching = useCallback(() => {
     // The total on screen still belongs to the previous query while loading.
-    if (serverLoadingRef.current) return;
+    if (rowsLoadingRef.current) return;
     setMatching({ view: { columnFilters, globalFilter }, excluded: [] });
     setAnnouncement(`All ${serverTotal.toLocaleString()} matching rows selected`);
   }, [setMatching, columnFilters, globalFilter, serverTotal]);
@@ -1064,7 +1068,7 @@ export function DataTable<TData extends RowData>(
     isEditable: (cell: ActiveCell) => cell.rowId !== null && editing.canEdit(cell.rowId, cell.colId),
     onStartEdit: (cell: ActiveCell, typed?: string) => {
       // Rows that are about to be replaced can't be edited.
-      if (serverLoadingRef.current) return false;
+      if (rowsLoadingRef.current) return false;
       if (cell.rowId === null || !editing.canEdit(cell.rowId, cell.colId)) return false;
       const column = table.getColumn(cell.colId) as AnyColumn | undefined;
       const kind = editorKindOf(editConfigOf(column)!, metaOf(column)?.type ?? 'text');
@@ -1073,7 +1077,7 @@ export function DataTable<TData extends RowData>(
       return editing.startEdit(cell.rowId, cell.colId, kind === 'date' ? undefined : typed);
     },
     onSpace: (cell: ActiveCell, shift: boolean) => {
-      if (serverLoadingRef.current) return true;
+      if (rowsLoadingRef.current) return true;
       if (!selectionOn || cell.colId === PANEL_COLUMN_ID) return false;
       if (cell.rowId === null) {
         if (cell.colId !== SELECT_COLUMN_ID || selectionMode !== 'multiple') return false;
@@ -1269,14 +1273,12 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [columnFilters, globalFilter]);
 
-  // Server mode: say when rows are loading, then what arrived.
   const announceAfterLoad = useRef<'filter' | 'page' | null>(null);
   const wasLoading = useRef(false);
   const retryRef = useRef<HTMLButtonElement>(null);
   const retryFocused = useRef(false);
   useEffect(() => {
-    if (!server) return;
-    if (serverLoading) {
+    if (rowsLoading) {
       if (!wasLoading.current) setAnnouncement('Loading rows');
       wasLoading.current = true;
       return;
@@ -1299,15 +1301,20 @@ export function DataTable<TData extends RowData>(
     }
     const kind = announceAfterLoad.current;
     announceAfterLoad.current = null;
+    const pageSummary = `Page ${pagination.pageIndex + 1} of ${pageCount}, ${rows.length.toLocaleString()} rows`;
+    if (!server) {
+      setAnnouncement(paginated ? pageSummary : `${filteredCount.toLocaleString()} rows`);
+      return;
+    }
     if (kind === 'filter') setAnnouncement(`${serverTotal.toLocaleString()} matching rows`);
-    else setAnnouncement(`Page ${pagination.pageIndex + 1} of ${pageCount}, ${rows.length.toLocaleString()} rows`);
+    else setAnnouncement(pageSummary);
     // Retry was pressed: the bar has gone, so focus goes back to the grid.
     if (retryFocused.current) {
       retryFocused.current = false;
       focus.focusActive();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [server, serverLoading, serverError]);
+  }, [server, rowsLoading, serverError]);
   const retry = fetchRows
     ? () => {
         retryFocused.current = document.activeElement === retryRef.current;
@@ -1640,6 +1647,7 @@ export function DataTable<TData extends RowData>(
     return value == null || value === '' ? 'row' : String(value);
   };
   const virtualCols = virtual.columns.getVirtualItems();
+  const tableMeta = tableOptions?.meta;
   const firstCol = virtualCols.length ? virtualCols[0].index : 0;
   const lastCol = virtualCols.length ? virtualCols[virtualCols.length - 1].index : -1;
   const activeRowId = focus.active?.rowId;
@@ -1657,9 +1665,10 @@ export function DataTable<TData extends RowData>(
   );
   const columnMenuState = shownMenu?.kind === 'column' ? menuStateFor(shownMenu.colId) : null;
 
-  /** Server mode before its first page: placeholders while loading, or the error. */
-  const firstLoad = server && !!fetchRows && !serverRows.loaded;
-  const noRows = !firstLoad && (server ? rowTotal === 0 && !serverLoading : filteredCount === 0);
+  const serverFirstPage = !!fetchRows && !serverRows.loaded;
+  const loadingWithNoRows = rowsLoading && data.length === 0;
+  const firstLoad = server ? serverFirstPage : loadingWithNoRows;
+  const noRows = !firstLoad && !rowsLoading && (server ? rowTotal === 0 : filteredCount === 0);
   // In the browser an empty data set is "empty" even with filters on.
   const nothingAtAll = server ? !filtered : totalRows === 0;
   const emptyKind = !noRows ? null : nothingAtAll ? 'empty' : 'no-match';
@@ -1685,7 +1694,7 @@ export function DataTable<TData extends RowData>(
         .map((l: any) => colIds.indexOf(l.column.id))
         .filter((i: number) => i >= 0)
         .sort((x: number, y: number) => x - y);
-      const pieces: Array<{ key: string; header: any; start: number; span: number; pin: 'start' | 'end' | false; offset: number }> = [];
+      const pieces: Array<{ key: string; header: any; start: number; span: number; pin: 'start' | 'end' | false; line: boolean; offset: number }> = [];
       let runStart = -1;
       for (let k = 0; k < indexes.length; k++) {
         const i = indexes[k];
@@ -1701,6 +1710,7 @@ export function DataTable<TData extends RowData>(
             start: runStart,
             span: i - runStart + 1,
             pin,
+            line: layout.placements[i].line,
             offset: pin === 'start' ? first.offset : pin === 'end' ? layout.placements[i].offset : 0,
           });
         }
@@ -1709,6 +1719,30 @@ export function DataTable<TData extends RowData>(
       return pieces;
     }),
   );
+
+  const matchingRows = server ? serverTotal : filteredCount;
+  const slotTotal = server ? undefined : totalRows;
+  const { footer: footerSlot, toolbarEnd: toolbarEndSlot } = props;
+  const [footerContent, toolbarEnd] = useMemo(() => {
+    const info: DataTableFooterInfo = { matchingRows, totalRows: slotTotal, selectedRows: selectedCount, loading: rowsLoading };
+    const resolve = (slot: DataTableSlot | undefined) => (typeof slot === 'function' ? slot(info) : slot);
+    return [resolve(footerSlot), resolve(toolbarEndSlot)];
+  }, [footerSlot, toolbarEndSlot, matchingRows, slotTotal, selectedCount, rowsLoading]);
+  // Decided by the prop, not its result: a footer function that returns nothing keeps its bar.
+  const framed = typeof footerSlot === 'function' || hasContent(footerSlot);
+  const pager = paginated ? (
+    <Pager
+      pageIndex={pagination.pageIndex}
+      pageSize={pagination.pageSize}
+      pageCount={pageCount}
+      rowCount={rowTotal}
+      pageSizeOptions={pageSizeOptions}
+      gridId={gridId}
+      inFooter={framed}
+      onPage={setPageIndex}
+      onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
+    />
+  ) : null;
 
   return (
     <MotionContext.Provider value={motionCtl}>
@@ -1720,11 +1754,14 @@ export function DataTable<TData extends RowData>(
       data-motion={motionOn ? '' : undefined}
       data-color-scheme={colorScheme}
       data-resizing={resizing ? '' : undefined}
-      data-loading={serverLoading ? '' : undefined}
+      data-loading={rowsLoading ? '' : undefined}
       style={rootStyle}
     >
-      {toolbar ? (
+      {toolbar || hasContent(toolbarEnd) ? (
         <Toolbar
+          builtIns={toolbar}
+          appControls={toolbarEnd}
+          gridLabel={props['aria-label']}
           search={globalFilter}
           onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
@@ -1793,7 +1830,7 @@ export function DataTable<TData extends RowData>(
                 type="button"
                 className="jdt-button"
                 data-variant="subtle"
-                disabled={serverLoading}
+                disabled={rowsLoading}
                 onClick={selectAllMatching}
               >
                 Select all {serverTotal.toLocaleString()} matching rows
@@ -1807,11 +1844,12 @@ export function DataTable<TData extends RowData>(
         <div
           ref={scrollRef}
           className="jdt-scroll"
+          data-framed={framed ? '' : undefined}
           style={autoHeight ? { height: 'auto', maxHeight } : { height }}
         >
-          {server ? (
+          {server || rowsLoading ? (
             <LoadBar
-              loading={serverLoading}
+              loading={rowsLoading}
               error={firstLoad ? null : serverError}
               onRetry={retry}
               retryRef={retryRef}
@@ -1826,7 +1864,7 @@ export function DataTable<TData extends RowData>(
             className="jdt-grid"
             aria-label={props['aria-label']}
             aria-rowcount={rowTotal + depth + openRowPositions.length}
-            aria-busy={serverLoading || undefined}
+            aria-busy={rowsLoading || undefined}
             aria-colcount={colIds.length}
             aria-multiselectable={selectionMode === 'multiple' || undefined}
             style={{ width: layout.totalWidth, ['--jdt-template' as any]: layout.template }}
@@ -1918,6 +1956,7 @@ export function DataTable<TData extends RowData>(
                     aria-rowindex={rowIndexOf(vr.index)}
                     aria-selected={selected}
                     data-selected={selected || undefined}
+                    data-stripe={striped && vr.index % 2 === 1 ? '' : undefined}
                     style={{ transform: `translateY(${vr.start - headHeight}px)`, width: layout.totalWidth }}
                   >
                     {virtualCols.map((vc) => {
@@ -1939,6 +1978,7 @@ export function DataTable<TData extends RowData>(
                           placement={placement}
                           isActive={isActiveRow && activeColId === colId}
                           original={row.original}
+                          meta={tableMeta}
                         />
                       );
                     })}
@@ -1976,7 +2016,7 @@ export function DataTable<TData extends RowData>(
             </div>
             {firstLoad ? (
               <div style={{ width: viewWidth, position: 'sticky', left: 0 }}>
-                {serverError && !serverLoading ? (
+                {serverError && !rowsLoading ? (
                   <LoadFailed error={serverError} onRetry={retry} />
                 ) : (
                   <PlaceholderRows count={8} height={sizes.row} />
@@ -1994,20 +2034,15 @@ export function DataTable<TData extends RowData>(
             ) : null}
           </div>
         </div>
+        {framed ? (
+          <div className="jdt-footer">
+            <div className="jdt-footer-start">{footerContent}</div>
+            {pager}
+          </div>
+        ) : null}
       </SelectionContext.Provider>
       </ExpandContext.Provider>
-      {paginated ? (
-        <Pager
-          pageIndex={pagination.pageIndex}
-          pageSize={pagination.pageSize}
-          pageCount={pageCount}
-          rowCount={rowTotal}
-          pageSizeOptions={pageSizeOptions}
-          gridId={gridId}
-          onPage={setPageIndex}
-          onPageSize={(size) => setPagination({ pageIndex: 0, pageSize: size })}
-        />
-      ) : null}
+      {framed ? null : pager}
       {shownMenu?.kind === 'filter' && filterCol && filterMeta?.filter ? (
         <FilterMenu
           key={`filter-${filterCol.id}`}
@@ -2096,11 +2131,12 @@ export function DataTable<TData extends RowData>(
         </FilterMenu>
       ) : null}
       {shownMenu?.kind === 'export' ? (
-        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
+        <FilterMenu key="export" id={menuId} ariaLabel={menuLabel('Export CSV', props['aria-label'])} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ExportMenu
             viewCount={rowTotal}
             // In server mode selected rows on other pages count too: the export fetches them.
             selectedCount={server ? selectedCount : filteredIds.reduce((n, id) => (rowSelection[id] ? n + 1 : n), 0)}
+            gridLabel={props['aria-label']}
             onPick={(rows) => {
               closeMenu(true);
               void runExport(rows);
@@ -2110,7 +2146,7 @@ export function DataTable<TData extends RowData>(
         </FilterMenu>
       ) : null}
       {shownMenu?.kind === 'columns' ? (
-        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
+        <FilterMenu key="columns" id={menuId} ariaLabel={menuLabel('Columns', props['aria-label'])} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ColumnsChooser
             columns={chooserColumns}
             onToggle={(id, visible) => setColumnVisibility((prev) => ({ ...prev, [id]: visible }))}

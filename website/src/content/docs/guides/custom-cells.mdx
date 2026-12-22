@@ -1,13 +1,14 @@
 ---
 title: Custom cells
 description: Render badges, links and buttons in cells.
-tableOfContents: false
 ---
 
 import { Code } from '@astrojs/starlight/components';
 import Demo from '../../../components/Demo.astro';
 import CustomCells from '../../../examples/CustomCells.tsx';
 import source from '../../../examples/CustomCells.tsx?raw';
+import LiveMeta from '../../../examples/LiveMeta.tsx';
+import liveMetaSource from '../../../examples/LiveMeta.tsx?raw';
 
 A column's `cell` function returns any React you like. The grid's styles don't reach into custom cells, so a Tailwind class or a Mantine component in a cell keeps its own look.
 
@@ -23,7 +24,19 @@ Click **Remove** to take a delegate out of the list. Payment is a badge, but it 
 
 - **Sorting, filters and search use the raw value**, not what the cell renders. Set `meta.format` so search and the checklist show the same words as the cell, like "Paid" here.
 - **Display columns** (`col.display`) have no value, so they can't be sorted, filtered or searched. Use them for buttons.
-- **Pass callbacks through `tableOptions.meta`**, and read them in a cell from `table.options.meta`. That keeps `columns` at module level, so it never changes between renders.
+- **Pass callbacks and live state through `tableOptions.meta`**, and read them in a cell from `table.options.meta`. That keeps `columns` at module level, so it never changes between renders. Custom cells redraw when `meta` changes, so wrap it in `useMemo` to redraw them only when a value in it changes. See [Live state in cells](#live-state-in-cells).
 - **Keyboard users reach cell controls** by pressing Enter or F2 on the cell. Tab cycles through its buttons and links, and Escape returns to the grid. See [Keyboard](../keyboard/).
 - **Rows have a fixed height** for each density, so keep custom cells to one line.
 - **Dropdowns that render outside the cell**, such as a menu that portals to `document.body`, don't work with the grid's keyboard handling yet.
+
+## Live state in cells
+
+Put state a cell shows, such as which row is sending, in `meta` beside your callbacks. When `meta` changes, the grid redraws its custom cells, but not its plain ones, so scrolling stays fast. Click **Resend email** to see it.
+
+<Demo>
+  <LiveMeta client:only="react" />
+</Demo>
+
+<Code code={liveMetaSource} lang="tsx" title="LiveMeta.tsx" />
+
+The `declare module` block at the top types `table.options.meta` in every cell, so cells need no cast. It's one declaration for your whole app, so list each table's fields and make them optional. [Types: Typing meta](../../reference/types/#typing-meta) has the details.

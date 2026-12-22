@@ -11,6 +11,15 @@ npm install @jxyeverfight/data-table @tanstack/react-table
 
 `react` and `react-dom` 19 and `@tanstack/react-table` 9 are peer dependencies, so your app provides them.
 
+If another package in your app already brings in `@tanstack/react-table` 8 (mantine-react-table does), the single command above fails with `ERESOLVE`. Install TanStack Table 9 first, then the grid:
+
+```bash
+npm install @tanstack/react-table@^9
+npm install @jxyeverfight/data-table
+```
+
+The two versions then sit side by side, and `npm ci` from the lockfile works as usual.
+
 Import the stylesheet once, for example in your app's root layout or entry file:
 
 ```ts

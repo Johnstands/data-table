@@ -42,5 +42,16 @@ createRoot(document.getElementById('root')!).render(
         rowCount={500}
         loadError="Could not load rows"
       />
+      <DataTable
+        aria-label="Framed fixture"
+        columns={columns}
+        data={data}
+        getRowId={(r) => r.id}
+        height={300}
+        striped
+        columnBorders
+        paginated
+        footer={(info) => `${info.matchingRows} people`}
+      />
   </div>,
 );

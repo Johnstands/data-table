@@ -25,6 +25,7 @@ export interface ColumnPlacement {
   offset: number;
   /** The last start-pinned or first end-pinned column, which draws the edge shadow. */
   edge: boolean;
+  line: boolean;
 }
 
 export interface ColumnLayout {
@@ -60,6 +61,7 @@ export function computeColumnLayout(
   columns: readonly LayoutColumn[],
   sizing: Readonly<Record<string, number>>,
   available: number,
+  lines = false,
 ): ColumnLayout {
   const userSized = Object.keys(sizing).length > 0;
   const base = columns.map((c) => clampWidth(c.meta, sizing[c.id] ?? c.meta?.width ?? DEFAULT_WIDTH));
@@ -82,6 +84,7 @@ export function computeColumnLayout(
     pin: c.pin,
     offset: 0,
     edge: false,
+    line: false,
   }));
   let start = 0;
   let lastStart = -1;
@@ -99,6 +102,11 @@ export function computeColumnLayout(
   }
   if (lastStart >= 0) placements[lastStart].edge = true;
   if (firstEnd >= 0) placements[firstEnd].edge = true;
+  if (lines) {
+    for (let i = 0; i < placements.length - 1; i++) {
+      placements[i].line = i !== lastStart && i !== firstEnd - 1;
+    }
+  }
 
   const totalWidth = widths.reduce((a, b) => a + b, 0);
   return { placements, widths, totalWidth, template: widths.map((w) => `${w}px`).join(' '), stretched };

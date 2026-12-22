@@ -11,6 +11,8 @@ interface ToolbarProps {
   builtIns: boolean;
   /** The app's own controls, after the built-in buttons. */
   appControls?: ReactNode;
+  /** The grid's `aria-label`: names each control after its grid when set. */
+  gridLabel?: string;
   search: string;
   onSearch: (value: string) => void;
   placeholder: string;
@@ -56,6 +58,11 @@ interface ToolbarProps {
   };
 }
 
+/** "Columns, People" with a grid label; no aria-label (the visible text) without one. */
+export function labelFor(text: string, gridLabel: string | undefined): string | undefined {
+  return gridLabel ? `${text}, ${gridLabel}` : undefined;
+}
+
 export function Toolbar(p: ToolbarProps) {
   const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
   const { shown: edits, closing: editsClosing } = useLingering(p.edits, useMotion());
@@ -75,7 +82,7 @@ export function Toolbar(p: ToolbarProps) {
         type="search"
         className="jdt-search"
         placeholder={p.placeholder}
-        aria-label="Search all columns"
+        aria-label={p.gridLabel ? `Search ${p.gridLabel}` : 'Search all columns'}
         aria-controls={p.gridId}
         value={text}
         onChange={(e) => change(e.target.value)}
@@ -129,7 +136,13 @@ export function Toolbar(p: ToolbarProps) {
                 ? `${p.shownRows.toLocaleString()} matching rows`
                 : `${p.shownRows.toLocaleString()} of ${p.totalRows.toLocaleString()} rows`}
             </span>
-            <button type="button" className="jdt-button" data-variant="subtle" onClick={p.onClearAll}>
+            <button
+              type="button"
+              className="jdt-button"
+              data-variant="subtle"
+              aria-label={labelFor('Clear all', p.gridLabel)}
+              onClick={p.onClearAll}
+            >
               Clear all
             </button>
           </>
@@ -142,6 +155,7 @@ export function Toolbar(p: ToolbarProps) {
             data-menu-toggle=""
             aria-haspopup="dialog"
             aria-expanded={p.columnsOpen}
+            aria-label={labelFor('Columns', p.gridLabel)}
             onClick={p.onToggleColumns}
           >
             <ColumnsIcon />
@@ -157,6 +171,7 @@ export function Toolbar(p: ToolbarProps) {
             aria-haspopup={p.exporter.hasMenu ? 'menu' : undefined}
             aria-expanded={p.exporter.hasMenu ? p.exporter.open : undefined}
             aria-busy={p.exporter.busy || undefined}
+            aria-label={labelFor('Export CSV', p.gridLabel)}
             disabled={p.exporter.busy}
             onClick={p.exporter.onClick}
           >
@@ -214,13 +229,14 @@ function ExportStatusNote({ status, exporter }: { status: ExportStatus; exporter
 export function ExportMenu(p: {
   viewCount: number;
   selectedCount: number;
+  gridLabel?: string;
   onPick: (rows: ExportRows) => void;
   onClose: () => void;
 }) {
   return (
     <div
       role="menu"
-      aria-label="Export CSV"
+      aria-label={labelFor('Export CSV', p.gridLabel) ?? 'Export CSV'}
       className="jdt-menu"
       onKeyDown={(event) => {
         if (event.key === 'Tab') {

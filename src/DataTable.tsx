@@ -63,7 +63,7 @@ import { ServerChecklist } from './filtering/ServerChecklist';
 import { DEFAULT_EXPORT_LIMIT, fetchAllRows, type FetchedAll } from './export/serverExport';
 import type { ExportStatus } from './layout/Toolbar';
 import { Pager } from './layout/Pager';
-import { ExportMenu, Toolbar } from './layout/Toolbar';
+import { ExportMenu, Toolbar, labelFor } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
 import { ExpandContext, expandColumn, type ExpandApi } from './details/expandColumn';
 import {
@@ -1775,6 +1775,7 @@ export function DataTable<TData extends RowData>(
         <Toolbar
           builtIns={toolbar}
           appControls={toolbarEnd}
+          gridLabel={props['aria-label']}
           search={globalFilter}
           onSearch={(value) => table.setGlobalFilter(value)}
           placeholder={searchPlaceholder}
@@ -2140,11 +2141,12 @@ export function DataTable<TData extends RowData>(
         </FilterMenu>
       ) : null}
       {shownMenu?.kind === 'export' ? (
-        <FilterMenu key="export" id={menuId} ariaLabel="Export CSV" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
+        <FilterMenu key="export" id={menuId} ariaLabel={labelFor('Export CSV', props['aria-label']) ?? 'Export CSV'} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ExportMenu
             viewCount={rowTotal}
             // In server mode selected rows on other pages count too: the export fetches them.
             selectedCount={server ? selectedCount : filteredIds.reduce((n, id) => (rowSelection[id] ? n + 1 : n), 0)}
+            gridLabel={props['aria-label']}
             onPick={(rows) => {
               closeMenu(true);
               void runExport(rows);
@@ -2154,7 +2156,7 @@ export function DataTable<TData extends RowData>(
         </FilterMenu>
       ) : null}
       {shownMenu?.kind === 'columns' ? (
-        <FilterMenu key="columns" id={menuId} ariaLabel="Columns" getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
+        <FilterMenu key="columns" id={menuId} ariaLabel={labelFor('Columns', props['aria-label']) ?? 'Columns'} getAnchor={getMenuAnchor} onClose={closeMenu} closing={menuClosing}>
           <ColumnsChooser
             columns={chooserColumns}
             onToggle={(id, visible) => setColumnVisibility((prev) => ({ ...prev, [id]: visible }))}

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import type { ColumnDef } from '@tanstack/react-table';
 import { createColumnHelper, type DataTableFeatures } from '..';
-import { header, pointer, renderGrid, wait, type Person } from '../../test/helpers';
+import { gridElement, header, pointer, renderGrid, wait, type Person } from '../../test/helpers';
 
 const col = createColumnHelper<Person>();
 const columns = (meta: { name?: boolean; age?: boolean } = {}): ColumnDef<DataTableFeatures, Person, any>[] => [
@@ -48,6 +48,16 @@ describe('turning the column menu off', () => {
   it('removes the menu from a column with meta.menu: false under the default (AE38)', async () => {
     await renderGrid({ columns: columns({ age: false }) });
     expect(withMenu()).toEqual(['name', 'church', 'gender']);
+  });
+
+  it('closes an open menu when the app turns menus off', async () => {
+    const screen = await renderGrid({ columns: columns() });
+    menuButton('age')!.click();
+    await wait(30);
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await screen.rerender(gridElement({ columns: columns(), columnMenu: false }));
+    await wait(30);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
   });
 
   it('ignores Shift+F10 and the context-menu key, but still sorts and filters (AE39)', async () => {

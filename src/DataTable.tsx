@@ -1665,7 +1665,9 @@ export function DataTable<TData extends RowData>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filterCol, filterMeta, data],
   );
-  const columnMenuState = shownMenu?.kind === 'column' ? menuStateFor(shownMenu.colId) : null;
+  // A menu left open when the app turns menus off goes away with its button.
+  const columnMenuState =
+    shownMenu?.kind === 'column' && hasMenu(table.getColumn(shownMenu.colId) as AnyColumn | undefined) ? menuStateFor(shownMenu.colId) : null;
 
   const serverFirstPage = !!fetchRows && !serverRows.loaded;
   const loadingWithNoRows = rowsLoading && data.length === 0;

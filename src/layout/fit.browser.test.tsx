@@ -172,6 +172,6 @@ describe('the framed grid fits too', () => {
     );
     await nextFrame();
     expectFits();
-    expect(document.querySelector<HTMLElement>('.jdt-frame')!.getBoundingClientRect().width).toBeLessThanOrEqual(900);
+    expect(document.querySelector<HTMLElement>('.jdt-footer')!.getBoundingClientRect().width).toBeLessThanOrEqual(900);
   });
 });

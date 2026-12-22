@@ -63,7 +63,7 @@ import { ServerChecklist } from './filtering/ServerChecklist';
 import { DEFAULT_EXPORT_LIMIT, fetchAllRows, type FetchedAll } from './export/serverExport';
 import type { ExportStatus } from './layout/Toolbar';
 import { Pager } from './layout/Pager';
-import { ExportMenu, Toolbar, menuLabel } from './layout/Toolbar';
+import { ExportMenu, Toolbar, hasContent, menuLabel } from './layout/Toolbar';
 import { useGridVirtualizers } from './layout/useGridVirtualizers';
 import { ExpandContext, expandColumn, type ExpandApi } from './details/expandColumn';
 import {
@@ -144,17 +144,6 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
 
 type Menu = { kind: 'filter' | 'column'; colId: string } | { kind: 'columns' } | { kind: 'discard' } | { kind: 'export' } | null;
 type AnyColumn = Column<typeof dataTableFeatures, any, unknown>;
-
-/** With a footer, one bordered box around the rows and the bottom bar; otherwise the rows alone, as in 0.6. */
-function Frame({ bar, children }: { bar: ReactNode; children: ReactNode }) {
-  if (!bar) return <>{children}</>;
-  return (
-    <div className="jdt-frame">
-      {children}
-      {bar}
-    </div>
-  );
-}
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -1739,7 +1728,8 @@ export function DataTable<TData extends RowData>(
     const resolve = (slot: DataTableSlot | undefined) => (typeof slot === 'function' ? slot(info) : slot);
     return [resolve(footerSlot), resolve(toolbarEndSlot)];
   }, [footerSlot, toolbarEndSlot, matchingRows, slotTotal, selectedCount, rowsLoading]);
-  const framed = footerSlot !== undefined;
+  // Decided by the prop, not its result: a footer function that returns nothing keeps its bar.
+  const framed = typeof footerSlot === 'function' || hasContent(footerSlot);
   const pager = paginated ? (
     <Pager
       pageIndex={pagination.pageIndex}
@@ -1767,7 +1757,7 @@ export function DataTable<TData extends RowData>(
       data-loading={rowsLoading ? '' : undefined}
       style={rootStyle}
     >
-      {toolbar || toolbarEnd !== undefined ? (
+      {toolbar || hasContent(toolbarEnd) ? (
         <Toolbar
           builtIns={toolbar}
           appControls={toolbarEnd}
@@ -1851,7 +1841,6 @@ export function DataTable<TData extends RowData>(
       ) : null}
       <ExpandContext.Provider value={expandApi}>
       <SelectionContext.Provider value={selectionApi}>
-        <Frame bar={framed ? <div className="jdt-footer"><div className="jdt-footer-start">{footerContent}</div>{pager}</div> : null}>
         <div
           ref={scrollRef}
           className="jdt-scroll"
@@ -2045,7 +2034,12 @@ export function DataTable<TData extends RowData>(
             ) : null}
           </div>
         </div>
-        </Frame>
+        {framed ? (
+          <div className="jdt-footer">
+            <div className="jdt-footer-start">{footerContent}</div>
+            {pager}
+          </div>
+        ) : null}
       </SelectionContext.Provider>
       </ExpandContext.Provider>
       {framed ? null : pager}

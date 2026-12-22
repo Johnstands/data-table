@@ -223,16 +223,8 @@
   overscroll-behavior: contain;
 }
 
-.jdt-frame {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--jdt-border);
-  border-radius: var(--jdt-radius);
-  background: var(--jdt-bg);
-}
 .jdt-scroll[data-framed] {
-  border: 0;
+  border-bottom: 0;
   border-radius: var(--jdt-radius) var(--jdt-radius) 0 0;
 }
 .jdt-footer {
@@ -243,8 +235,13 @@
   justify-content: space-between;
   gap: 8px 16px;
   margin: 0;
+  /* The bar continues the rows' border, so it cancels the root's 8px row gap. */
+  margin-top: -8px;
   padding: 8px 12px;
-  border-top: 1px solid var(--jdt-divider);
+  border: 1px solid var(--jdt-border);
+  border-top-color: var(--jdt-divider);
+  border-radius: 0 0 var(--jdt-radius) var(--jdt-radius);
+  background: var(--jdt-bg);
   color: var(--jdt-muted);
   font-size: 13px;
 }

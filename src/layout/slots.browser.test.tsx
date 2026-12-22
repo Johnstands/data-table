@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { fakeServer, people, personColumns, renderGrid, wait, type Person } from '../../test/helpers';
+import { fakeServer, gridElement, people, personColumns, renderGrid, wait, type Person } from '../../test/helpers';
 import { DataTable, type DataTableFooterInfo } from '..';
 
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r(null)));
 const footer = () => document.querySelector<HTMLElement>('.jdt-footer');
-const frame = () => document.querySelector<HTMLElement>('.jdt-frame');
 const scroll = () => document.querySelector<HTMLElement>('.jdt-scroll')!;
 const pager = () => document.querySelector<HTMLElement>('.jdt-pager');
 
@@ -28,9 +27,12 @@ describe('footer', () => {
 
   it('frames the rows and the bar in one border, with the pager in the bar', async () => {
     await renderGrid({ data: people(120), paginated: true, footer: 'Summary' });
-    expect(frame()).not.toBeNull();
-    expect(getComputedStyle(frame()!).borderTopStyle).toBe('solid');
-    expect(getComputedStyle(scroll()).borderTopStyle).toBe('none');
+    expect(scroll().hasAttribute('data-framed')).toBe(true);
+    expect(getComputedStyle(scroll()).borderTopStyle).toBe('solid');
+    expect(getComputedStyle(scroll()).borderBottomStyle).toBe('none');
+    expect(getComputedStyle(footer()!).borderBottomStyle).toBe('solid');
+    // The bar sits flush under the rows, with no gap between the two halves of the border.
+    expect(footer()!.getBoundingClientRect().top).toBeCloseTo(scroll().getBoundingClientRect().bottom, 0);
     expect(pager()!.closest('.jdt-footer')).not.toBeNull();
     expect(footer()!.querySelector('.jdt-footer-start')!.textContent).toBe('Summary');
   });
@@ -63,8 +65,8 @@ describe('footer', () => {
 
   it('leaves a grid without a footer as in 0.6', async () => {
     await renderGrid({ data: people(120), paginated: true });
-    expect(frame()).toBeNull();
     expect(footer()).toBeNull();
+    expect(scroll().hasAttribute('data-framed')).toBe(false);
     expect(getComputedStyle(scroll()).borderTopStyle).toBe('solid');
     expect(pager()!.parentElement!.classList.contains('jdt-root')).toBe(true);
   });
@@ -77,6 +79,36 @@ describe('footer', () => {
     const last = seen.at(-1)!;
     expect(last.totalRows).toBeUndefined();
     expect(last.matchingRows).toBe(300);
+  });
+
+  it('keeps the rows mounted, scrolled and sized when the footer turns on and off', async () => {
+    const screen = await renderGrid({ data: people(300) });
+    await nextFrame();
+    const before = scroll();
+    before.scrollTop = 1200;
+    await nextFrame();
+    await screen.rerender(gridElement({ data: people(300), footer: 'Summary' }));
+    await nextFrame();
+    expect(scroll()).toBe(before);
+    expect(scroll().scrollTop).toBe(1200);
+    expect(footer()!.textContent).toBe('Summary');
+    await screen.rerender(gridElement({ data: people(300) }));
+    await nextFrame();
+    expect(scroll()).toBe(before);
+    expect(footer()).toBeNull();
+    // The width observer still follows the scroller: widening the container stretches the columns.
+    (scroll().parentElement!.parentElement as HTMLElement).style.width = '1300px';
+    await wait(50);
+    expect(document.querySelector<HTMLElement>('[role="grid"]')!.getBoundingClientRect().width).toBeGreaterThan(1250);
+  });
+
+  it('treats footer={null} as no footer, and keeps the bar for a function that returns null', async () => {
+    const screen = await renderGrid({ data: people(10), footer: null });
+    expect(footer()).toBeNull();
+    expect(scroll().hasAttribute('data-framed')).toBe(false);
+    await screen.unmount();
+    await renderGrid({ data: people(10), footer: () => null });
+    expect(footer()).not.toBeNull();
   });
 
   it('tells the footer when a first load is in progress', async () => {
@@ -113,6 +145,14 @@ describe('toolbar slot', () => {
     expect(document.querySelector('.jdt-toolbar')).not.toBeNull();
     expect(document.querySelector('.jdt-search')).toBeNull();
     expect(document.querySelector('.jdt-toolbar')!.textContent).toBe('Refresh');
+  });
+
+  it('mounts no toolbar for an empty slot with toolbar={false}', async () => {
+    for (const toolbarEnd of [null, false, () => null] as const) {
+      const screen = await renderGrid({ data: people(10), toolbar: false, toolbarEnd });
+      expect(document.querySelector('.jdt-toolbar')).toBeNull();
+      await screen.unmount();
+    }
   });
 
   it('keeps toolbar={false} hiding the toolbar when there is no slot', async () => {

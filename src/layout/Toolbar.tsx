@@ -59,6 +59,11 @@ export function menuLabel(text: string, gridLabel: string | undefined): string {
   return gridLabel ? `${text}, ${gridLabel}` : text;
 }
 
+/** Whether a slot value renders anything: `undefined`, `null` and `false` render nothing. */
+export function hasContent(value: ReactNode): boolean {
+  return value !== undefined && value !== null && value !== false;
+}
+
 function labelFor(text: string, gridLabel: string | undefined): string | undefined {
   return gridLabel ? menuLabel(text, gridLabel) : undefined;
 }
@@ -66,7 +71,7 @@ function labelFor(text: string, gridLabel: string | undefined): string | undefin
 export function Toolbar(p: ToolbarProps) {
   const [text, change, flush] = useDebouncedCommit(p.search, p.onSearch, p.resetKey, p.searchDelay);
   const { shown: edits, closing: editsClosing } = useLingering(p.edits, useMotion());
-  const hasApp = p.appControls !== undefined && p.appControls !== null && p.appControls !== false;
+  const hasApp = hasContent(p.appControls);
   if (!p.builtIns) {
     return (
       <div className="jdt-toolbar" data-app-only="">

@@ -151,8 +151,8 @@ test('stripes, column borders and the footer frame look the same in plain React,
         stripe: css(rows.find((r) => r.hasAttribute('data-stripe'))!, ['background-color']),
         line: css(grid.querySelector('.jdt-cell[data-col-line]')!, ['border-right-width', 'border-right-color']),
         headerLine: css(grid.querySelector('.jdt-header-cell[data-col-line]')!, ['border-right-width', 'border-right-color']),
-        frame: css(root.querySelector('.jdt-frame')!, ['border-top-width', 'border-top-color', 'border-top-left-radius']),
-        footer: css(root.querySelector('.jdt-footer')!, ['padding-left', 'font-size', 'color', 'border-top-color']),
+        frame: css(root.querySelector('.jdt-scroll')!, ['border-top-width', 'border-top-color', 'border-top-left-radius', 'border-bottom-width']),
+        footer: css(root.querySelector('.jdt-footer')!, ['padding-left', 'font-size', 'color', 'border-top-color', 'border-bottom-color', 'border-bottom-left-radius', 'margin-top']),
         text: root.querySelector('.jdt-footer-start')!.textContent,
       };
     });

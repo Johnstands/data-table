@@ -2,6 +2,13 @@
 
 Each release keeps the API of the last: new features are new props and column options. The [docs](https://johnstands.github.io/data-table/) cover every option.
 
+## 0.8.0
+
+**New**
+- `columnMenu`: set `false` to remove the ⋮ menu from every header. Defaults to `true`.
+- `meta.menu`: show or hide one column's menu, whatever `columnMenu` says.
+- With the menu off, Shift+F10 and the context-menu key do nothing on that header; sorting, filters, resizing, dragging and the Columns button work as before.
+
 ## 0.7.0
 
 Fits for host apps: what an app needs to replace its existing tables with this grid.

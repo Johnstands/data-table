@@ -17,6 +17,7 @@ Grid settings go on each column definition's `meta`. They're typed as `DataTable
 | `maxWidth` | `number` | `2000` | The largest width the user can resize the column to. |
 | `resizable` | `boolean` | `true` | `false` removes the resize handle and the menu's Wider, Narrower and Autosize. |
 | `reorderable` | `boolean` | `true` | `false` stops the column being dragged or moved from its menu. |
+| `menu` | `boolean` | the grid's `columnMenu` | `false` hides the column's ⋮ menu; `true` shows it even with `columnMenu={false}`. |
 | `align` | `'start' \| 'center' \| 'end'` | `'end'` for `number`, else `'start'` | Alignment of the cell and its header. |
 | `format` | `(value: unknown) => string` | | Text for default cells and the quick search. It's not used for sorting or filtering, which use the raw value. |
 | `exportable` | `boolean` | `true` | `false` leaves the column out of [CSV exports](../../guides/export/). |

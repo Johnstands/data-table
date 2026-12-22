@@ -23,13 +23,12 @@ describe('striped rows', () => {
 
   it('follows the sort', async () => {
     await renderGrid({ data: people(10), striped: true });
+    // Unsorted, p9 is on a striped row and p8 is not; descending by name swaps them.
+    expect([striped('p9'), striped('p8')]).toEqual([true, false]);
     header('name').click();
     await wait(30);
     header('name').click();
-    await wait(30);
-    // Descending by name: Person 9 is first, then Person 8.
-    expect(striped('p9')).toBe(false);
-    expect(striped('p8')).toBe(true);
+    await expect.poll(() => [striped('p9'), striped('p8')]).toEqual([false, true]);
   });
 
   it('gives a details panel no stripe and keeps the pattern after it (AE32)', async () => {

@@ -8,6 +8,8 @@ import { Code } from '@astrojs/starlight/components';
 import Demo from '../../../components/Demo.astro';
 import ServerMode from '../../../examples/ServerMode.tsx';
 import source from '../../../examples/ServerMode.tsx?raw';
+import ClientLoading from '../../../examples/ClientLoading.tsx';
+import clientLoadingSource from '../../../examples/ClientLoading.tsx?raw';
 
 Some tables are too big to load into the browser all at once. In server mode the grid shows one page at a time. It tells your code what the user picked: the page, the sort, the column filters and the quick search. Your code asks the database for just that page and how many rows match in all.
 
@@ -141,6 +143,18 @@ When a request fails, the rows stay and a bar under the header shows your error'
 Screen readers hear "Loading rows", then the page and its row count, or after a filter, how many rows match.
 
 Call `ref.current.refresh()` to fetch the current view again, for example after changing data elsewhere.
+
+### Loading without server mode
+
+If you load every row yourself and pass them as `data`, set `loading` while you fetch them again. The grid looks and sounds the same as above: the rows stay, dimmed, under the progress bar, and with no rows yet, placeholder rows show. Click **Refresh**:
+
+<Demo>
+  <ClientLoading client:only="react" />
+</Demo>
+
+<Code code={clientLoadingSource} lang="tsx" title="ClientLoading.tsx" />
+
+The Refresh button sits in `toolbarEnd`, and the count in `footer`.
 
 ## Checklist filters
 

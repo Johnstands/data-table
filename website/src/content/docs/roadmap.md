@@ -39,12 +39,19 @@ This is the current plan, not a promise of dates or of order.
 **0.6:**
 - [Motion](../guides/motion/), off by default: menus fade in and out, row details slide open, and small feedback on sorting, ticking, saving and new pages; follows the system's reduced-motion setting
 
+**0.7:**
+- Fits for host apps: `loading` without server mode, a `footer` bar beside the pager and `toolbarEnd` for your own controls, `striped` rows and `columnBorders`
+- The grid fits flex and grid layouts with no wrapper; custom cells redraw when `meta` changes, and `meta` can be typed once for the app; toolbar controls are named after the grid
+
 ## Planned
 
 Not yet assigned to a release:
 
 - Saving a user's view between visits (saving is already possible with [controlled state](../guides/saved-views/))
 - Controls inside a cell that render outside it, such as a dropdown that portals to `document.body`, working with the grid's keyboard handling
+- CSS custom properties as `theme` values in every key, and a recipe for matching Mantine's colors
+- Filter buttons that show without hovering, for touch screens
+- A breakpoint below which pinned columns stop pinning, for phones
 
 ## Not planned
 

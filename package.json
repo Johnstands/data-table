@@ -1,6 +1,6 @@
 {
   "name": "@jxyeverfight/data-table",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "A fast, elegant React data grid on TanStack Table: virtual scrolling, multi-sort, column filters and quick search, with its own themeable styles.",
   "license": "MIT",
   "repository": {

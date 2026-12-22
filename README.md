@@ -159,6 +159,8 @@ Screen readers hear the grid's total row and column counts, each header's sort s
   colorScheme="dark"    // 'light' | 'dark' | 'auto' (follows the OS)
   accentColor="#0ea5e9" // sort arrows, focus outline, ticked boxes
   theme={{ border: '#d0d7de', hover: '#f6f8fa' }}
+  striped               // every second row tinted; off by default
+  columnBorders         // a line between columns; off by default
   motion                // short animation; off by default
   …
 />
@@ -166,7 +168,9 @@ Screen readers hear the grid's total row and column counts, each header's sort s
 
 **Motion** is off by default. With `motion` on, menus fade in and out, row details slide open and closed, and the sort arrow, checkboxes, saved cells and new server pages get small feedback. It stays off when the operating system asks for reduced motion. `theme.motionScale` (or `--jdt-motion-scale`) speeds it up or slows it down.
 
-`theme` accepts `background`, `foreground`, `muted`, `headerForeground`, `divider`, `border`, `hover`, `accent`, `focus`, `surface`, `inputBackground` and `inputBorder`. You can also set them in CSS on `.jdt-root` as `--jdt-bg`, `--jdt-fg`, `--jdt-muted`, `--jdt-header-fg`, `--jdt-divider`, `--jdt-border`, `--jdt-hover`, `--jdt-accent`, `--jdt-focus`, `--jdt-surface`, `--jdt-input-bg` and `--jdt-input-border`.
+`theme` accepts `background`, `foreground`, `muted`, `headerForeground`, `divider`, `border`, `hover`, `stripe`, `accent`, `focus`, `surface`, `inputBackground` and `inputBorder`. You can also set them in CSS on `.jdt-root` as `--jdt-bg`, `--jdt-fg`, `--jdt-muted`, `--jdt-header-fg`, `--jdt-divider`, `--jdt-border`, `--jdt-hover`, `--jdt-stripe`, `--jdt-accent`, `--jdt-focus`, `--jdt-surface`, `--jdt-input-bg` and `--jdt-input-border`.
+
+**Layouts.** The grid fits its container. In a flex row or a CSS grid cell it scrolls sideways inside itself rather than widening the page, with no wrapper needed.
 
 The grid uses your app's font.
 
@@ -193,8 +197,23 @@ const dark = useSyncExternalStore(
 With no data, the grid shows "No data to show". When filters leave no rows, it shows "No rows match the current filters" with a Clear filters button. Replace either message, or hide it with `null`:
 
 ```tsx
-<DataTable emptyState={loading ? <Spinner /> : 'No delegates yet'} noMatchState={null} … />
+<DataTable emptyState="No delegates yet" noMatchState={null} … />
 ```
+
+## Loading, toolbar controls and a footer
+
+```tsx
+<DataTable
+  loading={isFetching}                                       // rows stay, dimmed, under a progress bar
+  toolbarEnd={<button onClick={refetch}>Refresh</button>}    // your controls after the built-in ones
+  footer={({ matchingRows }) => `${matchingRows} delegates`} // a bar under the rows, beside the pager
+  …
+/>
+```
+
+`loading` works whether you pass all your rows or use server mode. With no rows yet it shows placeholder rows. `footer` also gets `totalRows`, `selectedRows` and `loading`.
+
+With an `aria-label`, the toolbar's controls carry the grid's name ("Search Delegates", "Columns, Delegates"), so a grid nested in a details panel never shares names with its parent.
 
 ## Column tools, selection and pages
 

@@ -131,6 +131,7 @@ const THEME_VARS: Record<keyof DataTableTheme, string> = {
   divider: '--jdt-divider',
   border: '--jdt-border',
   hover: '--jdt-hover',
+  stripe: '--jdt-stripe',
   accent: '--jdt-accent',
   focus: '--jdt-focus',
   surface: '--jdt-surface',
@@ -245,6 +246,8 @@ export function DataTable<TData extends RowData>(
     getRowId,
     height = 480,
     density = 'normal',
+    striped = false,
+    columnBorders = false,
     radius = 'md',
     motion = false,
     colorScheme = 'light',
@@ -581,8 +584,9 @@ export function DataTable<TData extends RowData>(
         })),
         columnSizing,
         containerWidth - 2,
+        columnBorders,
       ),
-    [displayColumns, columnSizing, containerWidth],
+    [displayColumns, columnSizing, containerWidth, columnBorders],
   );
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
@@ -1703,7 +1707,7 @@ export function DataTable<TData extends RowData>(
         .map((l: any) => colIds.indexOf(l.column.id))
         .filter((i: number) => i >= 0)
         .sort((x: number, y: number) => x - y);
-      const pieces: Array<{ key: string; header: any; start: number; span: number; pin: 'start' | 'end' | false; offset: number }> = [];
+      const pieces: Array<{ key: string; header: any; start: number; span: number; pin: 'start' | 'end' | false; line: boolean; offset: number }> = [];
       let runStart = -1;
       for (let k = 0; k < indexes.length; k++) {
         const i = indexes[k];
@@ -1719,6 +1723,7 @@ export function DataTable<TData extends RowData>(
             start: runStart,
             span: i - runStart + 1,
             pin,
+            line: layout.placements[i].line,
             offset: pin === 'start' ? first.offset : pin === 'end' ? layout.placements[i].offset : 0,
           });
         }
@@ -1964,6 +1969,7 @@ export function DataTable<TData extends RowData>(
                     aria-rowindex={rowIndexOf(vr.index)}
                     aria-selected={selected}
                     data-selected={selected || undefined}
+                    data-stripe={striped && vr.index % 2 === 1 ? '' : undefined}
                     style={{ transform: `translateY(${vr.start - headHeight}px)`, width: layout.totalWidth }}
                   >
                     {virtualCols.map((vc) => {

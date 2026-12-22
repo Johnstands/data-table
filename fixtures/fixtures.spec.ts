@@ -133,3 +133,32 @@ test('server mode progress and error bars look the same in plain React, Tailwind
   expect(looks.tailwind4).toEqual(looks.plain);
   expect(looks.mantine7).toEqual(looks.plain);
 });
+
+test('stripes, column borders and the footer frame look the same in plain React, Tailwind 4 and Mantine 7', async ({ page }) => {
+  const looks: Record<string, unknown> = {};
+  for (const name of Object.keys(FIXTURES) as (keyof typeof FIXTURES)[]) {
+    await open(page, name);
+    looks[name] = await page.evaluate(() => {
+      const grid = document.querySelector('[aria-label="Framed fixture"]')!;
+      const root = grid.closest('.jdt-root')!;
+      const css = (el: Element, props: string[]) => {
+        const s = getComputedStyle(el);
+        return Object.fromEntries(props.map((p) => [p, s.getPropertyValue(p)]));
+      };
+      const rows = [...grid.querySelectorAll('.jdt-row')];
+      return {
+        plain: css(rows.find((r) => !r.hasAttribute('data-stripe'))!, ['background-color']),
+        stripe: css(rows.find((r) => r.hasAttribute('data-stripe'))!, ['background-color']),
+        line: css(grid.querySelector('.jdt-cell[data-col-line]')!, ['border-right-width', 'border-right-color']),
+        headerLine: css(grid.querySelector('.jdt-header-cell[data-col-line]')!, ['border-right-width', 'border-right-color']),
+        frame: css(root.querySelector('.jdt-frame')!, ['border-top-width', 'border-top-color', 'border-top-left-radius']),
+        footer: css(root.querySelector('.jdt-footer')!, ['padding-left', 'font-size', 'color', 'border-top-color']),
+        text: root.querySelector('.jdt-footer-start')!.textContent,
+      };
+    });
+  }
+  expect((looks.plain as any).text).toBe('50 people');
+  expect((looks.plain as any).stripe).not.toEqual((looks.plain as any).plain);
+  expect(looks.tailwind4).toEqual(looks.plain);
+  expect(looks.mantine7).toEqual(looks.plain);
+});

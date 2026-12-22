@@ -155,3 +155,11 @@ test('footer and toolbar slots', () => {
   const bad: DataTableProps<Row> = { columns: [], data: [], footer: (info: DataTableFooterInfo) => ({ info }) };
   void bad;
 });
+
+test('stripes and column borders', () => {
+  const props: DataTableProps<Row> = { columns: [], data: [], striped: true, columnBorders: true, theme: { stripe: '#eef' } };
+  void props;
+  // @ts-expect-error striped is on or off
+  const bad: DataTableProps<Row> = { columns: [], data: [], striped: 'even' };
+  void bad;
+});

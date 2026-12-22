@@ -44,7 +44,8 @@ function sameCell(a: CellProps, b: CellProps): boolean {
     a.editor === b.editor &&
     a.placement.pin === b.placement.pin &&
     a.placement.offset === b.placement.offset &&
-    a.placement.edge === b.placement.edge
+    a.placement.edge === b.placement.edge &&
+    a.placement.line === b.placement.line
   );
 }
 
@@ -68,6 +69,7 @@ export const Cell = memo(function Cell({ cell, rowId, rowIndex, colIndex, placem
       data-default={isDefault || undefined}
       data-pin={placement.pin || undefined}
       data-pin-edge={placement.edge || undefined}
+      data-col-line={placement.line || undefined}
       data-editable={editable || undefined}
       data-editing={editor ? '' : undefined}
       data-edit-status={edit && edit.status !== 'saved' ? edit.status : undefined}

@@ -49,6 +49,8 @@ export interface DataTableTheme {
   divider: string;
   border: string;
   hover: string;
+  /** The background of every second row when `striped` is on. */
+  stripe: string;
   accent: string;
   focus: string;
   surface: string;
@@ -142,6 +144,10 @@ export interface DataTableProps<TData extends RowData> {
   maxHeight?: number;
   density?: Density;
   radius?: Radius;
+  /** Give every second row on the page a background (`theme.stripe`). Off by default. */
+  striped?: boolean;
+  /** Draw a line between columns, in the header and the rows. Off by default. */
+  columnBorders?: boolean;
   /**
    * Short motion for menus, row details and feedback on changes. Off by
    * default; when the OS asks for reduced motion it stays off.

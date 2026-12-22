@@ -18,6 +18,7 @@
   --jdt-divider: #eef0f3;
   --jdt-border: #e3e6ea;
   --jdt-hover: #f6f7f9;
+  --jdt-stripe: #fafbfc;
   --jdt-accent: #4f6bed;
   --jdt-focus: var(--jdt-accent);
   --jdt-surface: #ffffff;
@@ -60,6 +61,7 @@
   --jdt-divider: #23262d;
   --jdt-border: #2c3038;
   --jdt-hover: #1d2026;
+  --jdt-stripe: #1a1c21;
   --jdt-accent: #7c93ff;
   --jdt-surface: #1c1f25;
   --jdt-input-bg: #121418;
@@ -79,6 +81,7 @@
     --jdt-divider: #23262d;
     --jdt-border: #2c3038;
     --jdt-hover: #1d2026;
+    --jdt-stripe: #1a1c21;
     --jdt-accent: #7c93ff;
     --jdt-surface: #1c1f25;
     --jdt-input-bg: #121418;
@@ -297,6 +300,10 @@
   height: var(--jdt-row-height);
   border-bottom: 1px solid var(--jdt-divider);
   background: var(--jdt-bg);
+}
+/* Before :hover and the selected rule, which win at the same specificity. */
+.jdt-row[data-stripe] {
+  background: var(--jdt-stripe);
 }
 .jdt-row:hover {
   background: var(--jdt-hover);
@@ -680,6 +687,12 @@
 .jdt-cell[data-pin='end'][data-pin-edge]::after,
 .jdt-header-cell[data-pin='end'][data-pin-edge]::after {
   left: 0;
+}
+
+/* Column borders: a line at a column's end, sized inside its width. */
+.jdt-cell[data-col-line],
+.jdt-header-cell[data-col-line] {
+  border-inline-end: 1px solid var(--jdt-divider);
 }
 
 .jdt-resize-handle {

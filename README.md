@@ -393,3 +393,7 @@ step, check those four values match the workflow exactly.
 CI (`.github/workflows/ci.yml`) runs the typecheck, unit, browser and host-app
 tests on every pull request and push to `main`. The benchmarks are not in CI,
 because shared runners' timings are not comparable to the recorded ones.
+
+## License
+
+[MIT](LICENSE)
